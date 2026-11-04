@@ -4,6 +4,7 @@
 //    state-changing request (POST/PUT/PATCH/DELETE), logout included; or
 //  - a revocable, scoped service token (Authorization: Bearer jst_…) for MCP/scripts.
 // CORS/Origin checks are kept as defense in depth, never as authentication.
+import { initTelemetry, shutdownTelemetry } from "./telemetry.js";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -2733,93 +2734,110 @@ export function createApp(opts = {}) {
 // ---------- main ----------
 const isMain = !!process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMain && !process.env.JARVIS_NO_LISTEN) {
-  const PORT = Number(process.env.JARVIS_PORT || 7777);
-  const HOST = process.env.JARVIS_HOST || "127.0.0.1";
-  const boot = auth.ensureBootstrap();
-  createApp().listen(PORT, HOST, () => {
-    console.log(`\n  J.A.R.V.I.S. local ativo em http://${HOST}:${PORT}`);
-    console.log("  Painel: http://localhost:8080  (o painel detecta este serviço automaticamente)");
-    // A flag `Secure` do cookie depende de todo acesso autenticado ser HTTPS. Quando o
-    // deployment é HTTPS mas a variável ficou de fora, o cookie viaja em claro no hop interno.
-    if (process.env.NODE_ENV === "production" && !SECURE_COOKIE)
-      console.warn(
-        "  [aviso] JARVIS_COOKIE_SECURE não está ativo: o cookie de sessão sai sem `Secure`.\n" +
-          "          Defina JARVIS_COOKIE_SECURE=1 quando todo acesso autenticado for HTTPS.",
-      );
-    if (boot) {
-      console.log("\n  PRIMEIRO ACESSO: nenhum administrador cadastrado.");
+  (async () => {
+    await initTelemetry(); // OpenTelemetry
+    const PORT = Number(process.env.JARVIS_PORT || 7777);
+    const HOST = process.env.JARVIS_HOST || "127.0.0.1";
+    const boot = auth.ensureBootstrap();
+    createApp().listen(PORT, HOST, () => {
+      console.log(`\n  J.A.R.V.I.S. local ativo em http://${HOST}:${PORT}`);
       console.log(
-        `  O código de configuração (uso único, válido por 15 min) está em: ${boot.file}`,
+        "  Painel: http://localhost:8080  (o painel detecta este serviço automaticamente)",
       );
-      console.log(
-        "  Abra o arquivo, copie o código e cole no painel. Ao reiniciar o serviço, um novo código é gerado.\n",
-      );
-    }
-  });
-  setInterval(() => auth.purgeAttempts(), 3600_000).unref();
-  startScheduler();
-  recoverWorkforceRuns();
-  recoverKhJobs();
-  recoverWfRuns();
-  // Tick do Workflow Studio: retoma runs de aprovações resolvidas e waits expirados;
-  // tick da Computer Intelligence: ações verification_pending após resolução D9.
-  setInterval(() => tickWfRuns().catch(() => {}), 20_000).unref();
-  setInterval(() => tickCiSessions().catch(() => {}), 20_000).unref();
-  registerCiWorkflowNodes(); // nós computer_* no Workflow Engine (Fase 5)
-  // Fase 6: turnos multimodais órfãos de reinício falham explicitamente; sessões ociosas
-  // além do teto são fechadas e turnos travados falham com código estável (mm_turn_timeout).
-  recoverMmTurns();
-  setInterval(() => tickMmSessions().catch(() => {}), 60_000).unref();
-  // Fase 7: inteligência proativa — sink de eventos do Workflow Engine, recuperação de
-  // oportunidades em execução e tick durável (temporais/expirações/snoozes/reconciliação).
-  registerWorkflowEventSink();
-  recoverProactive();
-  setInterval(() => tickProactive().catch(() => {}), 30_000).unref();
-  // Fase 8: encaminhamento assíncrono de eventos externos aceitos (ingress responde 202
-  // após aceitação durável; o Proactive Engine processa no tick — nunca na fila HTTP).
-  setInterval(() => forwardIntegrationEvents(null).catch(() => {}), 15_000).unref();
-  // P2: inbound messages run as the admin whose own settings hold the channel credentials.
-  const activeAdmins = () =>
-    db
-      .prepare("SELECT id FROM admins WHERE active = 1")
-      .all()
-      .map((r) => r.id);
-  startTelegramPolling(async (adminId, channel, text) => {
-    const principal = {
-      type: "channel",
-      channel,
-      adminId,
-      scopes: ["chat", "web", "memories:read"],
-    }; // no host/comms from an inbound message
-    await Promise.all(triggerByText("message", text, adminId));
-    const r = await runAgent({
-      messages: [{ role: "user", content: text }],
-      autonomy: "confirm",
-      principal,
+      // A flag `Secure` do cookie depende de todo acesso autenticado ser HTTPS. Quando o
+      // deployment é HTTPS mas a variável ficou de fora, o cookie viaja em claro no hop interno.
+      if (process.env.NODE_ENV === "production" && !SECURE_COOKIE)
+        console.warn(
+          "  [aviso] JARVIS_COOKIE_SECURE não está ativo: o cookie de sessão sai sem `Secure`.\n" +
+            "          Defina JARVIS_COOKIE_SECURE=1 quando todo acesso autenticado for HTTPS.",
+        );
+      if (boot) {
+        console.log("\n  PRIMEIRO ACESSO: nenhum administrador cadastrado.");
+        console.log(
+          `  O código de configuração (uso único, válido por 15 min) está em: ${boot.file}`,
+        );
+        console.log(
+          "  Abra o arquivo, copie o código e cole no painel. Ao reiniciar o serviço, um novo código é gerado.\n",
+        );
+      }
     });
-    // Auto-resposta DESABILITADA por padrão: enviar sem aprovação humana é uma política explícita,
-    // não um padrão. Só envia quando `comms.<canal>.autoReply === true` estiver configurado, e
-    // ainda assim revalida canal+destinatário no momento do envio (impressão digital).
-    const cfg = getSettings(adminId).comms?.[channel];
-    if (cfg?.autoReply !== true) {
-      audit("send_message(auto_reply_skipped)", { channel, reason: "policy_disabled" });
-      return;
-    }
-    const d = describeSend(adminId, channel, r.reply);
-    if (!d.ok) {
-      audit("send_message(auto_reply_skipped)", { channel, reason: "channel_unavailable" });
-      return;
-    }
-    await sendMessage(
-      adminId,
-      channel,
-      r.reply + (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
-      sendFingerprint({
-        ...d,
-        text:
-          r.reply +
-          (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
-      }),
-    );
-  }, activeAdmins);
+    setInterval(() => auth.purgeAttempts(), 3600_000).unref();
+    startScheduler();
+    recoverWorkforceRuns();
+    recoverKhJobs();
+    recoverWfRuns();
+    // Tick do Workflow Studio: retoma runs de aprovações resolvidas e waits expirados;
+    // tick da Computer Intelligence: ações verification_pending após resolução D9.
+    setInterval(() => tickWfRuns().catch(() => {}), 20_000).unref();
+    setInterval(() => tickCiSessions().catch(() => {}), 20_000).unref();
+    registerCiWorkflowNodes(); // nós computer_* no Workflow Engine (Fase 5)
+    // Fase 6: turnos multimodais órfãos de reinício falham explicitamente; sessões ociosas
+    // além do teto são fechadas e turnos travados falham com código estável (mm_turn_timeout).
+    recoverMmTurns();
+    setInterval(() => tickMmSessions().catch(() => {}), 60_000).unref();
+    // Fase 7: inteligência proativa — sink de eventos do Workflow Engine, recuperação de
+    // oportunidades em execução e tick durável (temporais/expirações/snoozes/reconciliação).
+    registerWorkflowEventSink();
+    recoverProactive();
+    setInterval(() => tickProactive().catch(() => {}), 30_000).unref();
+    // Fase 8: encaminhamento assíncrono de eventos externos aceitos (ingress responde 202
+    // após aceitação durável; o Proactive Engine processa no tick — nunca na fila HTTP).
+    setInterval(() => forwardIntegrationEvents(null).catch(() => {}), 15_000).unref();
+    // P2: inbound messages run as the admin whose own settings hold the channel credentials.
+    const activeAdmins = () =>
+      db
+        .prepare("SELECT id FROM admins WHERE active = 1")
+        .all()
+        .map((r) => r.id);
+    startTelegramPolling(async (adminId, channel, text) => {
+      const principal = {
+        type: "channel",
+        channel,
+        adminId,
+        scopes: ["chat", "web", "memories:read"],
+      }; // no host/comms from an inbound message
+      await Promise.all(triggerByText("message", text, adminId));
+      const r = await runAgent({
+        messages: [{ role: "user", content: text }],
+        autonomy: "confirm",
+        principal,
+      });
+      // Auto-resposta DESABILITADA por padrão: enviar sem aprovação humana é uma política explícita,
+      // não um padrão. Só envia quando `comms.<canal>.autoReply === true` estiver configurado, e
+      // ainda assim revalida canal+destinatário no momento do envio (impressão digital).
+      const cfg = getSettings(adminId).comms?.[channel];
+      if (cfg?.autoReply !== true) {
+        audit("send_message(auto_reply_skipped)", { channel, reason: "policy_disabled" });
+        return;
+      }
+      const d = describeSend(adminId, channel, r.reply);
+      if (!d.ok) {
+        audit("send_message(auto_reply_skipped)", { channel, reason: "channel_unavailable" });
+        return;
+      }
+      await sendMessage(
+        adminId,
+        channel,
+        r.reply + (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
+        sendFingerprint({
+          ...d,
+          text:
+            r.reply +
+            (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
+        }),
+      );
+    }, activeAdmins);
+  })(); // fim do async IIFE do main
 }
+
+// Graceful shutdown — flush telemetry
+process.on("SIGTERM", async () => {
+  console.log("[shutdown] SIGTERM recebido — encerrando...");
+  await shutdownTelemetry();
+  process.exit(0);
+});
+process.on("SIGINT", async () => {
+  console.log("[shutdown] SIGINT recebido — encerrando...");
+  await shutdownTelemetry();
+  process.exit(0);
+});

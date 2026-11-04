@@ -14,7 +14,16 @@
   },
   "dependencies": {
     "imapflow": "^1.0.170",
-    "nodemailer": "10.1.4"
+    "nodemailer": "10.1.4",
+    "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/sdk-node": "^0.56.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.53.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.56.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.56.0",
+    "@opentelemetry/resources": "^1.28.0",
+    "@opentelemetry/semantic-conventions": "^1.28.0",
+    "@opentelemetry/instrumentation-http": "^0.56.0",
+    "@opentelemetry/instrumentation": "^0.56.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.0"
