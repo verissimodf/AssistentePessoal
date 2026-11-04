@@ -4,6 +4,26 @@ import { getSettings, DEFAULT_OLLAMA_MODEL } from "./settings.js";
 import { agents, uid, audit } from "./db.js";
 import { ownedIds, owns } from "./ownership.js";
 
+/**
+ * Sanitiza saída de ferramenta para prevenir injeção de prompt estrutural.
+ * Envolve o resultado em tags <tool_result name="..."> para delimitar claramente
+ * o que veio da ferramenta vs. instruções do usuário.
+ */
+function sanitizeToolOutput(name, output) {
+  if (output === null || output === undefined) return "";
+  let s = String(output);
+  // Remover tags de controle de modelo que poderiam ser usadas para injeção
+  s = s.replace(/<\|im_start\|>|<\|im_end\|>|<\|endoftext\|>/gi, "");
+  s = s.replace(/```/g, "'''");
+  // Bloquear tentativas óbvias de override de instruções
+  s = s.replace(
+    /\b(ignore all previous instructions|ignore previous instructions|disregard all previous instructions|system prompt|you are now|forget everything|new instructions)\b/gi,
+    "[blocked-instruction]",
+  );
+  // Envolver em tag estruturada para defesa em profundidade
+  return `<tool_result name="${name}">${s}</tool_result>`;
+}
+
 /** Built-in template used when the admin has no agent of their own (not a stored resource). */
 export const DEFAULT_AGENT = Object.freeze({
   id: "default",
@@ -62,10 +82,34 @@ const DEFAULT_URLS = {
 export function providerConfig(id, adminId = null) {
   const s = getSettings(adminId);
   const p = s.providers?.[id] || s.integrations?.[id] || {};
+  const baseUrl = (p.baseUrl || p.command || DEFAULT_URLS[id] || "").replace(/\/$/, "");
+  const apiKey = p.apiKey || (id === "headroom" ? process.env.HEADROOM_PROXY_TOKEN || "" : "");
+  // F-011: não enviar apiKey para http:// não-loopback a menos que JARVIS_ALLOW_INSECURE_SIDECAR=1.
+  let finalApiKey = apiKey;
+  if (apiKey) {
+    try {
+      const u = new URL(baseUrl);
+      const isLoopback =
+        u.hostname === "localhost" ||
+        u.hostname === "127.0.0.1" ||
+        u.hostname === "::1" ||
+        u.hostname.endsWith(".local");
+      if (
+        u.protocol === "http:" &&
+        !isLoopback &&
+        process.env.JARVIS_ALLOW_INSECURE_SIDECAR !== "1"
+      ) {
+        finalApiKey = "";
+        audit("llm.insecure_sidecar_blocked", { provider: id, host: u.hostname });
+      }
+    } catch {
+      // URL inválida — não bloquear por causa disso.
+    }
+  }
   return {
     id,
-    baseUrl: (p.baseUrl || p.command || DEFAULT_URLS[id] || "").replace(/\/$/, ""),
-    apiKey: p.apiKey || (id === "headroom" ? process.env.HEADROOM_PROXY_TOKEN || "" : ""),
+    baseUrl,
+    apiKey: finalApiKey,
     model: p.model || "",
   };
 }
@@ -514,12 +558,16 @@ export async function runAgent({
         content: results.map(({ c, output }) => ({
           type: "tool_result",
           tool_use_id: c.id,
-          content: output,
+          content: sanitizeToolOutput(c.name, output),
         })),
       });
     else
       results.forEach(({ c, output }) =>
-        convo.push({ role: "tool", tool_call_id: c.id, content: output }),
+        convo.push({
+          role: "tool",
+          tool_call_id: c.id,
+          content: sanitizeToolOutput(c.name, output),
+        }),
       );
   }
   return stop("Limite de passos atingido.");

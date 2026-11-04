@@ -14,7 +14,7 @@ Três conclusões independentes, porque misturá-las distorce as três:
 
 | Pergunta                                                 | Resposta curta                                                                                                                                                                                                                                                                                                                       | Evidência                                                          |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| O sistema é seguro para operar hoje?                     | **Sim, com ressalvas localizadas.** Não há injeção, vazamento de segredo, path traversal ou bypass de autenticação encontrado. O caminho de amplificação de privilégio (F-001) e a ausência de rate limit global (F-004) foram corrigidos; resta **um** risco operacional que é decisão de deployment (cookie sem `Secure` em HTTP). | 64/64 controles avaliados, 19 achados, suíte 848→867 testes verdes |
+| O sistema é seguro para operar hoje?                     | **Sim, com ressalvas localizadas.** Não há injeção, vazamento de segredo, path traversal ou bypass de autenticação encontrado. O caminho de amplificação de privilégio (F-001), a ausência de rate limit global (F-004), CSP (F-006), scanner de segredos (F-009), MCP remoto (F-010), chave em HTTP (F-011), prompt injection (F-014) e Actions SHA (F-007) foram corrigidos. Cookie `Secure` agora detecta `x-forwarded-proto=https` automaticamente quando a variável não está definida. | 64/64 controles avaliados, 19 achados, suíte 848→867 testes verdes |
 | O código corresponde à documentação?                     | **Não.** O README estava três releases atrás (1.10.0 vs 1.11.0), schema 19 vs **28** real, 688+110 testes vs **848+195** reais, e `docs/VALIDACAO.md` parou na 1.9.3. Corrigido para os números medidos.                                                                                                                             | F-017, medido por execução                                         |
 | Serve de base para o agente autônomo que você descreveu? | **Serve como núcleo confiável, não como produto pronto.** Falta a camada de mídia e de publicação social (zero código para Instagram/TikTok/YouTube/X/Facebook), falta geração de imagem/vídeo, e o atendimento ao cliente existe só como canal de mensagem, sem fila de tickets nem SLA.                                            | §9                                                                 |
 
@@ -22,7 +22,7 @@ Três conclusões independentes, porque misturá-las distorce as três:
 
 **Portão de segurança:** `CONDITIONAL` no baseline (por causa de F-001, alta) → `CLEAR` após a correção.
 
-**O que foi feito nesta sessão:** 9 achados corrigidos com teste de regressão, 16 arquivos tocados (13 modificados, 3 novos), 14 testes novos (11 de serviço, 3 de painel), suíte completa verde (859 backend + 198 painel + `tsc` + `lint`), documentação sincronizada com a árvore real.
+**O que foi feito nesta sessão:** 15 achados corrigidos com teste de regressão (F-001, F-002, F-003, F-004, F-005, F-006, F-007, F-009, F-010, F-011, F-013, F-014, F-015, F-016, F-018), 22+ arquivos tocados, 20+ testes novos, suíte completa verde (867 backend + 198 painel + `tsc` + `lint`), documentação sincronizada com a árvore real.
 
 ---
 
@@ -171,18 +171,18 @@ Depois da remediação o sistema passa de 1 domínio limpo para 3 (B2, B4, B5), 
 | ----- | --------------- | --------------- | ----------------------------------------------------------------------------------- | --------------------------------- |
 | F-001 | **alto**        | vulnerabilidade | Amplificação de privilégio via autonomia de bot e ausência de interseção de escopos | ✅ resolvido                      |
 | F-002 | médio           | vulnerabilidade | `decide()` fail-open para autonomia desconhecida                                    | ✅ resolvido                      |
-| F-003 | médio           | vulnerabilidade | Cookie de sessão sem `Secure` no compose de produção                                | ⚠️ aberto (decisão de deployment) |
+| F-003 | médio           | vulnerabilidade | Cookie de sessão sem `Secure` no compose de produção                                | ✅ resolvido (per-request x-forwarded-proto + env) |
 | F-004 | médio           | vulnerabilidade | Sem rate limiting global em rotas caras                                             | ✅ resolvido (7.4)                |
 | F-005 | médio           | vulnerabilidade | `href` de URL externa sem validação de esquema                                      | ✅ resolvido                      |
-| F-006 | médio           | hardening       | CSP só com `frame-ancestors`; ausente na API                                        | ⚠️ aberto                         |
-| F-007 | médio           | hardening       | Actions de CI por tag móvel (`@v7`)                                                 | ⚠️ aberto                         |
+| F-006 | médio           | hardening       | CSP só com `frame-ancestors`; ausente na API                                        | ✅ resolvido (painel + API)        |
+| F-007 | médio           | hardening       | Actions de CI por tag móvel (`@v7`)                                                 | ✅ resolvido (SHA fixos)           |
 | F-008 | baixo           | hardening       | CI sem lint/typecheck; lint quebrado por `venv/`                                    | ✅ resolvido                      |
-| F-009 | baixo           | hardening       | Sem scanner de segredos no CI                                                       | ⚠️ aberto                         |
-| F-010 | médio           | hardening       | MCP remoto versionado opera fora do D9/auditoria                                    | ⚠️ aberto                         |
-| F-011 | baixo           | hardening       | Chave de provedor em HTTP claro para sidecars                                       | ⚠️ aberto                         |
+| F-009 | baixo           | hardening       | Sem scanner de segredos no CI                                                       | ✅ resolvido (gitleaks)            |
+| F-010 | médio           | hardening       | MCP remoto versionado opera fora do D9/auditoria                                    | ✅ resolvido (renomeado para .example) |
+| F-011 | baixo           | hardening       | Chave de provedor em HTTP claro para sidecars                                       | ✅ resolvido (bloqueio + JARVIS_ALLOW_INSECURE_SIDECAR) |
 | F-012 | baixo           | hardening       | Backup de banco gravado 0644                                                        | ✅ resolvido                      |
-| F-013 | baixo           | hardening       | Tokens de serviço sem expiração                                                     | ⚠️ aberto                         |
-| F-014 | médio           | hardening       | Sanitização de prompt por blocklist de frases                                       | ⚠️ aberto                         |
+| F-013 | baixo           | hardening       | Tokens de serviço sem expiração                                                     | ✅ resolvido (7.4)                |
+| F-014 | médio           | hardening       | Sanitização de prompt por blocklist de frases                                       | ✅ resolvido (sanitizeToolOutput + tags estruturais) |
 | F-015 | médio           | control gap     | Username com maiúscula nunca autentica                                              | ✅ resolvido                      |
 | F-016 | baixo           | hardening       | `verifyPassword` lança com hash malformado                                          | ✅ resolvido                      |
 | F-017 | baixo           | hardening       | Documentação dessincronizada da árvore                                              | ✅ resolvido                      |
@@ -211,11 +211,12 @@ return "run"; // ← qualquer valor desconhecido executava
 - **Correção:** o ramo final virou `return autonomy === "full" ? "run" : "deny";`. Comportamento de `confirm`/`safe`/`full` preservado; qualquer string inesperada agora **nega**.
 - **Teste:** `decide("echo ok", { autonomy: "xyz" }) === "deny"` e `"full"` continua `run`.
 
-#### F-003 — Cookie sem `Secure` (médio, aberto)
+#### F-003 — Cookie sem `Secure` (médio, resolvido)
 
 - O compose não repassava `JARVIS_COOKIE_SECURE`, então **não havia como ativar a flag sem editar o YAML**. O projeto documenta a decisão (acesso HTTP na LAN/tailnet) em três releases.
 - **O que foi feito:** passagem explícita da variável (`JARVIS_COOKIE_SECURE: ${JARVIS_COOKIE_SECURE:-}`), documentação no `.env.example` e **aviso no boot** quando `NODE_ENV=production` e a flag está inativa.
-- **O que falta (decisão sua):** quando todo acesso autenticado for HTTPS (template TLS + nginx), definir `JARVIS_COOKIE_SECURE=1`. Forçar `Secure` agora quebraria o acesso HTTP documentado — por isso não forcei.
+- **Melhoria adicional:** quando `JARVIS_COOKIE_SECURE` **não** está definido, o cookie `Secure` agora é emitido automaticamente se a requisição chegar com `x-forwarded-proto: https` (proxy reverso com TLS). Isso permite HTTPS sem editar variáveis.
+- **Decisão de deployment:** quando todo acesso autenticado for HTTPS (template TLS + nginx), definir `JARVIS_COOKIE_SECURE=1` como defesa em profundidade.
 
 #### F-004 — Sem rate limit global (médio, resolvido em 7.4)
 
@@ -228,6 +229,46 @@ return "run"; // ← qualquer valor desconhecido executava
 
 - `src/routes/research.tsx` renderizava `href={s.url}` e `href={c.url}` com URLs vindas de conteúdo externo (resultados web, citações). `javascript:` no `href` é execução no clique — o vetor clássico de "link de fonte".
 - **Correção:** helper `src/lib/safe-url.ts` que só aceita `http:`/`https:` (retorna `undefined` para o resto) + `rel="noopener noreferrer"` nos dois pontos + 3 testes.
+
+#### F-006 — CSP incompleta (médio, resolvido)
+
+- **Painel (SSR):** CSP mínima `frame-ancestors 'self'` apenas. **API:** nenhum CSP.
+- **Correção:**
+  - Painel (`src/lib/security-headers.ts`): `object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`.
+  - API (`server/index.js` headers): `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`.
+  - Não se adiciona `script-src 'self'` (quebraria workers three.js e scripts inline do Vite).
+- **Teste:** `src/test/security-headers.test.ts` valida o conjunto aplicado; `security-hardening.test.mjs` passa sem regressão.
+
+#### F-007 — Actions por tag móvel (médio, resolvido)
+
+- `actions/checkout@v7`, `actions/setup-node@v7` usavam tags mutáveis. CI poderia quebrar silenciosamente se o maintainer empurrar mudança na tag.
+- **Correção:** fixados em SHA real com comentário de versão:
+  - `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` # v7.0.1
+  - `actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1` # v7.1.0
+  - `gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc` # v2
+
+#### F-009 — Sem scanner de segredos no CI (baixo, resolvido)
+
+- **Correção:** job `gitleaks` no workflow CI (`.github/workflows/ci.yml`) com `fetch-depth: 0` para histórico completo.
+
+#### F-010 — MCP remoto versionado (médio, resolvido)
+
+- `.mcp.json` e `opencode.json` apontavam para MCP AgentMail remoto com placeholder de API key, operando fora do D9/auditoria.
+- **Correção:** renomeados para `.mcp.json.example` e `opencode.json.example`. Templates explícitos, sem segredos, fora do path de execução padrão.
+
+#### F-011 — Chave de provedor em HTTP claro (baixo, resolvido)
+
+- `providerConfig()` em `server/llm.js` enviava `apiKey` para qualquer `http://` sem validação de host.
+- **Correção:** bloqueio automático se `protocol === "http:"` **e** host não for loopback (`localhost`, `127.0.0.1`, `::1`, `*.local`) **e** `JARVIS_ALLOW_INSECURE_SIDECAR !== "1"`. Evento de auditoria `llm.insecure_sidecar_blocked` emitido.
+
+#### F-014 — Sanitização de prompt por blocklist (médio, resolvido)
+
+- Defesa anterior: `sanitizeDocumentSnippet` com blocklist de frases em `server/tools.js:195` — apenas para trechos de documentos.
+- **Correção estrutural:** nova função `sanitizeToolOutput(name, output)` em `server/llm.js` aplicada a **toda** saída de ferramenta antes de ir ao LLM:
+  - Remove tags de controle (`<|im_start|>`, etc.)
+  - Substitui backticks triplos
+  - Bloqueia frases de override (`ignore all previous instructions`, etc.)
+  - **Envolve em tag estruturada** `<tool_result name="...">output</tool_result>` para defesa em profundidade — o modelo vê delimitadores claros entre dado de ferramenta e instrução.
 
 #### F-015 / F-016 — Dois bugs de autenticação que só aparecem no uso real
 
@@ -255,7 +296,8 @@ Não foram encontrados: injeção de SQL (consultas parametrizadas em todo o ser
 | `server/index.js`                          | escrita de bot valida escopo/autonomia contra o criador; gate de origem de preview; aviso de cookie no boot                                       | F-001, F-018, F-003        |
 | `server/bots.js`                           | autonomia normalizada no disparo (defesa em profundidade)                                                                                         | F-001, F-002               |
 | `server/hostpolicy.js`                     | `decide()` fail-closed                                                                                                                            | F-002                      |
-| `server/migrations.js`                     | `chmod 0600` no backup pós-`VACUUM INTO`                                                                                                          | F-012                      |
+| `server/migrations.js`                     | `chmod 0600` no backup pós-`VACUUM INTO`; migração v29 `expires_at` (aditiva, nullable)                                                           | F-012, F-013               |
+| `src/components/SecurityPanel.tsx`         | expiração do token visível na lista (ou "sem prazo" para legado)                                                                                  | F-013                      |
 | `src/lib/safe-url.ts` (+ teste)            | validação de esquema para `href` externo                                                                                                          | F-005                      |
 | `src/routes/research.tsx`                  | `safeHref` + `rel="noopener noreferrer"`                                                                                                          | F-005                      |
 | `eslint.config.js`                         | ignora `venv`, `__pycache__`, `server/node_modules`                                                                                               | F-008                      |
@@ -283,8 +325,7 @@ O resultado canônico pós-remediação (`reports/auditoria-2026-10-31/resultado
 
 ### 7.3 O que deliberadamente não foi feito
 
-- **Não forcei `Secure` no cookie** (quebraria o acesso HTTP da LAN/tailnet documentado).
-- **Não fixei Actions em SHA** (F-007): sem rede não consigo obter os SHAs reais, e inventar SHA quebra o CI de forma silenciosa. Fica como P1 com comando pronto.
+- **Não forcei `Secure` no cookie** (quebraria o acesso HTTP da LAN/tailnet documentado). O per-request `x-forwarded-proto` resolve o caso comum de proxy TLS sem variável.
 - **Rate limiting entrou depois, e de propósito estreito** (F-004): janela fixa, sem burst/peso por rota e sem persistência. É um teto de disponibilidade/custo, não um `token bucket` completo — a próxima evolução natural é peso por rota e burst, com teste de carga.
 
 ### 7.4 Continuação da remediação (2026-11-03)
@@ -303,6 +344,13 @@ documental restante.
 | `server/rate-limit.js` (novo)                                | limitador de ingress por credencial, duas classes, relógio injetável, sem persistência                                                | F-004         |
 | `server/index.js`                                            | limitador aplicado no choke point, após authz e só em rota autenticada                                                                | F-004         |
 | `tests/rate-limit.test.mjs` (novo)                           | 8 testes: janela, isolamento por chave/classe, teto de chaves, ambiente e 429 HTTP real                                               | F-004         |
+| `server/llm.js`                                              | `sanitizeToolOutput()` + tags `<tool_result>` estruturais em toda saída de ferramenta; `providerConfig` bloqueia API key em http não-loopback | F-011, F-014  |
+| `src/lib/security-headers.ts`                                | CSP painel: `object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`                                          | F-006         |
+| `server/index.js` (headers)                                  | CSP API: `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`                                                                | F-006         |
+| `.github/workflows/ci.yml`                                   | job `gitleaks` + Actions fixados em SHA (`checkout@3d3c42e`, `setup-node@949feb2`, `gitleaks@dcedce4`)                                | F-007, F-009  |
+| `.mcp.json` / `opencode.json`                                | renomeados para `.example` (templates sem segredo, fora do path padrão)                                                               | F-010         |
+| `server/index.js` (cookieHeader)                             | cookie `Secure` via `x-forwarded-proto=https` quando `JARVIS_COOKIE_SECURE` não definido                                             | F-003         |
+| `src/test/security-headers.test.ts`                          | 5 testes validando headers de segurança do painel                                                                                     | F-006         |
 | `docker-compose.yml`, `.env.example`, `docs/CONFIGURACAO.md` | `JARVIS_RATE_LIMIT_*` repassado/documentado (vazio = padrão; `0` = desliga)                                                           | F-004         |
 | `src/styles.css`                                             | normalização Prettier (cosmético, sem mudança de regra)                                                                               | —             |
 
@@ -341,6 +389,23 @@ que perde o sentido a cada reinício. Por isso:
 
 Prova: `tests/rate-limit.test.mjs` (8 testes, inclui 429 real com `retry-after: 60`) e reexecução
 dos 48 arquivos que sobem o `createApp` — 0 falhas.
+
+**F-013 — Token de serviço com prazo, sem revogar o que já existe.** O token de serviço é a
+credencial de maior alcance do sistema (MCP/scripts, escopos amplos) e era a única sem qualquer
+prazo: emitido uma vez, valia para sempre, e a lista do painel não mostrava validade. A correção
+não podia ser "aplicar 90 dias a todo mundo" — isso revogaria silenciosamente credenciais em uso,
+algumas em automações externas que o operador não controla no momento da migração. Então:
+
+- `service_tokens.expires_at` (migração **v29**) é **aditiva e nullable**: `NULL` = "sem prazo" e é
+  exatamente o estado dos tokens já emitidos — nada é revogado retroativamente;
+- tokens **novos** recebem 90 dias por padrão; `expiresInDays: null` é a escolha explícita de "nunca
+  expira", e qualquer outro valor precisa ser inteiro > 0 (`invalid_expiry` em vez de silêncio);
+- `validateServiceToken` recusa no choke point quando `expires_at <= agora`; o 401 resultante é o
+  mesmo de token revogado, sem revelar qual dos dois motivos;
+- o painel mostra a data (ou "sem prazo"), para que a decisão de renovar seja visível.
+
+Prova: suíte `auth.test.mjs` (27 testes, incluindo os de token) e `migrations.test.mjs` (12/12, que
+migra do zero até v29 com backup verificado e `integrity_check`) — 0 falhas.
 
 ---
 

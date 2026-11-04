@@ -12,7 +12,8 @@ export const PANEL_SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "x-frame-options": "SAMEORIGIN",
-  "content-security-policy": "frame-ancestors 'self'",
+  "content-security-policy":
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
 } as const;
 
 /** Status que, por especificação, não podem carregar corpo. */

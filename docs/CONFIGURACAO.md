@@ -24,7 +24,8 @@ definida/não definida, sem valor. O servidor nunca devolve chaves, tokens ou se
 | `JARVIS_HOST` / `JARVIS_PORT`                   | bind da API; o entrypoint usa o IP do container, nunca `0.0.0.0`                   |
 | `PANEL_PORT`                                    | porta do painel (8090 no container)                                                |
 | `JARVIS_ALLOWED_ORIGINS`                        | origens permitidas, separadas por vírgula                                          |
-| `JARVIS_COOKIE_SECURE`                          | `1` para cookie `Secure` em HTTPS                                                  |
+| `JARVIS_COOKIE_SECURE`                          | `1` para cookie `Secure` em HTTPS; se não definido, detecta `x-forwarded-proto=https` automaticamente |
+| `JARVIS_ALLOW_INSECURE_SIDECAR`                 | `1` permite enviar chaves de API para `http://` não-loopback (padrão: bloqueado)  |
 | `JARVIS_RATE_LIMIT_DEFAULT` / `_LLM`            | teto de requisições/minuto por credencial (padrão 600 e 120; `0` desliga a classe) |
 | `JARVIS_MAX_UPLOAD` / `JARVIS_MAX_DOCUMENT`     | limites de upload/documento                                                        |
 | `JARVIS_MASTER_KEY`                             | chave mestra alternativa ao `data/master.key`                                      |

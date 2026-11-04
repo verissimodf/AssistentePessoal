@@ -8,7 +8,13 @@ import { LegacyPanel } from "./LegacyPanel";
 
 type Admin = { id: string; username: string; active: number; created_at: string };
 type Sess = { id: string; last_seen: number; user_agent: string };
-type Tok = { id: string; name: string; scopes: string; last_used: number | null };
+type Tok = {
+  id: string;
+  name: string;
+  scopes: string;
+  last_used: number | null;
+  expires_at: number | null;
+};
 
 const SCOPES = [
   "chat",
@@ -32,6 +38,7 @@ const TX: Record<Lang, Record<string, string>> = {
     revoke: "Encerrar",
     tokens: "Tokens de serviço (MCP / scripts)",
     token_hint: "Dê só os escopos necessários. O token aparece uma única vez.",
+    token_no_expiry: "sem prazo",
     create: "Criar token",
     copy_now: "Copie agora, ele não será mostrado de novo:",
     demo: "Disponível apenas com o Jarvis local conectado e autenticado.",
@@ -227,7 +234,10 @@ export function SecurityPanel() {
         {tokens.map((t) => (
           <div key={t.id} className="flex items-center justify-between gap-2 text-sm">
             <span>
-              {t.name} <span className="font-mono text-xs text-muted-foreground">{t.scopes}</span>
+              {t.name} <span className="font-mono text-xs text-muted-foreground">{t.scopes}</span>{" "}
+              <span className="font-mono text-xs text-muted-foreground">
+                {t.expires_at ? new Date(t.expires_at).toLocaleDateString() : x("token_no_expiry")}
+              </span>
             </span>
             <Button
               size="sm"

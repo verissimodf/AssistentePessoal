@@ -2362,6 +2362,26 @@ CREATE INDEX IF NOT EXISTS idx_pr_notif_read ON pr_notifications(owner_admin_id,
 `,
     expect: [],
   },
+  {
+    // F-013 (auditoria 2026-10-31): tokens de serviço deixam de ser eternos. A coluna é ADITIVA e
+    // NULLABLE: `NULL` significa "sem expiração" e permanece o valor dos tokens já emitidos — a
+    // migração não revoga nada retroativamente nem inventa prazo para credencial em uso. Tokens
+    // novos recebem `expires_at` na criação (padrão de 90 dias, ver `server/auth.js`).
+    version: 29,
+    name: "service_tokens: explicit expiry (additive nullable column; NULL = legacy, no expiry)",
+    sql: `
+ALTER TABLE service_tokens ADD COLUMN expires_at INTEGER;
+CREATE INDEX IF NOT EXISTS idx_service_tokens_expiry ON service_tokens(expires_at);
+`,
+    expect: [
+      {
+        table: "service_tokens",
+        type: "table",
+        columns: ["id", "name", "token_hash", "scopes", "admin_id", "created_at", "expires_at"],
+        primaryKey: ["id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

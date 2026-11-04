@@ -378,6 +378,7 @@ function headers(origin, type, extra = {}) {
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     vary: "origin",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
     ...extra,
   };
 }
@@ -385,8 +386,16 @@ function send(res, status, body, origin, type = "application/json", extra) {
   res.writeHead(status, headers(origin, type, extra));
   res.end(type === "application/json" ? JSON.stringify(body) : body);
 }
-const cookieHeader = (sid, maxAge) =>
-  `${COOKIE}=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${SECURE_COOKIE ? "; Secure" : ""}`;
+// F-003: Secure cookie quando JARVIS_COOKIE_SECURE=1 OU (não definido e x-forwarded-proto=https).
+function cookieHeader(sid, maxAge, req) {
+  const secure =
+    SECURE_COOKIE ||
+    (!process.env.JARVIS_COOKIE_SECURE &&
+      (req?.headers["x-forwarded-proto"] || "").toLowerCase() === "https");
+  return `${COOKIE}=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${
+    secure ? "; Secure" : ""
+  }`;
+}
 const readCookie = (req) =>
   (req.headers.cookie || "")
     .split(/;\s*/)
@@ -477,7 +486,7 @@ route("POST", "/api/auth/login", "public", ({ body, req, res }) => {
     userAgent: req.headers["user-agent"],
     previousSid: readCookie(req),
   });
-  res.setCookie = cookieHeader(r.sid, 12 * 3600);
+  res.setCookie = cookieHeader(r.sid, 12 * 3600, req);
   return { admin: r.admin, csrf: r.csrf };
 });
 // OAuth callback is public only because providers redirect the browser here. Its high-entropy,
@@ -499,7 +508,7 @@ route("GET", "/api/auth/me", "session", ({ principal }) => ({
 }));
 route("POST", "/api/auth/logout", "session", ({ req, res }) => {
   auth.revokeSession(readCookie(req));
-  res.setCookie = cookieHeader("", 0);
+  res.setCookie = cookieHeader("", 0, req);
   return { ok: true };
 });
 route("GET", "/api/auth/admins", "session", () => auth.listAdmins());

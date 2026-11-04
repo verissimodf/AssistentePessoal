@@ -498,7 +498,18 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
   }
 
   // ---------- service tokens (MCP / scripts) ----------
-  function createServiceToken(actor, { name, scopes } = {}) {
+  // F-013: prazo explícito. Ausente → 90 dias; `null` → sem expiração (escolha consciente);
+  // qualquer outro valor precisa ser inteiro > 0. Tokens anteriores à v29 têm `expires_at` NULL
+  // e continuam válidos — não revogamos credencial em uso por causa de uma migração.
+  const DEFAULT_TOKEN_DAYS = 90;
+  function tokenExpiry(expiresInDays) {
+    if (expiresInDays === null) return null;
+    if (expiresInDays === undefined) return clock() + DEFAULT_TOKEN_DAYS * 86_400_000;
+    const days = Number(expiresInDays);
+    if (!Number.isInteger(days) || days <= 0) throw new AuthError(400, "invalid_expiry");
+    return clock() + days * 86_400_000;
+  }
+  function createServiceToken(actor, { name, scopes, expiresInDays } = {}) {
     if (!isVerifiedAdmin(actor)) throw new AuthError(403, "admin_session_required");
     if (!Array.isArray(scopes) || !scopes.length || scopes.some((s) => typeof s !== "string"))
       throw new AuthError(400, "invalid_scopes");
@@ -509,8 +520,9 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
     if (list.some((s) => !SCOPES.includes(s))) throw new AuthError(400, "unknown_scope");
     const token = randomToken("jst_");
     const id = randomUUID();
+    const expiresAt = tokenExpiry(expiresInDays);
     db.prepare(
-      "INSERT INTO service_tokens (id, name, token_hash, scopes, admin_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO service_tokens (id, name, token_hash, scopes, admin_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).run(
       id,
       String(name || "token").slice(0, 60),
@@ -518,9 +530,10 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
       list.join(" "),
       actor.adminId,
       clock(),
+      expiresAt,
     );
     audit("auth.token_created", { by: actor.adminId, token: id, scopes: list });
-    return { id, token, scopes: list }; // token shown once
+    return { id, token, scopes: list, expiresAt }; // token shown once
   }
   function validateServiceToken(token) {
     if (!token || !String(token).startsWith("jst_")) return null;
@@ -530,13 +543,15 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
       )
       .get(sha(token));
     if (!r || r.revoked_at || !r.active) return null;
+    // `expires_at` NULL = legado sem prazo; valor no passado = credencial vencida (401 no choke point).
+    if (r.expires_at != null && Number(r.expires_at) <= clock()) return null;
     db.prepare("UPDATE service_tokens SET last_used = ? WHERE id = ?").run(clock(), r.id);
     return { type: "service", tokenId: r.id, adminId: r.admin_id, scopes: r.scopes.split(" ") };
   }
   const listServiceTokens = () =>
     db
       .prepare(
-        "SELECT id, name, scopes, admin_id, created_at, last_used FROM service_tokens WHERE revoked_at IS NULL ORDER BY created_at DESC",
+        "SELECT id, name, scopes, admin_id, created_at, last_used, expires_at FROM service_tokens WHERE revoked_at IS NULL ORDER BY created_at DESC",
       )
       .all();
   function revokeServiceToken(actor, id) {
