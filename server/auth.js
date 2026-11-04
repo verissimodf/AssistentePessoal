@@ -58,6 +58,7 @@ export const SCOPES = [
   // (read) e execução de planos (run) — escritas passam pelo D9 nativo do browser_action.
   "computer:read",
   "computer:run",
+  "computer:use",
   // Proactive Intelligence (evolução Fase 7): regras/oportunidades/notificações/controles.
   // NUNCA concedidos a bots por padrão (fora de BOT_SCOPES); execução real permanece no
   // Workflow Engine com políticas+D9 — o escopo só governa a superfície de gestão.
@@ -123,6 +124,7 @@ export const TOOL_SCOPES = {
   computer_verify: "computer:read",
   computer_plan: "computer:run",
   computer_execute: "computer:run",
+  computer_use: "computer:use",
 };
 
 /** Loopback sources (all local processes look identical here). */

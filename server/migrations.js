@@ -2382,6 +2382,40 @@ CREATE INDEX IF NOT EXISTS idx_service_tokens_expiry ON service_tokens(expires_a
       },
     ],
   },
+  {
+    // Computer Use Tool (evolução Fase 5+): automação de desktop via at-spi2/pyautogui sandboxed.
+    // Sessões de computer use com ownership.
+    version: 30,
+    name: "computer_use_sessions: desktop automation sessions with ownership",
+    sql: `
+CREATE TABLE IF NOT EXISTS computer_use_sessions (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  objective TEXT DEFAULT '',
+  display TEXT DEFAULT ':0',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','closed')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_computer_use_owner ON computer_use_sessions(owner_admin_id, status);
+`,
+    expect: [
+      {
+        table: "computer_use_sessions",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "objective",
+          "display",
+          "status",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

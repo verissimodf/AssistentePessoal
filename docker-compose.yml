@@ -224,6 +224,64 @@ services:
       retries: 6
       start_period: 10s
 
+computer-use:
+    profiles: ["computer-use"]
+    build:
+      context: .
+      dockerfile: Dockerfile.computer-use
+    image: assistente-pessoal-computer-use:1.0.0
+    container_name: assistente-pessoal-computer-use
+    restart: unless-stopped
+    # Requer acesso ao display X11/Wayland
+    ipc: host
+    pid: host
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # Capabilities necessárias para X11/at-spi2
+    cap_add:
+      - SYS_ADMIN
+      - SYS_RESOURCE
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid,nodev
+      - /run/computer-use:size=16m,noexec,nosuid,nodev,mode=1777
+      - /tmp/.X11-unix:size=16m,noexec,nosuid,nodev,mode=1777
+    environment:
+      DISPLAY: ${DISPLAY:-:0}
+      XAUTHORITY: ${XAUTHORITY:-/tmp/.Xauthority}
+      COMPUTER_USE_SOCKET: /run/computer-use/computer-use.sock
+      XDG_RUNTIME_DIR: /run/user/1000
+    volumes:
+      # Socket de comunicação com o serviço principal
+      - computer-use-runtime:/run/computer-use
+      # X11 socket
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      # Xauthority
+      - ${XAUTHORITY:-/tmp/.Xauthority}:/tmp/.Xauthority:ro
+      # Dados persistentes (screenshots, etc.)
+      - /opt/laytech-ai/AssistentePessoal/data/computer-use:/app/data:rw
+    networks:
+      CNC_APP_PROD_01:
+        aliases: [computer-use]
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - >
+          import socket, json;
+          s=socket.socket(socket.AF_UNIX);
+          s.connect('/run/computer-use/computer-use.sock');
+          s.send(b'{"actions":[{"type":"position"}]}\n');
+          s.settimeout(5);
+          print(s.recv(4096).decode());
+          s.close()
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
 networks:
   CNC_APP_PROD_01:
     external: true
@@ -234,3 +292,4 @@ volumes:
   browser-worker-runtime:
   browser-egress-runtime:
   browser-policy-runtime:
+  computer-use-runtime:

@@ -25,6 +25,7 @@ import { safeFetch, assertPublicHost } from "./urlpolicy.js";
 import { getMailService } from "./mail-service.js";
 import { getDraftStore } from "./mail-drafts.js";
 import { runBrowserAction, validateBrowserRequest, BROWSER_OPS } from "./browser.js";
+import { computerUse, COMPUTER_USE_TOOL_DEF } from "./computer-use.js";
 import {
   browserFingerprint,
   isBrowserWrite,
@@ -185,6 +186,7 @@ export const TOOL_DEFS = {
       "Verifica o estado atual da interface da sessão (nova observação + resumo dos estados das ações).",
     params: { session_id: "string" },
   },
+  computer_use: COMPUTER_USE_TOOL_DEF,
 };
 // Alias exposed in the panel
 TOOL_DEFS.read_calendar.params = {};
@@ -1626,6 +1628,11 @@ export async function callTool(name, input, ctx) {
     case "computer_verify": {
       const { ciToolVerify } = await import("./computer.js");
       return ciToolVerify(adminId, input);
+    }
+    case "computer_use": {
+      // Computer Use Tool (at-spi2/pyautogui sandboxed): desktop automation
+      // Exige escopo computer:use + integração habilitada
+      return computerUse(input, adminId, ctx.principal);
     }
     default:
       return `Ferramenta desconhecida: ${name}`;

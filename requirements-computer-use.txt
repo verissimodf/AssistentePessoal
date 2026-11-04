@@ -1,0 +1,19 @@
+# Computer Use Service Dependencies
+# Desktop automation via at-spi2/pyautogui
+
+# Core automation
+pyautogui==0.9.54
+pillow==10.4.0
+
+# at-spi2 accessibility (Linux)
+pygobject==3.50.0
+
+# Image processing
+opencv-python-headless==4.10.0.84
+numpy==1.26.4
+
+# Async support
+aiofiles==23.2.1
+
+# Utilities
+python-xlib==0.33
