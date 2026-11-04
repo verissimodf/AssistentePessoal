@@ -153,6 +153,38 @@ export function resolveBotScopes(bot) {
   return bot?.owner_admin_id ? DEFAULT_BOT_SCOPES : LEGACY_BOT_SCOPES;
 }
 
+/**
+ * Autonomy modes a bot/config may declare. Anything else is treated as "confirm"
+ * (fail-closed): an unknown or misspelled mode can never grant automatic execution.
+ */
+export const AUTONOMY_MODES = Object.freeze(["confirm", "safe", "full"]);
+export const normalizeAutonomy = (value) => (AUTONOMY_MODES.includes(value) ? value : "confirm");
+
+/**
+ * Scopes a bot may carry: requested ∩ granted to whoever creates it. A verified admin
+ * session holds "*" and is not narrowed; a service token with only `bots:write` can no
+ * longer mint a bot with `host:run`. Mirrors the workforce delegation invariant.
+ */
+export function effectiveBotScopes(principal, requested) {
+  const wanted = sanitizeBotScopes(requested) ?? DEFAULT_BOT_SCOPES;
+  const granted = Array.isArray(principal?.scopes) ? principal.scopes : [];
+  if (granted.includes("*")) return wanted;
+  return wanted.filter((s) => granted.includes(s));
+}
+
+/**
+ * Autonomy a bot may carry: a mode above "confirm" only survives when the creator's
+ * grants already cover every effective scope of the bot. Otherwise it degrades to
+ * "confirm" instead of executing unattended with power the creator never had.
+ */
+export function effectiveBotAutonomy(principal, requested, scopes) {
+  const mode = normalizeAutonomy(requested);
+  if (mode === "confirm") return mode;
+  const granted = Array.isArray(principal?.scopes) ? principal.scopes : [];
+  if (granted.includes("*")) return mode;
+  return scopes.length > 0 && scopes.every((s) => granted.includes(s)) ? mode : "confirm";
+}
+
 // ---------- verified-admin capability ----------
 // A principal only counts as a human admin if THIS module issued it from a validated session.
 // The registry is module-private (WeakMap keyed by object identity): callers cannot add entries,
@@ -186,8 +218,12 @@ export function hashPassword(pw) {
   return `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
 }
 export function verifyPassword(pw, stored) {
-  const [, s, h] = String(stored).split("$");
-  if (!s || !h) return false;
+  // Malformed rows must answer "wrong password", never throw (a RangeError here used to
+  // turn a corrupt hash into a 500 instead of a clean 401).
+  const parts = String(stored).split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, s, h] = parts;
+  if (!/^[0-9a-f]{32}$/i.test(s) || !/^[0-9a-f]{128}$/i.test(h)) return false;
   const calc = scryptSync(String(pw), Buffer.from(s, "hex"), 64, { N: 16384, r: 8, p: 1 });
   return timingSafeEqual(calc, Buffer.from(h, "hex"));
 }
@@ -209,6 +245,8 @@ function validateCredentials(username, password) {
   if (typeof password !== "string" || password.length < MIN_PASSWORD || password.length > 256)
     throw new AuthError(400, "weak_password");
 }
+/** Logins are compared case-insensitively; store the canonical form so the row is reachable. */
+const canonicalUsername = (username) => String(username).toLowerCase();
 
 export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () => {} } = {}) {
   const adminCount = () => db.prepare("SELECT COUNT(*) AS n FROM admins WHERE active = 1").get().n;
@@ -244,6 +282,7 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
   /** Atomic: validates + consumes the token and inserts admin #1 in one IMMEDIATE transaction. */
   function setupFirstAdmin({ token, username, password }) {
     validateCredentials(username, password);
+    const name = canonicalUsername(username);
     db.exec("BEGIN IMMEDIATE");
     try {
       if (adminCount() > 0) throw new AuthError(409, "setup_closed");
@@ -254,12 +293,12 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
       const id = randomUUID();
       db.prepare(
         "INSERT INTO admins (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
-      ).run(id, username, hashPassword(password), new Date(clock()).toISOString());
+      ).run(id, name, hashPassword(password), new Date(clock()).toISOString());
       db.prepare("DELETE FROM bootstrap WHERE id = 1").run();
       db.exec("COMMIT");
       clearBootstrapFile();
-      audit("auth.setup_first_admin", { admin: id, username });
-      return { id, username };
+      audit("auth.setup_first_admin", { admin: id, username: name });
+      return { id, username: name };
     } catch (e) {
       db.exec("ROLLBACK");
       if (e.status) audit("auth.setup_denied", { reason: e.code });
@@ -270,6 +309,7 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
   // ---------- admins ----------
   function createAdmin(actor, { username, password, currentPassword }) {
     validateCredentials(username, password);
+    const name = canonicalUsername(username);
     const me = db
       .prepare("SELECT password_hash FROM admins WHERE id = ? AND active = 1")
       .get(actor.adminId);
@@ -281,10 +321,10 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
       const id = randomUUID();
       db.prepare(
         "INSERT INTO admins (id, username, password_hash, created_at, created_by) VALUES (?, ?, ?, ?, ?)",
-      ).run(id, username, hashPassword(password), new Date(clock()).toISOString(), actor.adminId);
+      ).run(id, name, hashPassword(password), new Date(clock()).toISOString(), actor.adminId);
       db.exec("COMMIT");
-      audit("auth.admin_created", { by: actor.adminId, admin: id, username });
-      return { id, username };
+      audit("auth.admin_created", { by: actor.adminId, admin: id, username: name });
+      return { id, username: name };
     } catch (e) {
       db.exec("ROLLBACK");
       if (/admin_limit_reached/.test(e.message)) throw new AuthError(409, "admin_limit_reached");

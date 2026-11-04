@@ -44,5 +44,7 @@ export function decide(cmd, { enabled, allowlist, autonomy }) {
   if (isDangerous(cmd)) return autonomy === "confirm" ? "ask" : "deny";
   if (autonomy === "confirm") return "ask";
   if (autonomy === "safe") return isAllowlisted(cmd, allowlist) ? "run" : "deny";
-  return "run";
+  // Fail-closed: only the explicit "full" mode skips the allowlist. An unknown,
+  // misspelled or absent autonomy used to fall through to "run" here.
+  return autonomy === "full" ? "run" : "deny";
 }

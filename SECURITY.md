@@ -19,9 +19,9 @@ Apenas as versões listadas abaixo recebem atualizações de segurança ativas:
 
 | Versão | Suportada |
 | ------ | --------- |
-| 1.7.x  | ✅ Sim     |
-| 1.6.x  | ✅ Sim     |
-| < 1.6  | ❌ Não     |
+| 1.11.x | ✅ Sim     |
+| 1.10.x | ✅ Sim     |
+| < 1.10 | ❌ Não     |
 
 ## Mitigação de Vulnerabilidades e Resolução de CVEs (Release v1.7.0)
 

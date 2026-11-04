@@ -44,6 +44,15 @@ services:
       JARVIS_DATA_DIR: "/app/data"
       JARVIS_PORT: "7777"
       PANEL_PORT: "8090"
+      # `Secure` no cookie de sessão. Ative com JARVIS_COOKIE_SECURE=1 no .env quando o
+      # acesso autenticado for todo HTTPS (template TLS do deploy). Sem a variável, o
+      # cookie funciona no hop HTTP da LAN/tailnet, mas não vai marcado como Secure.
+      JARVIS_COOKIE_SECURE: ${JARVIS_COOKIE_SECURE:-}
+      # Teto de requisições por credencial/minuto (F-004). `llm` cobre chat, pesquisa, documentos,
+      # voz e agentes — as rotas que gastam provedor/CPU. `0` desliga a classe (ex.: proxy com
+      # limite próprio). O padrão do serviço é 600/120 e não precisa ser declarado aqui.
+      JARVIS_RATE_LIMIT_DEFAULT: ${JARVIS_RATE_LIMIT_DEFAULT:-}
+      JARVIS_RATE_LIMIT_LLM: ${JARVIS_RATE_LIMIT_LLM:-}
       # Serviço de transcrição local opcional; habilitado pelo profile `stt`.
       JARVIS_STT_URL: "http://stt:8080"
       # Worker Playwright isolado, habilitado apenas pelo profile `browser`; integração permanece

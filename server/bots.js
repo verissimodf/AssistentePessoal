@@ -2,7 +2,7 @@
 import { watch } from "node:fs";
 import { bots, db, now, uid, audit } from "./db.js";
 import { runAgent } from "./llm.js";
-import { resolveBotScopes } from "./auth.js";
+import { resolveBotScopes, normalizeAutonomy } from "./auth.js";
 import { ownerOf, assignNew, tx } from "./ownership.js";
 import { reindexPendingDocuments } from "./documents.js";
 import { enqueueScheduledBot, recoverScheduledJobs, drainScheduledJobs } from "./jobs.js";
@@ -114,7 +114,7 @@ export async function runBot(
     });
     const r = await agentRunner({
       agentId: bot.agent_id,
-      autonomy: bot.autonomy || "confirm",
+      autonomy: normalizeAutonomy(bot.autonomy),
       principal,
       runId: id,
       maxSteps: Math.min(50, Number(bot.max_steps) || 8),

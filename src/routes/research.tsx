@@ -21,6 +21,7 @@ import {
   type ResearchReport,
 } from "@/lib/bridge";
 import { evidenceTypeBadge, labelFrom, researchStatusBadge } from "@/lib/research-ui";
+import { safeHref } from "@/lib/safe-url";
 import { useI18n, type TKey } from "@/lib/i18n";
 
 export const Route = createFileRoute("/research")({
@@ -315,12 +316,12 @@ export function ResearchPage() {
                       </Badge>
                     )}
                   </div>
-                  {s.url && (
+                  {safeHref(s.url) && (
                     <a
                       className="mt-1 block truncate text-xs text-primary hover:underline"
-                      href={s.url}
+                      href={safeHref(s.url)}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                     >
                       {s.url}
                     </a>
@@ -428,14 +429,14 @@ export function ResearchPage() {
                         [{c.n}] ({c.origin === "hub" ? t("rs_origin_hub") : t("rs_origin_web")}){" "}
                         {c.title}
                         {c.domain ? ` · ${c.domain}` : ""}
-                        {c.url ? (
+                        {safeHref(c.url) ? (
                           <>
                             {" — "}
                             <a
                               className="text-primary hover:underline"
-                              href={c.url}
+                              href={safeHref(c.url)}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                             >
                               {c.url}
                             </a>

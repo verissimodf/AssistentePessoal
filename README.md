@@ -1,9 +1,9 @@
-# 🤖 AssistentePessoal (J.A.R.V.I.S.) — v1.10.0
+# 🤖 AssistentePessoal (J.A.R.V.I.S.) — v1.11.0
 
-[![Version](https://img.shields.io/badge/version-1.10.0-blue.svg?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/version-1.11.0-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
-[![Test Suite](https://img.shields.io/badge/tests-688%20backend%20%2B%20110%20frontend-success.svg?style=flat-square)](tests/)
-[![Schema](https://img.shields.io/badge/schema-19-informational.svg?style=flat-square)](server/migrations.js)
+[![Test Suite](https://img.shields.io/badge/tests-859%20backend%20%2B%20198%20frontend-success.svg?style=flat-square)](tests/)
+[![Schema](https://img.shields.io/badge/schema-28-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
 
@@ -12,6 +12,11 @@ memória, agentes e integrações com serviços da máquina. O desenho padrão �
 dados, banco, documentos, memórias e segredos ficam na máquina do operador; chamadas externas só
 acontecem quando o provedor/integração correspondente está configurado e habilitado.
 
+> **Release 1.11.0:** auditoria completa de segurança (código × documentação) com relatório em
+> [`AUDITORIA_REPORTADA.md`](AUDITORIA_REPORTADA.md); correções de privilégio de bots, autonomia
+> fail-closed, escopo de origem em produção e higiene de CI. Contagens e schema desta página
+> refletem a árvore real medida em 2026-10-31.
+>
 > **Release 1.10.0:** chat do painel com streaming de progresso ao vivo (NDJSON, cancelável) e
 > fontes preservadas por resposta (`meta.citations`, snapshot pontual do `document_search`);
 > JEV Reflex advisory **opt-in** (pré-resposta, nunca bloqueia nada, canais externos não afetados);
@@ -130,7 +135,7 @@ export BUILD_VERSION="$(node -p 'require("./package.json").version')"
 export BUILD_COMMIT="$(git rev-parse HEAD)"
 # Em build local ainda não publicado; use Registrado somente após merge/tag no remoto.
 export BUILD_COMMIT_STATUS="Não registrado (local)"
-export SCHEMA_VERSION=18
+export SCHEMA_VERSION="$(node --no-warnings -e 'import("./server/migrations.js").then(m=>console.log(m.MIGRATIONS.length))')"
 export BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 export RELEASE_BUILD=1
 export IMAGE_TAG="$(git rev-parse --short HEAD)"

@@ -1,6 +1,6 @@
 # Índice documental
 
-Atualizado em 2026-10-30 (release implantada **1.10.0**; schema de origem **19**). Relatórios de
+Atualizado em 2026-10-30 (release implantada **1.11.0**; schema de origem **28**). Relatórios de
 entrega, especificações superadas e fotografias de releases anteriores estão em
 [`historico/`](historico/README.md).
 
@@ -14,24 +14,24 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 
 ## Arquitetura e configuração
 
-| Documento                                                                    | Para quê                                                            |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| [`ARQUITETURA.md`](ARQUITETURA.md)                                           | topologia, componentes, fluxos (incl. streaming), confiança e dados (schema 19) |
-| [`CONFIGURACAO.md`](CONFIGURACAO.md)                                         | variáveis, provedores, integrações, canais e voz (inclui AgentMail) |
-| [`OPERACAO-FILA-STT-OAUTH-RETENCAO.md`](OPERACAO-FILA-STT-OAUTH-RETENCAO.md) | operação da fila, retenção, OAuth e STT local                       |
-| [`PAINEL.md`](PAINEL.md)                                                     | áreas administrativas do painel (ledger de execução)                |
-| [`NAVEGADOR.md`](NAVEGADOR.md)                                               | ferramenta de navegador, worker isolado e política de rede          |
+| Documento                                                                    | Para quê                                                                        |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [`ARQUITETURA.md`](ARQUITETURA.md)                                           | topologia, componentes, fluxos (incl. streaming), confiança e dados (schema 28) |
+| [`CONFIGURACAO.md`](CONFIGURACAO.md)                                         | variáveis, provedores, integrações, canais e voz (inclui AgentMail)             |
+| [`OPERACAO-FILA-STT-OAUTH-RETENCAO.md`](OPERACAO-FILA-STT-OAUTH-RETENCAO.md) | operação da fila, retenção, OAuth e STT local                                   |
+| [`PAINEL.md`](PAINEL.md)                                                     | áreas administrativas do painel (ledger de execução)                            |
+| [`NAVEGADOR.md`](NAVEGADOR.md)                                               | ferramenta de navegador, worker isolado e política de rede                      |
 
 ## Operação e segurança
 
-| Documento                                                      | Para quê                                            |
-| -------------------------------------------------------------- | --------------------------------------------------- |
-| [`SECURITY.md`](../SECURITY.md)                                | política de segurança e reporte de vulnerabilidades |
-| [`OPERACAO-SLO-E-INCIDENTES.md`](OPERACAO-SLO-E-INCIDENTES.md) | SLOs propostos, alertas e runbook de incidentes     |
-| [`RECUPERACAO.md`](RECUPERACAO.md)                             | backup, migrações, rollback e restore (schema 19)   |
-| [`deploy/BACKUP-RESTORE.md`](../deploy/BACKUP-RESTORE.md)      | runbook operacional de backup/restore               |
-| [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | release, build, verificação e rollback            |
-| [`D_REC.md`](D_REC.md)                                         | recuperação de acesso, titularidade e expurgo       |
+| Documento                                                        | Para quê                                            |
+| ---------------------------------------------------------------- | --------------------------------------------------- |
+| [`SECURITY.md`](../SECURITY.md)                                  | política de segurança e reporte de vulnerabilidades |
+| [`OPERACAO-SLO-E-INCIDENTES.md`](OPERACAO-SLO-E-INCIDENTES.md)   | SLOs propostos, alertas e runbook de incidentes     |
+| [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (schema 28)   |
+| [`deploy/BACKUP-RESTORE.md`](../deploy/BACKUP-RESTORE.md)        | runbook operacional de backup/restore               |
+| [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | release, build, verificação e rollback              |
+| [`D_REC.md`](D_REC.md)                                           | recuperação de acesso, titularidade e expurgo       |
 
 ## Integrações
 
@@ -50,29 +50,29 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 
 ## Desenvolvimento e testes
 
-| Documento                                                                                                  | Para quê                                                    |
-| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| [`VALIDACAO.md`](VALIDACAO.md)                                                                             | validação e evidências por release                          |
-| [`ADR-001-primeiro-acesso-e-identidade-de-sistema.md`](ADR-001-primeiro-acesso-e-identidade-de-sistema.md) | decisão registrada sobre setup e identidade                 |
-| [`SOLUCAO-DE-PROBLEMAS.md`](SOLUCAO-DE-PROBLEMAS.md)                                                       | problemas comuns                                            |
-| [`AJUSTES.md`](AJUSTES.md)                                                                                 | ajustes finos (palmas, embeddings)                          |
-| [`EXECUCAO-VERIFICAVEL.md`](EXECUCAO-VERIFICAVEL.md)                                                       | contrato de execução verificável e evidências               |
-| [`CONTRIBUTING.md`](../CONTRIBUTING.md)                                                                    | fluxo de contribuição e política por risco                  |
-| [`AGENTS.md`](../AGENTS.md)                                                                                | regras do repositório para agentes                          |
+| Documento                                                                                                  | Para quê                                      |
+| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| [`VALIDACAO.md`](VALIDACAO.md)                                                                             | validação e evidências por release            |
+| [`ADR-001-primeiro-acesso-e-identidade-de-sistema.md`](ADR-001-primeiro-acesso-e-identidade-de-sistema.md) | decisão registrada sobre setup e identidade   |
+| [`SOLUCAO-DE-PROBLEMAS.md`](SOLUCAO-DE-PROBLEMAS.md)                                                       | problemas comuns                              |
+| [`AJUSTES.md`](AJUSTES.md)                                                                                 | ajustes finos (palmas, embeddings)            |
+| [`EXECUCAO-VERIFICAVEL.md`](EXECUCAO-VERIFICAVEL.md)                                                       | contrato de execução verificável e evidências |
+| [`CONTRIBUTING.md`](../CONTRIBUTING.md)                                                                    | fluxo de contribuição e política por risco    |
+| [`AGENTS.md`](../AGENTS.md)                                                                                | regras do repositório para agentes            |
 
 ## Evolução (programa multi-fase)
 
-| Documento | Para quê |
-|---|---|
-| [`evolution/phase-0/README.md`](evolution/phase-0/README.md) | Fase 0 — arquitetura e segurança da evolução: inventário, alvo, contratos, ameaças, ADRs, backlog |
-| [`evolution/phase-1/README.md`](evolution/phase-1/README.md) | Fase 1 — Agent Workforce: definições, runs, orçamento hierárquico, delegação e reconciliação |
+| Documento                                                    | Para quê                                                                                                                    |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| [`evolution/phase-0/README.md`](evolution/phase-0/README.md) | Fase 0 — arquitetura e segurança da evolução: inventário, alvo, contratos, ameaças, ADRs, backlog                           |
+| [`evolution/phase-1/README.md`](evolution/phase-1/README.md) | Fase 1 — Agent Workforce: definições, runs, orçamento hierárquico, delegação e reconciliação                                |
 | [`evolution/phase-2/README.md`](evolution/phase-2/README.md) | Fase 2 — Personal Knowledge Hub: bibliotecas/notebooks/fontes, ingestão durável, pesquisa híbrida e respostas fundamentadas |
-| [`evolution/phase-3/README.md`](evolution/phase-3/README.md) | Fase 3 — Workflow & Behavior Studio: motor durável, aprovações D9, policy engine e studios |
-| [`evolution/phase-4/README.md`](evolution/phase-4/README.md) | Fase 4 — Deep Research & Learning: investigação com evidências verbatim, relatórios e jornadas de aprendizagem |
-| [`evolution/phase-5/README.md`](evolution/phase-5/README.md) | Fase 5 — Computer Intelligence: sessões de navegador, planos com D9, verificação e memória procedural |
+| [`evolution/phase-3/README.md`](evolution/phase-3/README.md) | Fase 3 — Workflow & Behavior Studio: motor durável, aprovações D9, policy engine e studios                                  |
+| [`evolution/phase-4/README.md`](evolution/phase-4/README.md) | Fase 4 — Deep Research & Learning: investigação com evidências verbatim, relatórios e jornadas de aprendizagem              |
+| [`evolution/phase-5/README.md`](evolution/phase-5/README.md) | Fase 5 — Computer Intelligence: sessões de navegador, planos com D9, verificação e memória procedural                       |
 
 ## Histórico
 
-| Documento                                   | Para quê                                                              |
-| ------------------------------------------- | --------------------------------------------------------------------- |
-| [`historico/README.md`](historico/README.md) | índice dos documentos arquivados e por que foram arquivados          |
+| Documento                                    | Para quê                                                    |
+| -------------------------------------------- | ----------------------------------------------------------- |
+| [`historico/README.md`](historico/README.md) | índice dos documentos arquivados e por que foram arquivados |
