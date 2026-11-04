@@ -230,14 +230,14 @@ test("nó approval: workflow bloqueia em waiting_approval com D9 real; aprovaç�
   const ap = db.prepare("SELECT status FROM approvals WHERE id = ?").get(node.approval_id);
   assert.equal(ap.status, "pending");
   // Tick sem resolução: continua esperando (nunca retoma sozinho).
-  wf.tickWfRuns();
+  await wf.tickWfRuns();
   assert.equal(
     db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run.id).status,
     "waiting_approval",
   );
   // Resolução humana: aprova → tick retoma e completa (aguarda estado terminal).
   db.prepare("UPDATE approvals SET status='done' WHERE id=?").run(node.approval_id);
-  wf.tickWfRuns();
+  await wf.tickWfRuns();
   for (
     let i = 0;
     i < 250 &&
@@ -255,7 +255,7 @@ test("nó approval: workflow bloqueia em waiting_approval com D9 real; aprovaç�
   });
   const node2 = run2.nodes.find((n) => n.node_type === "approval");
   db.prepare("UPDATE approvals SET status='denied' WHERE id=?").run(node2.approval_id);
-  wf.tickWfRuns();
+  await wf.tickWfRuns();
   assert.equal(db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run2.id).status, "failed");
   assert.equal(
     db.prepare("SELECT error_code FROM wf_runs WHERE id=?").get(run2.id).error_code,
