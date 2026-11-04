@@ -123,10 +123,18 @@
       radial-gradient(ellipse at 50% -10%, oklch(0.82 0.14 205 / 12%), transparent 60%),
       linear-gradient(oklch(0.82 0.14 205 / 4%) 1px, transparent 1px),
       linear-gradient(90deg, oklch(0.82 0.14 205 / 4%) 1px, transparent 1px);
-    background-size: 100% 100%, 32px 32px, 32px 32px;
+    background-size:
+      100% 100%,
+      32px 32px,
+      32px 32px;
     min-height: 100vh;
   }
-  h1, h2, h3 { font-family: var(--font-display); letter-spacing: 0.04em; }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: 0.04em;
+  }
 }
 
 @utility hud-panel {
@@ -134,7 +142,9 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   backdrop-filter: blur(8px);
-  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 2%), 0 0 24px -12px var(--glow);
+  box-shadow:
+    inset 0 0 0 1px oklch(1 0 0 / 2%),
+    0 0 24px -12px var(--glow);
 }
 @utility hud-label {
   font-family: var(--font-mono-hud);
@@ -151,39 +161,82 @@
    Sob prefers-reduced-motion as animações param e o fallback estático (cor/forma
    distintas por estado) permanece legível. */
 @keyframes mm-breathe {
-  0%, 100% { transform: scale(1); opacity: 0.75; }
-  50% { transform: scale(1.06); opacity: 1; }
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
 }
 @keyframes mm-think {
-  0%, 100% { transform: scale(0.94); }
-  50% { transform: scale(1.04); }
+  0%,
+  100% {
+    transform: scale(0.94);
+  }
+  50% {
+    transform: scale(1.04);
+  }
 }
 @keyframes mm-ring {
-  0% { transform: scale(0.62); opacity: 0.8; }
-  100% { transform: scale(1.7); opacity: 0; }
+  0% {
+    transform: scale(0.62);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
 }
 @keyframes mm-orbit {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 @keyframes mm-bar {
-  0%, 100% { transform: scaleY(0.3); }
-  50% { transform: scaleY(1); }
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
 }
 .mm-anim {
   transform-box: fill-box;
   transform-origin: center;
 }
-.mm-breathe { animation: mm-breathe 4s ease-in-out infinite; }
-.mm-think { animation: mm-think 1.6s ease-in-out infinite; }
-.mm-ring { animation: mm-ring 1.6s ease-out infinite; }
-.mm-ring-2 { animation-delay: 0.8s; }
+.mm-breathe {
+  animation: mm-breathe 4s ease-in-out infinite;
+}
+.mm-think {
+  animation: mm-think 1.6s ease-in-out infinite;
+}
+.mm-ring {
+  animation: mm-ring 1.6s ease-out infinite;
+}
+.mm-ring-2 {
+  animation-delay: 0.8s;
+}
 .mm-orbit {
   transform-box: view-box; /* orbita ao redor do centro do viewBox (50,50) */
   transform-origin: center;
   animation: mm-orbit 2.4s linear infinite;
 }
-.mm-bar { animation: mm-bar 900ms ease-in-out infinite; }
+.mm-bar {
+  animation: mm-bar 900ms ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .mm-breathe, .mm-think, .mm-ring, .mm-orbit, .mm-bar { animation: none; }
+  .mm-breathe,
+  .mm-think,
+  .mm-ring,
+  .mm-orbit,
+  .mm-bar {
+    animation: none;
+  }
 }

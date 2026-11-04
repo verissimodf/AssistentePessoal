@@ -1,0 +1,93 @@
+backup-guardrail.test.mjs rc=0 dur=1s # tests 6 # pass 6 # fail 0 
+bot-creation-authz.test.mjs rc=0 dur=5s # tests 8 # pass 8 # fail 0 
+bot-scheduler.test.mjs rc=0 dur=8s # tests 5 # pass 5 # fail 0 
+bots-authz.test.mjs rc=0 dur=4s # tests 9 # pass 9 # fail 0 
+browser-egress-proxy.test.mjs rc=0 dur=1s # tests 8 # pass 8 # fail 0 
+browser-tool.test.mjs rc=0 dur=7s # tests 25 # pass 25 # fail 0 
+build-info.test.mjs rc=0 dur=4s # tests 11 # pass 11 # fail 0 
+chat-stream.test.mjs rc=0 dur=9s # tests 7 # pass 7 # fail 0 
+computer.test.mjs rc=0 dur=13s # tests 6 # pass 6 # fail 0 
+conversations.test.mjs rc=0 dur=13s # tests 19 # pass 19 # fail 0 
+cookie-secure.test.mjs rc=0 dur=3s # tests 1 # pass 1 # fail 0 
+d-rec-invariants.test.mjs rc=0 dur=9s # tests 2 # pass 2 # fail 0 
+d-rec-purge.test.mjs rc=0 dur=10s # tests 9 # pass 9 # fail 0 
+d-rec-transfer.test.mjs rc=0 dur=12s # tests 10 # pass 10 # fail 0 
+d-rec.test.mjs rc=0 dur=5s # tests 3 # pass 3 # fail 0 
+diagnostics.test.mjs rc=0 dur=4s # tests 25 # pass 25 # fail 0 
+documents-rag.test.mjs rc=0 dur=7s # tests 16 # pass 16 # fail 0 
+documents.test.mjs rc=0 dur=8s # tests 6 # pass 6 # fail 0 
+entrypoint-exit-reporter.test.mjs rc=0 dur=16s # tests 4 # pass 4 # fail 0 
+execution-evidence.test.mjs rc=0 dur=8s # tests 13 # pass 13 # fail 0 
+gigabrain.test.mjs rc=0 dur=18s # tests 8 # pass 4 # fail 0 
+hostpolicy.test.mjs rc=0 dur=0s # tests 9 # pass 9 # fail 0 
+http-auth.test.mjs rc=0 dur=12s # tests 16 # pass 16 # fail 0 
+http-integration.test.mjs rc=0 dur=3s # tests 8 # pass 8 # fail 0 # cancelled 0 # skipped 0 
+integrations.test.mjs rc=0 dur=21s # tests 18 # pass 18 # fail 0 # cancelled 0 # skipped 0 
+isolation.test.mjs rc=0 dur=17s # tests 13 # pass 13 # fail 0 # cancelled 0 # skipped 0 
+kh-core.test.mjs rc=0 dur=18s # tests 7 # pass 7 # fail 0 # cancelled 0 # skipped 0 
+kh-migration.test.mjs rc=0 dur=56s # tests 6 # pass 6 # fail 0 # cancelled 0 # skipped 0 
+kh-security.test.mjs rc=0 dur=9s # tests 9 # pass 9 # fail 0 # cancelled 0 # skipped 0 
+kh-workforce.test.mjs rc=0 dur=12s # tests 7 # pass 7 # fail 0 # cancelled 0 # skipped 0 
+learning.test.mjs rc=0 dur=6s # tests 5 # pass 5 # fail 0 # cancelled 0 # skipped 0 
+mail-connection.test.mjs rc=0 dur=7s # tests 12 # pass 12 # fail 0 # cancelled 0 # skipped 0 
+mail-drafts-human.test.mjs rc=0 dur=8s # tests 8 # pass 8 # fail 0 # cancelled 0 # skipped 0 
+mail-drafts.test.mjs rc=0 dur=10s # tests 18 # pass 18 # fail 0 # cancelled 0 # skipped 0 
+mail-imap.test.mjs rc=0 dur=0s # tests 13 # pass 13 # fail 0 # cancelled 0 # skipped 0 
+mail-routes.test.mjs rc=0 dur=8s # tests 14 # pass 14 # fail 0 # cancelled 0 # skipped 0 
+mail.test.mjs rc=0 dur=0s # tests 22 # pass 22 # fail 0 # cancelled 0 # skipped 0 
+mcp.test.mjs rc=0 dur=6s # tests 8 # pass 8 # fail 0 # cancelled 0 # skipped 0 
+memory-retention.test.mjs rc=0 dur=7s # tests 3 # pass 3 # fail 0 # cancelled 0 # skipped 0 
+migration-assert-v11.test.mjs rc=0 dur=14s # tests 4 # pass 4 # fail 0 # cancelled 0 # skipped 0 
+migration-v2.test.mjs rc=0 dur=27s # tests 7 # pass 7 # fail 0 # cancelled 0 # skipped 0 
+migration-v7-v8.test.mjs rc=0 dur=45s # tests 5 # pass 5 # fail 0 # cancelled 0 # skipped 0 
+migration-v9.test.mjs rc=0 dur=52s # tests 9 # pass 9 # fail 0 # cancelled 0 # skipped 0 
+multimodal.test.mjs rc=0 dur=44s # tests 18 # pass 18 # fail 0 # cancelled 0 
+oauth.test.mjs rc=0 dur=7s # tests 4 # pass 4 # fail 0 # cancelled 0 
+ollama-default-model.test.mjs rc=0 dur=4s # tests 10 # pass 10 # fail 0 # cancelled 0 
+migrations.test.mjs rc=0 dur=85s # tests 12 # pass 12 # fail 0 
+password-change.test.mjs rc=0 dur=9s # tests 14 # pass 14 # fail 0 # cancelled 0 
+phase2-fixes.test.mjs rc=0 dur=11s # tests 7 # pass 7 # fail 0 # cancelled 0 
+policies.test.mjs rc=0 dur=11s # tests 5 # pass 5 # fail 0 # cancelled 0 
+proactive.test.mjs rc=0 dur=27s # tests 23 # pass 23 # fail 0 # cancelled 0 
+provider-deadline.test.mjs rc=0 dur=12s # tests 3 # pass 3 # fail 0 # cancelled 0 
+provider-session.test.mjs rc=0 dur=5s # tests 6 # pass 6 # fail 0 # cancelled 0 
+provider-test-contract.test.mjs rc=0 dur=11s # tests 7 # pass 7 # fail 0 # cancelled 0 
+rea-analyze.test.mjs rc=0 dur=7s # tests 10 # pass 10 # fail 0 # cancelled 0 
+research-engine.test.mjs rc=0 dur=25s # tests 8 # pass 8 # fail 0 # cancelled 0 
+research-security.test.mjs rc=0 dur=11s # tests 5 # pass 5 # fail 0 # cancelled 0 
+reset-primeiro-acesso.test.mjs rc=0 dur=3s # tests 6 # pass 6 # fail 0 # cancelled 0 
+run-cancel.test.mjs rc=0 dur=15s # tests 2 # pass 2 # fail 0 # cancelled 0 
+run-limits.test.mjs rc=0 dur=4s # tests 8 # pass 8 # fail 0 # cancelled 0 
+secret-crypto.test.mjs rc=0 dur=2s # tests 4 # pass 4 # fail 0 # cancelled 0 
+security-hardening.test.mjs rc=0 dur=12s # tests 15 # pass 15 # fail 0 # cancelled 0 
+session-focus.test.mjs rc=0 dur=4s # tests 8 # pass 8 # fail 0 # cancelled 0 
+settings-comms-blank.test.mjs rc=0 dur=4s # tests 6 # pass 6 # fail 0 # cancelled 0 
+settings-provenance.test.mjs rc=0 dur=3s # tests 5 # pass 5 # fail 0 # cancelled 0 
+skills-agent-skills-integration.test.mjs rc=0 dur=3s # tests 17 # pass 17 # fail 0 # cancelled 0 
+skills-hub.test.mjs rc=0 dur=6s # tests 12 # pass 12 # fail 0 # cancelled 0 
+skills-provision.test.mjs rc=0 dur=3s # tests 8 # pass 8 # fail 0 # cancelled 0 
+stt.test.mjs rc=0 dur=0s # tests 3 # pass 3 # fail 0 # cancelled 0 
+tls-config.test.mjs rc=0 dur=0s # tests 4 # pass 4 # fail 0 # cancelled 0 
+urlpolicy-crawl.test.mjs rc=0 dur=3s # tests 13 # pass 13 # fail 0 # cancelled 0 
+urlpolicy.test.mjs rc=0 dur=0s # tests 9 # pass 9 # fail 0 # cancelled 0 
+verifiers.test.mjs rc=0 dur=9s # tests 22 # pass 22 # fail 0 # cancelled 0 
+voice-adapter-core.test.mjs rc=0 dur=0s # tests 5 # pass 5 # fail 0 # cancelled 0 
+voice-tts.test.mjs rc=0 dur=5s # tests 8 # pass 8 # fail 0 # cancelled 0 
+wf-engine.test.mjs rc=0 dur=30s # tests 10 # pass 10 # fail 0 # cancelled 0 
+wf-migration.test.mjs rc=0 dur=42s # tests 5 # pass 5 # fail 0 # cancelled 0 
+wf-security.test.mjs rc=0 dur=16s # tests 3 # pass 3 # fail 0 # cancelled 0 
+workforce-core.test.mjs rc=0 dur=12s # tests 12 # pass 12 # fail 0 # cancelled 0 
+agent-audit.test.mjs rc=0 dur=6s # tests 4 # pass 4 # fail 0 # cancelled 0 
+agent-claim-acceptance.test.mjs rc=0 dur=2s # tests 6 # pass 6 # fail 0 # cancelled 0 
+agent-loop-e2e.test.mjs rc=0 dur=18s # tests 11 # pass 11 # fail 0 # cancelled 0 
+agentmail.test.mjs rc=0 dur=6s # tests 9 # pass 9 # fail 0 # cancelled 0 
+approval-correlation-boot.test.mjs rc=0 dur=8s # tests 2 # pass 2 # fail 0 # cancelled 0 
+approval-correlation.test.mjs rc=0 dur=8s # tests 9 # pass 9 # fail 0 # cancelled 0 
+approvals-actions.test.mjs rc=0 dur=8s # tests 13 # pass 13 # fail 0 # cancelled 0 
+audit-interrupted.test.mjs rc=0 dur=8s # tests 1 # pass 1 # fail 0 # cancelled 0 
+audit-outcomes.test.mjs rc=0 dur=8s # tests 11 # pass 11 # fail 0 # cancelled 0 
+audit-probe.test.mjs rc=0 dur=7s # tests 7 # pass 7 # fail 0 # cancelled 0 
+audit-trail.test.mjs rc=0 dur=11s # tests 7 # pass 7 # fail 0 # cancelled 0 
+workforce-security.test.mjs rc=0 dur=4s # tests 6 # pass 6 # fail 0 # cancelled 0 
+workforce-migration.test.mjs rc=0 dur=63s # tests 7 # pass 7 # fail 0 
+auth.test.mjs rc=0 dur=~248s (3 partições) # tests 27 # pass 27 # fail 0

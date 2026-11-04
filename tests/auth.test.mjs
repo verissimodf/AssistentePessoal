@@ -11,6 +11,8 @@ import {
   SCOPES,
   BOT_SCOPES,
   isVerifiedAdmin,
+  hashPassword,
+  verifyPassword,
   IDLE_MS,
   ABSOLUTE_MS,
   BOOTSTRAP_TTL_MS,
@@ -521,4 +523,50 @@ test("issued service token: exactly its scopes, never admin powers, revocable", 
   );
   ctx.auth.revokeServiceToken(p, t.id);
   assert.equal(ctx.auth.validateServiceToken(t.token), null);
+});
+
+test("F-015: usernames are stored in canonical lowercase and remain reachable", () => {
+  const ctx = setup();
+  const { p } = adminSession(ctx);
+  const created = ctx.auth.createAdmin(p, {
+    username: "Bruno.Silva",
+    password: PW,
+    currentPassword: PW,
+  });
+  assert.equal(created.username, "bruno.silva");
+  assert.equal(
+    ctx.db.prepare("SELECT username FROM admins WHERE id=?").get(created.id).username,
+    "bruno.silva",
+  );
+  // Any casing typed at login resolves to the same row.
+  for (const typed of ["bruno.silva", "Bruno.Silva", "BRUNO.SILVA"]) {
+    const { sid } = ctx.auth.login({ username: typed, password: PW, ip: "127.0.0.1" });
+    assert.equal(ctx.auth.validateSession(sid).adminId, created.id, typed);
+    ctx.auth.revokeSession(sid);
+  }
+});
+
+test("F-015: uppercase bootstrap username still logs in after setup", () => {
+  const ctx = setup();
+  const { token } = ctx.auth.ensureBootstrap();
+  const admin = ctx.auth.setupFirstAdmin({ token, username: "Ana", password: PW });
+  assert.equal(admin.username, "ana");
+  const { sid } = ctx.auth.login({ username: "Ana", password: PW, ip: "127.0.0.1" });
+  assert.equal(ctx.auth.validateSession(sid).adminId, admin.id);
+});
+
+test("F-016: verifyPassword answers false for malformed stored hashes instead of throwing", () => {
+  for (const stored of [
+    "",
+    "sem-prefixo",
+    "scrypt$",
+    "scrypt$abcd$ef",
+    "scrypt$" + "a".repeat(32) + "$" + "b".repeat(64), // 32 bytes em vez de 64
+    "bcrypt$" + "a".repeat(32) + "$" + "b".repeat(128),
+  ]) {
+    assert.doesNotThrow(() => {
+      assert.equal(verifyPassword(PW, stored), false, stored);
+    }, stored);
+  }
+  assert.equal(verifyPassword(PW, hashPassword(PW)), true);
 });

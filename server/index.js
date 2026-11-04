@@ -20,7 +20,15 @@ import {
   listApprovals,
   listExecutions,
 } from "./db.js";
-import { AuthError, can, isVerifiedAdmin, sanitizeBotScopes, DEFAULT_BOT_SCOPES } from "./auth.js";
+import {
+  AuthError,
+  can,
+  isVerifiedAdmin,
+  DEFAULT_BOT_SCOPES,
+  effectiveBotScopes,
+  effectiveBotAutonomy,
+} from "./auth.js";
+import { createRateLimiter, limitsFromEnv, routeClass } from "./rate-limit.js";
 import {
   getSettings,
   publicSettings,
@@ -292,6 +300,10 @@ const VERSION = APP_VERSION;
 const BUILD_COMMIT = GIT_COMMIT;
 const COOKIE = "jarvis_sid";
 const SECURE_COOKIE = process.env.JARVIS_COOKIE_SECURE === "1";
+// F-004: teto de ingress por credencial. Fica aqui (e não em cada rota) para que uma rota nova
+// nasça limitada. `0` em JARVIS_RATE_LIMIT_DEFAULT/LLM desliga a classe — útil quando um proxy
+// externo já aplica o limite.
+const RATE_LIMITER = createRateLimiter({ limits: limitsFromEnv(process.env) });
 const MAX_BODY = 1_000_000;
 const MAX_UPLOAD = Number(process.env.JARVIS_MAX_UPLOAD) || 25_000_000;
 
@@ -338,12 +350,20 @@ async function readLimitedForm(req, url, max) {
   }
 }
 const EXTRA_ORIGINS = (process.env.JARVIS_ALLOWED_ORIGINS || "").split(",").filter(Boolean);
+// Preview hosts (Lovable) are a development convenience: any tenant of that origin could
+// reach a local service. In production they are refused unless explicitly opted in.
+const ALLOW_PREVIEW_ORIGINS =
+  process.env.NODE_ENV !== "production" || process.env.JARVIS_ALLOW_LOVABLE_ORIGINS === "1";
 
-const trusted = (o) =>
+export const originTrusted = (
+  o,
+  { allowPreview = ALLOW_PREVIEW_ORIGINS, extra = EXTRA_ORIGINS } = {},
+) =>
   !o ||
   /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o) ||
-  /^https:\/\/[a-z0-9-]+\.(lovable\.app|lovableproject\.com)$/.test(o) ||
-  EXTRA_ORIGINS.includes(o);
+  (allowPreview && /^https:\/\/[a-z0-9-]+\.(lovable\.app|lovableproject\.com)$/.test(o)) ||
+  extra.includes(o);
+const trusted = (o) => originTrusted(o);
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function headers(origin, type, extra = {}) {
@@ -980,13 +1000,13 @@ for (const [name, store, type] of [
       .filter(Boolean)
       .map((i) => withOwner(i, me(principal))),
   );
-  const stamp = (body, existing) =>
-    name === "bots"
-      ? {
-          ...body,
-          scopes: sanitizeBotScopes(body.scopes) ?? existing?.scopes ?? DEFAULT_BOT_SCOPES,
-        }
-      : body;
+  const stamp = (body, existing, principal) => {
+    if (name !== "bots") return body;
+    const requested = body.scopes ?? existing?.scopes ?? DEFAULT_BOT_SCOPES;
+    const scopes = effectiveBotScopes(principal, requested);
+    const autonomy = effectiveBotAutonomy(principal, body.autonomy ?? existing?.autonomy, scopes);
+    return { ...body, scopes, autonomy };
+  };
   // Fase G: alterações de AGENTES são auditadas (ator, item e estado resultante — nunca o conteúdo).
   // Bots mantêm o comportamento anterior (fora do escopo desta fase).
   route("POST", `/api/${name}`, `${name}:write`, ({ body, principal }) => {
@@ -997,6 +1017,7 @@ for (const [name, store, type] of [
         stamp(
           { ...body, id: undefined, ...(name === "bots" ? { owner_admin_id: adminId } : {}) },
           null,
+          principal,
         ),
       );
       assignNew(type, s.id, adminId);
@@ -1021,6 +1042,7 @@ for (const [name, store, type] of [
               : {}),
           },
           existing,
+          principal,
         ),
       ),
       me(principal),
@@ -2605,6 +2627,21 @@ export function createApp(opts = {}) {
           audit("authz.denied", { route: r.pattern, need: r.access, principal: principal.type });
           return send(res, 403, { error: "forbidden", need: r.access }, origin);
         }
+        // F-004: teto por credencial, depois da autorização — nunca é a única barreira de um
+        // recurso, e rotas públicas (health/login) ficam fora. A chave é a credencial, não o IP:
+        // um token comprometido não penaliza o admin nem outro dispositivo do mesmo NAT.
+        const cls = routeClass(url.pathname);
+        const limit = RATE_LIMITER.hit(principal.sessionHash ?? principal.tokenId ?? "anon", cls);
+        if (!limit.allowed) {
+          audit("http.rate_limited", { route: r.pattern, class: cls });
+          res.setHeader("retry-after", String(limit.retryAfter));
+          return send(
+            res,
+            429,
+            { error: "rate_limited", retryAfter: limit.retryAfter, class: cls },
+            origin,
+          );
+        }
       }
       const ct = req.headers["content-type"] || "";
       let body = {},
@@ -2693,6 +2730,13 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
   createApp().listen(PORT, HOST, () => {
     console.log(`\n  J.A.R.V.I.S. local ativo em http://${HOST}:${PORT}`);
     console.log("  Painel: http://localhost:8080  (o painel detecta este serviço automaticamente)");
+    // A flag `Secure` do cookie depende de todo acesso autenticado ser HTTPS. Quando o
+    // deployment é HTTPS mas a variável ficou de fora, o cookie viaja em claro no hop interno.
+    if (process.env.NODE_ENV === "production" && !SECURE_COOKIE)
+      console.warn(
+        "  [aviso] JARVIS_COOKIE_SECURE não está ativo: o cookie de sessão sai sem `Secure`.\n" +
+          "          Defina JARVIS_COOKIE_SECURE=1 quando todo acesso autenticado for HTTPS.",
+      );
     if (boot) {
       console.log("\n  PRIMEIRO ACESSO: nenhum administrador cadastrado.");
       console.log(

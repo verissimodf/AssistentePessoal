@@ -18,27 +18,28 @@ definida/não definida, sem valor. O servidor nunca devolve chaves, tokens ou se
 
 ## Variáveis de ambiente
 
-| Variável                                        | Efeito                                                                            |
-| ----------------------------------------------- | --------------------------------------------------------------------------------- |
-| `JARVIS_DATA_DIR`                               | diretório de dados (`/app/data` no container)                                     |
-| `JARVIS_HOST` / `JARVIS_PORT`                   | bind da API; o entrypoint usa o IP do container, nunca `0.0.0.0`                  |
-| `PANEL_PORT`                                    | porta do painel (8090 no container)                                               |
-| `JARVIS_ALLOWED_ORIGINS`                        | origens permitidas, separadas por vírgula                                         |
-| `JARVIS_COOKIE_SECURE`                          | `1` para cookie `Secure` em HTTPS                                                 |
-| `JARVIS_MAX_UPLOAD` / `JARVIS_MAX_DOCUMENT`     | limites de upload/documento                                                       |
-| `JARVIS_MASTER_KEY`                             | chave mestra alternativa ao `data/master.key`                                     |
-| `JARVIS_SERVICE_TOKEN`                          | token de serviço para MCP/scripts (criado no painel)                              |
-| `JARVIS_GLOBAL_SKILLS_DIR`                      | hub de skills (padrão `$HOME/.agent-skills`)                                      |
-| `JARVIS_SKILLS_SETUP`                           | `builtin` (padrão), `off` ou `full` (rede opt-in)                                 |
-| `JARVIS_MAIL_TRANSPORT`                         | `imap` ativa o adaptador real de e-mail; ausente = mock                           |
-| `XTTS_URL`                                      | endpoint do TTS local (padrão `http://xtts-service:8000`)                         |
-| `XTTS_SPEAKER`                                  | voz pré-carregada do serviço XTTS (padrão `jarvis-ptbr`)                          |
-| `JARVIS_STT_URL`                                | serviço local whisper.cpp; profile Docker `stt`, padrão interno `http://stt:8080` |
-| `JARVIS_BROWSER_WORKER_SOCKET`                  | socket Unix privado do worker Playwright; profile Docker `browser`                |
-| `GOOGLE_OAUTH_CLIENT_ID/SECRET/REDIRECT_URI`    | app OAuth Gmail; callback `/api/oauth/callback`                                   |
-| `MICROSOFT_OAUTH_CLIENT_ID/SECRET/REDIRECT_URI` | app OAuth Microsoft Graph; callback `/api/oauth/callback`                         |
-| `MICROSOFT_OAUTH_TENANT`                        | tenant Microsoft (padrão `common`)                                                |
-| `JARVIS_NO_LISTEN`                              | `1` para testes sem abrir socket                                                  |
+| Variável                                        | Efeito                                                                             |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `JARVIS_DATA_DIR`                               | diretório de dados (`/app/data` no container)                                      |
+| `JARVIS_HOST` / `JARVIS_PORT`                   | bind da API; o entrypoint usa o IP do container, nunca `0.0.0.0`                   |
+| `PANEL_PORT`                                    | porta do painel (8090 no container)                                                |
+| `JARVIS_ALLOWED_ORIGINS`                        | origens permitidas, separadas por vírgula                                          |
+| `JARVIS_COOKIE_SECURE`                          | `1` para cookie `Secure` em HTTPS                                                  |
+| `JARVIS_RATE_LIMIT_DEFAULT` / `_LLM`            | teto de requisições/minuto por credencial (padrão 600 e 120; `0` desliga a classe) |
+| `JARVIS_MAX_UPLOAD` / `JARVIS_MAX_DOCUMENT`     | limites de upload/documento                                                        |
+| `JARVIS_MASTER_KEY`                             | chave mestra alternativa ao `data/master.key`                                      |
+| `JARVIS_SERVICE_TOKEN`                          | token de serviço para MCP/scripts (criado no painel)                               |
+| `JARVIS_GLOBAL_SKILLS_DIR`                      | hub de skills (padrão `$HOME/.agent-skills`)                                       |
+| `JARVIS_SKILLS_SETUP`                           | `builtin` (padrão), `off` ou `full` (rede opt-in)                                  |
+| `JARVIS_MAIL_TRANSPORT`                         | `imap` ativa o adaptador real de e-mail; ausente = mock                            |
+| `XTTS_URL`                                      | endpoint do TTS local (padrão `http://xtts-service:8000`)                          |
+| `XTTS_SPEAKER`                                  | voz pré-carregada do serviço XTTS (padrão `jarvis-ptbr`)                           |
+| `JARVIS_STT_URL`                                | serviço local whisper.cpp; profile Docker `stt`, padrão interno `http://stt:8080`  |
+| `JARVIS_BROWSER_WORKER_SOCKET`                  | socket Unix privado do worker Playwright; profile Docker `browser`                 |
+| `GOOGLE_OAUTH_CLIENT_ID/SECRET/REDIRECT_URI`    | app OAuth Gmail; callback `/api/oauth/callback`                                    |
+| `MICROSOFT_OAUTH_CLIENT_ID/SECRET/REDIRECT_URI` | app OAuth Microsoft Graph; callback `/api/oauth/callback`                          |
+| `MICROSOFT_OAUTH_TENANT`                        | tenant Microsoft (padrão `common`)                                                 |
+| `JARVIS_NO_LISTEN`                              | `1` para testes sem abrir socket                                                   |
 
 OAuth e STT são capacidades opcionais. O OAuth precisa de aplicações registradas e credenciais no
 `.env`; valores vazios desativam a conexão. Configuração operacional, callbacks, escopos e modelo

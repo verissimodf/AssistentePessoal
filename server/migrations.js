@@ -3,7 +3,7 @@
 // if anything fails (including the row-count and row-content check), it rolls back and the database stays
 // exactly as it was — never partially migrated. See docs/RECUPERACAO.md.
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, existsSync } from "node:fs";
+import { mkdirSync, existsSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { encrypt } from "./secret-crypto.js";
@@ -2467,6 +2467,12 @@ export function backupAndVerify(db, dataDir, label) {
   const file = join(dir, `jarvis-${stamp}-${label}.db`);
   if (existsSync(file)) throw new Error(`backup já existe: ${file}`);
   db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  // The copy holds every secret at rest; the parent directory (0700) is not a permission.
+  try {
+    chmodSync(file, 0o600);
+  } catch {
+    /* Windows: ACL do perfil do usuário se aplica */
+  }
   const copy = new DatabaseSync(file, { readOnly: true });
   try {
     const integrity = copy.prepare("PRAGMA integrity_check").get().integrity_check;

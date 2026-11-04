@@ -6,7 +6,20 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", ".output", ".vinxi", ".remember/**"] },
+  {
+    ignores: [
+      "dist",
+      ".output",
+      ".vinxi",
+      ".remember/**",
+      // Ambientes Python (bandit/venv) e caches não fazem parte do código do painel:
+      // sem isto o Prettier reprova arquivos de terceiros e o lint fica inutilizável.
+      "venv/**",
+      "**/venv/**",
+      "**/__pycache__/**",
+      "server/node_modules/**",
+    ],
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

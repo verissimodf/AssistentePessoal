@@ -1,5 +1,29 @@
 # Validação
 
+## Auditoria independente — release 1.11.0 (2026-11-03)
+
+Reprodução integral da suíte a partir do código físico, sem confiar nos números publicados.
+
+| Área       | Comando                                                       | Resultado                                                                                                      |
+| ---------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Backend    | `node --no-warnings --test ../tests/*.test.mjs` (94 arquivos) | **867 testes**: 863 PASS, 0 FAIL, 4 SKIP (store Gigabrain não inicializada no ambiente)                        |
+| Frontend   | `npx vitest run` (31 arquivos)                                | **198/198 PASS**                                                                                               |
+| Tipos      | `npx tsc --noEmit`                                            | **0 erros**                                                                                                    |
+| Avaliação  | `npm run eval:agents`                                         | **6/6 cenários PASS** (88 verificações)                                                                        |
+| Lint       | `npx eslint src`                                              | **0 problemas** — após alinhar `eslint-plugin-prettier`/`typescript-eslint` ao ESLint 9                        |
+| Build      | `npx vite build` (client)                                     | **PASS**; SSR não executável no sandbox da auditoria (EPERM de `unlink` no mount)                              |
+| Auditoria  | `npm audit` (raiz) / `npm audit` (server)                     | 14 moderadas **somente em toolchain de desenvolvimento** / **0 vulnerabilidades** em runtime                   |
+| Smoke HTTP | `index.js` + setup/login/me/memories                          | `/api/health` 200 (`schemaVersion 28`), rota protegida 401 sem sessão, login grava `HttpOnly; SameSite=Strict` |
+
+Composição do total: 859 testes da reprodução integral + 8 de `tests/rate-limit.test.mjs` (F-004).
+Depois do limitador entrar no choke point, os **48 arquivos que sobem o `createApp`** foram
+reexecutados individualmente: todos passaram, inclusive `conversations` (19/19) e
+`agent-loop-e2e` (11/11), que são os que mais chamam rota da classe `llm`.
+
+Observações desta reprodução: a suíte backend é sequencial e leva ~25 min somados por arquivo
+(arquivos individuais variam de 0 s a 85 s, `auth.test.mjs` ~250 s); `JARVIS_COOKIE_SECURE` vazio
+mantém o cookie sem `Secure` (comportamento documentado, com aviso no boot em `NODE_ENV=production`).
+
 ## Release 1.10.0 (2026-10-30)
 
 - Backend **688/688** (incluindo 7 novos em `tests/chat-stream.test.mjs`: authz do stream, recusa
