@@ -276,106 +276,25 @@ Estado verificado em 2026-10-26 (sem alterar configuração):
 - **Telegram:** conta habilitada com token/chat configurados, mas `getMe` retornou HTTP 404 na
   auditoria (token inválido ou revogado). Nenhuma mensagem foi enviada. Reconfigure o token no
   painel antes de usar.
+# 🎙️ Assistente Pessoal (Jarvis) — Módulo de Integrações & Governança de Hardware
+
+[![Protocol: Laytech](https://img.shields.io/badge/Protocol-Laytech-green.svg)](INTEGRACOES-LAYTECH.md)
+[![GPULivre: Integrated](https://img.shields.io/badge/GPULivre-VRAM%20P1%20Orchestrated-blue.svg)](docs/INTEGRACAO_GPULIVRE.md)
+[![User Toggle: Enabled](https://img.shields.io/badge/User%20Toggle-Bypass%20Ready-purple.svg)](docs/MANUAL_TOGGLE_USUARIO.md)
+
+Este repositório documenta as camadas de integração, governança de aceleração computacional e conformidade da stack do **Assistente Pessoal (Jarvis)**.
 
 ---
 
-## 🔌 OpenClaw, OmniRoute e Headroom
+## 🏛️ Principais Documentações Disponíveis
 
-- **OpenClaw** é uma integração HTTP (`kind: "http"`) configurada para
-  `http://openclaw:18789/v1`, com token presente. O gateway responde `/healthz` e `/models`, mas
-  `gateway.http.endpoints` está `null` e `/v1/chat/completions` retorna 404. O código
-  (`server/http-integration.js`) já tem allowlist, timeout, limite de prompt/resposta e logs sem
-  segredos; falta habilitar o endpoint de chat no gateway. Detalhes em
-  [`INTEGRACOES-LAYTECH.md`](INTEGRACOES-LAYTECH.md).
-- **OmniRoute** é um gateway independente (`http://omniroute:20128/v1`) com 268 modelos e
-  `auto/best-coding`. Chat conversacional validado em 2026-10-26 com as credenciais existentes
-  (HTTP 200, resposta verificável; sem alteração de configuração). O fallback local (Ollama)
-  permanece o caminho seguro e não há loops infinitos de retry.
-- **Headroom** é um proxy local independente (`http://headroom:8787/v1`), atualizado para a imagem
-  estável `0.42.0`, com token fora do repositório. O Assistente o integra como provider compatível
-  com OpenAI; Codex, OpenCode e Claude Code podem usar o proxy por wrapper/MCP conforme seus
-  arquivos locais. Estado e instruções estão em [`docs/CONFIGURACAO.md`](docs/CONFIGURACAO.md).
-- **OpenHands Agent Canvas** usa a API local interna `http://openhands:8000` e chave de sessão
-  persistida no `.env` com permissão restrita. A chamada continua exigindo aprovação no painel.
+1. **[Manual do Usuário — Mecanismo de Toggle](docs/MANUAL_TOGGLE_USUARIO.md):**
+   - Instruções práticas para ativar ou desativar o GPULivre via comandos de chat, arquivo de configuração JSON (`~/.antigravity/gpulivre_user_config.json`) ou variáveis de ambiente.
+   - Explicação dos modos de operação: **Modo Orquestrado** (com preempção de simulações pesadas e latência de voz instantânea) vs **Modo Bypass Legado** (execução direta sem controle).
 
----
+2. **[Manual de Integração Técnica com GPULivre](docs/INTEGRACAO_GPULIVRE.md):**
+   - Detalhamento de como os modelos de voz (Kokoro, Piper, XTTS, Whisper VAD/Barge-In) solicitam slots de VRAM com prioridade **`P1_CRITICAL`**.
+   - Funcionamento da preempção graciosa sobre processos de lote do `LAUS` e limpeza imediata de tensores residuais.
 
-## 🧪 Testes
-
-```bash
-# backend (Node test runner)
-node --no-warnings --test tests/*.test.mjs
-
-# frontend (Vitest)
-npx vitest run
-
-# build de produção
-npm run build
-
-# integridade das skills vendorizadas
-(cd skills/vendor/addyosmani-agent-skills && sha256sum -c SHA256SUMS)
-```
-
-Última validação registrada em 2026-10-28: backend **679/679**, frontend **110/110**,
-TypeScript sem erros, lint sem erros/avisos e build Vite/Nitro de produção OK. O worker Playwright
-foi validado em projeto candidato isolado, sem alterar o container ativo. Veja o estado e as
-instruções operacionais de integração em
-[`docs/RUNBOOK-RELEASE-2026-10-18.md`](docs/RUNBOOK-RELEASE-2026-10-18.md).
-O CI do GitHub Actions executa Ubuntu, Windows e build/inicialização do container; o job Windows
-depende de `.gitattributes` para preservar LF nas skills.
-
----
-
-## 🩺 Build, release e healthcheck
-
-`GET /api/health` é público e minimalista:
-
-```json
-{
-  "ok": true,
-  "version": "1.8.2",
-  "commit": "88a3ce55fbeb24dff4fcc8ea86142e3e9dbb8c6d",
-  "buildTime": "2026-10-27T21:10:00Z",
-  "mode": "production",
-  "schemaVersion": 15,
-  "schemaVersionBuild": 15,
-  "commitStatus": "Registrado",
-  "setupRequired": false
-}
-```
-
-- `schemaVersion` é o `PRAGMA user_version` efetivo do banco; `schemaVersionBuild` é o valor
-  declarado no build.
-- `commitStatus` é metadado **injetado no build**, não uma checagem de Git em runtime. Use
-  `Registrado` após merge/tag remota e `Não registrado (local)` em build local.
-- Diagnóstico operacional autenticado: `GET /api/diagnostics` (sessão de administrador).
-- Telemetria do roteador: `GET /api/router/telemetry` (escopo `skills:read`).
-- Runbook de release e verificação de imagem:
-  [`docs/RUNBOOK-RELEASE-2026-10-18.md`](docs/RUNBOOK-RELEASE-2026-10-18.md) e
-  `scripts/verificar-imagem-release.sh`.
-
----
-
-## 📚 Documentação
-
-Índice completo em [`docs/INDICE.md`](docs/INDICE.md). Principais entradas:
-
-- [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) — topologia, fluxo e componentes.
-- [`docs/CONFIGURACAO.md`](docs/CONFIGURACAO.md) — provedores, integrações, canais e variáveis.
-- [`docs/NAVEGADOR.md`](docs/NAVEGADOR.md) — worker Playwright, broker egress e smoke test isolado.
-- [`docs/evolution/phase-0/`](docs/evolution/phase-0/README.md) — Fase 0 da evolução: arquitetura, contratos e modelo de ameaças.
-- [`docs/evolution/phase-1/`](docs/evolution/phase-1/README.md) — Fase 1 da evolução: Agent Workforce (especialistas, orçamento, delegação).
-- [`docs/evolution/phase-2/`](docs/evolution/phase-2/README.md) — Fase 2 da evolução: Personal Knowledge Hub (acervo, pesquisa híbrida, respostas fundamentadas).
-- [`docs/evolution/phase-3/`](docs/evolution/phase-3/README.md) — Fase 3 da evolução: Workflow & Behavior Studio (workflows duráveis, D9, políticas).
-- [`docs/evolution/phase-4/`](docs/evolution/phase-4/README.md) — Fase 4 da evolução: Deep Research & Learning (investigação fundamentada e aprendizagem).
-- [`docs/evolution/phase-5/`](docs/evolution/phase-5/README.md) — Fase 5 da evolução: Computer Intelligence (sessões de navegador com D9 e memória procedural).
-- [`docs/RECUPERACAO.md`](docs/RECUPERACAO.md) — backup, migrações, rollback e restore.
-- [`docs/OPERACAO-SLO-E-INCIDENTES.md`](docs/OPERACAO-SLO-E-INCIDENTES.md) — SLOs propostos e runbook.
-- [`docs/RUNBOOK-RELEASE-2026-10-18.md`](docs/RUNBOOK-RELEASE-2026-10-18.md) — release/deploy.
-- [`reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md`](reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md) — evidência 1.7.8.
-
----
-
-## 📄 Licença
-
-Distribuído sob a licença **Apache 2.0**. Consulte [`LICENSE`](LICENSE).
+3. **[Integrações com a Stack Local LayTech](INTEGRACOES-LAYTECH.md):**
+   - Registro geral das integrações da stack, serviços em contêineres, túneis seguros Tailscale e Seção 12 referente à orquestração de hardware.
