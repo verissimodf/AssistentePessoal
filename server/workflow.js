@@ -957,53 +957,58 @@ export function reconcileWfRun(adminId, id) {
 /** Tick do executor: retoma runs waiting_dependency com wake_at expirado e runs
  *  waiting_approval cuja aprovação D9 foi resolvida (approved → retoma; rejected → failed). */
 export function tickWfRuns({ agentRunner = null } = {}) {
-  const ts = now();
-  // Aprovações resolvidas: retoma ou falha o run.
-  const waiting = db
-    .prepare(
-      "SELECT n.id AS node_exec, n.run_id, n.approval_id, n.node_id FROM wf_node_executions n JOIN wf_runs r ON r.id = n.run_id WHERE r.status = 'waiting_approval' AND n.status = 'waiting_approval' AND n.approval_id IS NOT NULL",
-    )
-    .all();
-  for (const w of waiting) {
-    const ap = db.prepare("SELECT status FROM approvals WHERE id = ?").get(w.approval_id);
-    if (!ap || ap.status === "pending") continue;
-    if (ap.status === "done" || ap.status === "approved") {
+  return Promise.resolve().then(() => {
+    const ts = now();
+    // Aprovações resolvidas: retoma ou falha o run.
+    const waiting = db
+      .prepare(
+        "SELECT n.id AS node_exec, n.run_id, n.approval_id, n.node_id FROM wf_node_executions n JOIN wf_runs r ON r.id = n.run_id WHERE r.status = 'waiting_approval' AND n.status = 'waiting_approval' AND n.approval_id IS NOT NULL",
+      )
+      .all();
+    for (const w of waiting) {
+      const ap = db.prepare("SELECT status FROM approvals WHERE id = ?").get(w.approval_id);
+      if (!ap || ap.status === "pending") continue;
+      if (ap.status === "done" || ap.status === "approved") {
+        db.prepare(
+          "UPDATE wf_node_executions SET status='completed', output_json=?, updated_at=? WHERE id=?",
+        ).run(JSON.stringify({ approved: true }), ts, w.node_exec);
+        emit(w.run_id, "approval_resolved", w.node_id, { outcome: "approved" });
+        db.prepare("UPDATE wf_runs SET status='running', updated_at=? WHERE id=?").run(
+          ts,
+          w.run_id,
+        );
+        const run = db.prepare("SELECT * FROM wf_runs WHERE id=?").get(w.run_id);
+        executeWorkflowRun(run.id, { agentRunner }).catch(() => {});
+      } else {
+        db.prepare(
+          "UPDATE wf_node_executions SET status='failed', error_code='approval_rejected', updated_at=? WHERE id=?",
+        ).run(ts, w.node_exec);
+        db.prepare(
+          "UPDATE wf_runs SET status='failed', error_code='approval_rejected', finished_at=?, updated_at=? WHERE id=?",
+        ).run(ts, ts, w.run_id);
+        emit(w.run_id, "approval_resolved", w.node_id, { outcome: "rejected" });
+        audit("wf.run_failed", {
+          admin: runOwner(w.run_id),
+          ids: [w.run_id],
+          status: "approval_rejected",
+        });
+      }
+    }
+    // Waits expirados: retoma.
+    const due = db
+      .prepare(
+        "SELECT n.run_id, n.id AS node_exec FROM wf_node_executions n JOIN wf_runs r ON r.id = n.run_id WHERE r.status = 'waiting_dependency' AND n.status = 'waiting_dependency' AND n.wake_at <= ?",
+      )
+      .all(ts);
+    for (const d of due) {
       db.prepare(
         "UPDATE wf_node_executions SET status='completed', output_json=?, updated_at=? WHERE id=?",
-      ).run(JSON.stringify({ approved: true }), ts, w.node_exec);
-      emit(w.run_id, "approval_resolved", w.node_id, { outcome: "approved" });
-      db.prepare("UPDATE wf_runs SET status='running', updated_at=? WHERE id=?").run(ts, w.run_id);
-      const run = db.prepare("SELECT * FROM wf_runs WHERE id=?").get(w.run_id);
-      executeWorkflowRun(run.id, { agentRunner }).catch(() => {});
-    } else {
-      db.prepare(
-        "UPDATE wf_node_executions SET status='failed', error_code='approval_rejected', updated_at=? WHERE id=?",
-      ).run(ts, w.node_exec);
-      db.prepare(
-        "UPDATE wf_runs SET status='failed', error_code='approval_rejected', finished_at=?, updated_at=? WHERE id=?",
-      ).run(ts, ts, w.run_id);
-      emit(w.run_id, "approval_resolved", w.node_id, { outcome: "rejected" });
-      audit("wf.run_failed", {
-        admin: runOwner(w.run_id),
-        ids: [w.run_id],
-        status: "approval_rejected",
-      });
+      ).run(JSON.stringify({ waited: true }), ts, d.node_exec);
+      db.prepare("UPDATE wf_runs SET status='running', updated_at=? WHERE id=?").run(ts, d.run_id);
+      executeWorkflowRun(d.run_id, { agentRunner }).catch(() => {});
     }
-  }
-  // Waits expirados: retoma.
-  const due = db
-    .prepare(
-      "SELECT n.run_id, n.id AS node_exec FROM wf_node_executions n JOIN wf_runs r ON r.id = n.run_id WHERE r.status = 'waiting_dependency' AND n.status = 'waiting_dependency' AND n.wake_at <= ?",
-    )
-    .all(ts);
-  for (const d of due) {
-    db.prepare(
-      "UPDATE wf_node_executions SET status='completed', output_json=?, updated_at=? WHERE id=?",
-    ).run(JSON.stringify({ waited: true }), ts, d.node_exec);
-    db.prepare("UPDATE wf_runs SET status='running', updated_at=? WHERE id=?").run(ts, d.run_id);
-    executeWorkflowRun(d.run_id, { agentRunner }).catch(() => {});
-  }
-  return { resumed: waiting.length + due.length };
+    return { resumed: waiting.length + due.length };
+  });
 }
 
 const runOwner = (runId) =>

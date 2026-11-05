@@ -224,6 +224,124 @@ services:
       retries: 6
       start_period: 10s
 
+computer-use:
+    profiles: ["computer-use"]
+    build:
+      context: .
+      dockerfile: Dockerfile.computer-use
+    image: assistente-pessoal-computer-use:1.0.0
+    container_name: assistente-pessoal-computer-use
+    restart: unless-stopped
+    # Requer acesso ao display X11/Wayland
+    ipc: host
+    pid: host
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # Capabilities necessárias para X11/at-spi2
+    cap_add:
+      - SYS_ADMIN
+      - SYS_RESOURCE
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid,nodev
+      - /run/computer-use:size=16m,noexec,nosuid,nodev,mode=1777
+      - /tmp/.X11-unix:size=16m,noexec,nosuid,nodev,mode=1777
+    environment:
+      DISPLAY: ${DISPLAY:-:0}
+      XAUTHORITY: ${XAUTHORITY:-/tmp/.Xauthority}
+      COMPUTER_USE_SOCKET: /run/computer-use/computer-use.sock
+      XDG_RUNTIME_DIR: /run/user/1000
+    volumes:
+      # Socket de comunicação com o serviço principal
+      - computer-use-runtime:/run/computer-use
+      # X11 socket
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      # Xauthority
+      - ${XAUTHORITY:-/tmp/.Xauthority}:/tmp/.Xauthority:ro
+      # Dados persistentes (screenshots, etc.)
+      - /opt/laytech-ai/AssistentePessoal/data/computer-use:/app/data:rw
+    networks:
+      CNC_APP_PROD_01:
+        aliases: [computer-use]
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - >
+          import socket, json;
+          s=socket.socket(socket.AF_UNIX);
+          s.connect('/run/computer-use/computer-use.sock');
+          s.send(b'{"actions":[{"type":"position"}]}\n');
+          s.settimeout(5);
+          print(s.recv(4096).decode());
+          s.close()
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  redis:
+    profiles: ["redis"]
+    image: redis:7-alpine
+    container_name: assistente-pessoal-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      CNC_APP_PROD_01:
+        aliases: [redis]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v2.52.0
+    container_name: assistente-pessoal-prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+      - '--web.enable-admin-api'
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      CNC_APP_PROD_01:
+        aliases: [prometheus]
+    ports:
+      - "9090:9090"
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:10.4.2
+    container_name: assistente-pessoal-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_INSTALL_PLUGINS: grafana-piechart-panel
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      CNC_APP_PROD_01:
+        aliases: [grafana]
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
 networks:
   CNC_APP_PROD_01:
     external: true
@@ -234,3 +352,7 @@ volumes:
   browser-worker-runtime:
   browser-egress-runtime:
   browser-policy-runtime:
+  computer-use-runtime:
+  redis-data:
+  prometheus-data:
+  grafana-data:

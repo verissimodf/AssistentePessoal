@@ -1,0 +1,95 @@
+# Computer Use Service — Desktop Automation (at-spi2/pyautogui)
+# Sandboxed container with X11/Wayland access, no network, read-only FS
+FROM python:3.12-slim-bookworm
+
+# Metadados
+LABEL org.opencontainers.image.title="jarvis-computer-use"
+LABEL org.opencontainers.image.description="Desktop automation service for JARVIS (at-spi2/pyautogui)"
+LABEL org.opencontainers.image.version="1.0.0"
+LABEL org.opencontainers.image.authors="JARVIS Team"
+
+# Argumentos de build
+ARG BUILD_VERSION=sem-build
+ARG BUILD_COMMIT=unknown
+ARG BUILD_TIME=unknown
+ARG BUILD_COMMIT_STATUS=Não registrado (local)
+LABEL jarvis.build.version="${BUILD_VERSION}"
+LABEL jarvis.build.commit="${BUILD_COMMIT}"
+LABEL jarvis.build.time="${BUILD_TIME}"
+LABEL jarvis.build.commit_status="${BUILD_COMMIT_STATUS}"
+
+# Variáveis de ambiente
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    DISPLAY=:0 \
+    XAUTHORITY=/tmp/.Xauthority \
+    COMPUTER_USE_SOCKET=/run/computer-use/computer-use.sock
+
+# Dependências do sistema para at-spi2, pyautogui, X11
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    # X11 libraries
+    libx11-6 \
+    libxext6 \
+    libxi6 \
+    libxtst6 \
+    libxfixes3 \
+    libxdamage1 \
+    libxcomposite1 \
+    libxrandr2 \
+    libxinerama1 \
+    libxcursor1 \
+    libxkbfile1 \
+    # at-spi2
+    libatspi2.0-0 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    # Python dependencies
+    python3-gi \
+    python3-gi-cairo \
+    gir1.2-atspi-2.0 \
+    # Image processing
+    libjpeg62-turbo \
+    libpng16-16 \
+    libwebp7 \
+    # Fonts
+    fonts-dejavu-core \
+    fonts-liberation2 \
+    fonts-noto-core \
+    # Utilities
+    xvfb \
+    xauth \
+    dbus-x11 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Cria usuário não-root
+RUN groupadd -g 1000 computeruse && \
+    useradd -u 1000 -g 1000 -m -s /bin/bash computeruse
+
+# Diretório de trabalho
+WORKDIR /app
+
+# Copia requirements e instala dependências Python
+COPY requirements-computer-use.txt .
+RUN pip install --no-cache-dir -r requirements-computer-use.txt
+
+# Copia código do serviço
+COPY server/computer-use-service.py /app/computer-use-service.py
+
+# Cria diretórios necessários
+RUN mkdir -p /run/computer-use /tmp/.X11-unix && \
+    chown -R computeruse:computeruse /run/computer-use /app /tmp/.X11-unix
+
+# Socket directory permissions
+RUN chmod 1777 /run/computer-use
+
+# Muda para usuário não-root
+USER computeruse
+
+# Healthcheck
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
+    CMD python3 -c "import socket; s=socket.socket(socket.AF_UNIX); s.connect('/run/computer-use/computer-use.sock'); s.send(b'{\"actions\":[{\"type\":\"position\"}]}'); s.recv(1024); s.close()" || exit 1
+
+# Comando de entrada
+ENTRYPOINT ["python3", "/app/computer-use-service.py"]

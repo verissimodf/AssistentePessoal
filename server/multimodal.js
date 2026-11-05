@@ -495,34 +495,34 @@ export function recoverMmTurns() {
 
 /** Tick: sessões ociosas além do teto são fechadas; turnos travados falham com código estável. */
 export function tickMmSessions({ nowMs = Date.now() } = {}) {
-  const cut = new Date(nowMs - MM_LIMITS.max_session_runtime_ms).toISOString();
-  const stale = db
-    .prepare(
-      "SELECT id, owner_admin_id FROM mm_sessions WHERE status = 'active' AND updated_at < ?",
-    )
-    .all(cut);
-  for (const s of stale) {
-    const ts = now();
-    db.prepare("UPDATE mm_sessions SET status='closed', closed_at=?, updated_at=? WHERE id=?").run(
-      ts,
-      ts,
-      s.id,
-    );
-    audit("mm.session_expired", { admin: s.owner_admin_id, ids: [s.id] });
-  }
-  const turnCut = new Date(nowMs - MM_LIMITS.max_turn_runtime_ms).toISOString();
-  const stuck = db
-    .prepare(
-      `SELECT id, session_id FROM mm_turns WHERE state IN ('listening','transcribing','processing','generating','speaking') AND updated_at < ?`,
-    )
-    .all(turnCut);
-  for (const t of stuck) {
-    failTurn(t.id, "mm_turn_timeout");
-    addEvent(t.session_id, t.id, "session.error", {
-      turn_id: t.id,
-      scope: "timeout",
-      code: "mm_turn_timeout",
-    });
-  }
-  return { sessionsClosed: stale.length, turnsFailed: stuck.length };
+  return Promise.resolve().then(() => {
+    const cut = new Date(nowMs - MM_LIMITS.max_session_runtime_ms).toISOString();
+    const stale = db
+      .prepare(
+        "SELECT id, owner_admin_id FROM mm_sessions WHERE status = 'active' AND updated_at < ?",
+      )
+      .all(cut);
+    for (const s of stale) {
+      const ts = now();
+      db.prepare(
+        "UPDATE mm_sessions SET status='closed', closed_at=?, updated_at=? WHERE id=?",
+      ).run(ts, ts, s.id);
+      audit("mm.session_expired", { admin: s.owner_admin_id, ids: [s.id] });
+    }
+    const turnCut = new Date(nowMs - MM_LIMITS.max_turn_runtime_ms).toISOString();
+    const stuck = db
+      .prepare(
+        `SELECT id, session_id FROM mm_turns WHERE state IN ('listening','transcribing','processing','generating','speaking') AND updated_at < ?`,
+      )
+      .all(turnCut);
+    for (const t of stuck) {
+      failTurn(t.id, "mm_turn_timeout");
+      addEvent(t.session_id, t.id, "session.error", {
+        turn_id: t.id,
+        scope: "timeout",
+        code: "mm_turn_timeout",
+      });
+    }
+    return { sessionsClosed: stale.length, turnsFailed: stuck.length };
+  });
 }

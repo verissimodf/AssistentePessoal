@@ -2362,6 +2362,157 @@ CREATE INDEX IF NOT EXISTS idx_pr_notif_read ON pr_notifications(owner_admin_id,
 `,
     expect: [],
   },
+  {
+    // F-013 (auditoria 2026-10-31): tokens de serviço deixam de ser eternos. A coluna é ADITIVA e
+    // NULLABLE: `NULL` significa "sem expiração" e permanece o valor dos tokens já emitidos — a
+    // migração não revoga nada retroativamente nem inventa prazo para credencial em uso. Tokens
+    // novos recebem `expires_at` na criação (padrão de 90 dias, ver `server/auth.js`).
+    version: 29,
+    name: "service_tokens: explicit expiry (additive nullable column; NULL = legacy, no expiry)",
+    sql: `
+ALTER TABLE service_tokens ADD COLUMN expires_at INTEGER;
+CREATE INDEX IF NOT EXISTS idx_service_tokens_expiry ON service_tokens(expires_at);
+`,
+    expect: [
+      {
+        table: "service_tokens",
+        type: "table",
+        columns: ["id", "name", "token_hash", "scopes", "admin_id", "created_at", "expires_at"],
+        primaryKey: ["id"],
+      },
+    ],
+  },
+  {
+    // Computer Use Tool (evolução Fase 5+): automação de desktop via at-spi2/pyautogui sandboxed.
+    // Sessões de computer use com ownership.
+    version: 30,
+    name: "computer_use_sessions: desktop automation sessions with ownership",
+    sql: `
+CREATE TABLE IF NOT EXISTS computer_use_sessions (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  objective TEXT DEFAULT '',
+  display TEXT DEFAULT ':0',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','closed')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_computer_use_owner ON computer_use_sessions(owner_admin_id, status);
+`,
+    expect: [
+      {
+        table: "computer_use_sessions",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "objective",
+          "display",
+          "status",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+    ],
+  },
+  {
+    // Cost Dashboard (FinOps): rastreamento de custos de LLM por provedor, conversa e run.
+    // Tabelas para rastrear uso de tokens, custos em USD e associar a conversas/runs/admin.
+    version: 31,
+    name: "cost_tracking: LLM cost tracking per provider/conversation/run",
+    sql: `
+CREATE TABLE IF NOT EXISTS cost_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id TEXT NOT NULL REFERENCES admins(id),
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  conversation_id TEXT,
+  run_id TEXT,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_usd REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'USD',
+  request_type TEXT NOT NULL DEFAULT 'chat',
+  metadata TEXT DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cost_admin_date ON cost_entries(admin_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cost_provider ON cost_entries(provider, model);
+CREATE INDEX IF NOT EXISTS idx_cost_conversation ON cost_entries(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_cost_run ON cost_entries(run_id);
+
+-- View para agregação por provedor/modelo
+CREATE VIEW IF NOT EXISTS v_cost_summary AS
+SELECT
+  admin_id,
+  provider,
+  model,
+  COUNT(*) as requests,
+  SUM(input_tokens) as total_input_tokens,
+  SUM(output_tokens) as total_output_tokens,
+  SUM(total_tokens) as total_tokens,
+  SUM(cost_usd) as total_cost_usd,
+  MIN(created_at) as first_request,
+  MAX(created_at) as last_request
+FROM cost_entries
+GROUP BY admin_id, provider, model;
+
+-- View para agregação por conversa
+CREATE VIEW IF NOT EXISTS v_cost_by_conversation AS
+SELECT
+  conversation_id,
+  admin_id,
+  COUNT(*) as requests,
+  SUM(total_tokens) as total_tokens,
+  SUM(cost_usd) as total_cost_usd,
+  MIN(created_at) as first_request,
+  MAX(created_at) as last_request
+FROM cost_entries
+WHERE conversation_id IS NOT NULL
+GROUP BY conversation_id, admin_id;
+
+-- View para agregação por run
+CREATE VIEW IF NOT EXISTS v_cost_by_run AS
+SELECT
+  run_id,
+  admin_id,
+  COUNT(*) as requests,
+  SUM(total_tokens) as total_tokens,
+  SUM(cost_usd) as total_cost_usd,
+  MIN(created_at) as first_request,
+  MAX(created_at) as last_request
+FROM cost_entries
+WHERE run_id IS NOT NULL
+GROUP BY run_id, admin_id;
+`,
+    expect: [
+      {
+        table: "cost_entries",
+        type: "table",
+        columns: [
+          "id",
+          "admin_id",
+          "provider",
+          "model",
+          "conversation_id",
+          "run_id",
+          "input_tokens",
+          "output_tokens",
+          "total_tokens",
+          "cost_usd",
+          "currency",
+          "request_type",
+          "metadata",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

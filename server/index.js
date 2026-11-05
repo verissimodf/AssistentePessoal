@@ -4,6 +4,7 @@
 //    state-changing request (POST/PUT/PATCH/DELETE), logout included; or
 //  - a revocable, scoped service token (Authorization: Bearer jst_…) for MCP/scripts.
 // CORS/Origin checks are kept as defense in depth, never as authentication.
+import { initTelemetry, shutdownTelemetry } from "./telemetry.js";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -378,6 +379,7 @@ function headers(origin, type, extra = {}) {
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     vary: "origin",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
     ...extra,
   };
 }
@@ -385,8 +387,16 @@ function send(res, status, body, origin, type = "application/json", extra) {
   res.writeHead(status, headers(origin, type, extra));
   res.end(type === "application/json" ? JSON.stringify(body) : body);
 }
-const cookieHeader = (sid, maxAge) =>
-  `${COOKIE}=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${SECURE_COOKIE ? "; Secure" : ""}`;
+// F-003: Secure cookie quando JARVIS_COOKIE_SECURE=1 OU (não definido e x-forwarded-proto=https).
+function cookieHeader(sid, maxAge, req) {
+  const secure =
+    SECURE_COOKIE ||
+    (!process.env.JARVIS_COOKIE_SECURE &&
+      (req?.headers["x-forwarded-proto"] || "").toLowerCase() === "https");
+  return `${COOKIE}=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${
+    secure ? "; Secure" : ""
+  }`;
+}
 const readCookie = (req) =>
   (req.headers.cookie || "")
     .split(/;\s*/)
@@ -477,7 +487,7 @@ route("POST", "/api/auth/login", "public", ({ body, req, res }) => {
     userAgent: req.headers["user-agent"],
     previousSid: readCookie(req),
   });
-  res.setCookie = cookieHeader(r.sid, 12 * 3600);
+  res.setCookie = cookieHeader(r.sid, 12 * 3600, req);
   return { admin: r.admin, csrf: r.csrf };
 });
 // OAuth callback is public only because providers redirect the browser here. Its high-entropy,
@@ -499,7 +509,7 @@ route("GET", "/api/auth/me", "session", ({ principal }) => ({
 }));
 route("POST", "/api/auth/logout", "session", ({ req, res }) => {
   auth.revokeSession(readCookie(req));
-  res.setCookie = cookieHeader("", 0);
+  res.setCookie = cookieHeader("", 0, req);
   return { ok: true };
 });
 route("GET", "/api/auth/admins", "session", () => auth.listAdmins());
@@ -2590,6 +2600,201 @@ route("GET", "/api/integrations/agentmail/messages", "comms:read", async ({ quer
   return { inboxId, messages: page?.messages ?? [], count: page?.count ?? 0 };
 });
 
+// ---------- Cost Dashboard API (FinOps) ----------
+// Endpoints para rastreamento de custos de LLM por provedor, conversa e run.
+route("GET", "/api/cost/summary", "audit:read", async ({ query, principal }) => {
+  const adminId = me(principal);
+  const { db } = await import("./db.js");
+
+  const since = query.get("since") || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const until = query.get("until") || new Date().toISOString();
+  const provider = query.get("provider");
+  const model = query.get("model");
+
+  let where = "admin_id = ? AND created_at >= ? AND created_at <= ?";
+  const params = [adminId, since, until];
+
+  if (provider) {
+    where += " AND provider = ?";
+    params.push(provider);
+  }
+  if (model) {
+    where += " AND model = ?";
+    params.push(model);
+  }
+
+  const rows = db
+    .prepare(
+      `
+    SELECT
+      provider,
+      model,
+      COUNT(*) as requests,
+      SUM(input_tokens) as input_tokens,
+      SUM(output_tokens) as output_tokens,
+      SUM(total_tokens) as total_tokens,
+      SUM(cost_usd) as cost_usd,
+      MIN(created_at) as first_request,
+      MAX(created_at) as last_request
+    FROM cost_entries
+    WHERE ${where}
+    GROUP BY provider, model
+    ORDER BY cost_usd DESC
+  `,
+    )
+    .all(...params);
+
+  const totals = db
+    .prepare(
+      `
+    SELECT
+      COUNT(*) as requests,
+      SUM(input_tokens) as input_tokens,
+      SUM(output_tokens) as output_tokens,
+      SUM(total_tokens) as total_tokens,
+      SUM(cost_usd) as cost_usd
+    FROM cost_entries
+    WHERE ${where}
+  `,
+    )
+    .get(...params);
+
+  return { summary: rows, totals };
+});
+
+route("GET", "/api/cost/by-conversation", "audit:read", async ({ query, principal }) => {
+  const adminId = me(principal);
+  const { db } = await import("./db.js");
+
+  const since = query.get("since") || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const until = query.get("until") || new Date().toISOString();
+  const limit = Math.min(Number(query.get("limit")) || 50, 200);
+  const offset = Number(query.get("offset")) || 0;
+
+  const rows = db
+    .prepare(
+      `
+    SELECT
+      conversation_id,
+      COUNT(*) as requests,
+      SUM(total_tokens) as total_tokens,
+      SUM(cost_usd) as cost_usd,
+      MIN(created_at) as first_request,
+      MAX(created_at) as last_request
+    FROM cost_entries
+    WHERE admin_id = ? AND conversation_id IS NOT NULL AND created_at >= ? AND created_at <= ?
+    GROUP BY conversation_id
+    ORDER BY cost_usd DESC
+    LIMIT ? OFFSET ?
+  `,
+    )
+    .all(adminId, since, until, limit, offset);
+
+  const total = db
+    .prepare(
+      `
+    SELECT COUNT(DISTINCT conversation_id) as total
+    FROM cost_entries
+    WHERE admin_id = ? AND conversation_id IS NOT NULL AND created_at >= ? AND created_at <= ?
+  `,
+    )
+    .get(adminId, since, until);
+
+  return { conversations: rows, total: total.total, limit, offset };
+});
+
+route("GET", "/api/cost/by-run", "audit:read", async ({ query, principal }) => {
+  const adminId = me(principal);
+  const { db } = await import("./db.js");
+
+  const since = query.get("since") || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const until = query.get("until") || new Date().toISOString();
+  const limit = Math.min(Number(query.get("limit")) || 50, 200);
+  const offset = Number(query.get("offset")) || 0;
+
+  const rows = db
+    .prepare(
+      `
+    SELECT
+      run_id,
+      COUNT(*) as requests,
+      SUM(total_tokens) as total_tokens,
+      SUM(cost_usd) as cost_usd,
+      MIN(created_at) as first_request,
+      MAX(created_at) as last_request
+    FROM cost_entries
+    WHERE admin_id = ? AND run_id IS NOT NULL AND created_at >= ? AND created_at <= ?
+    GROUP BY run_id
+    ORDER BY cost_usd DESC
+    LIMIT ? OFFSET ?
+  `,
+    )
+    .all(adminId, since, until, limit, offset);
+
+  const total = db
+    .prepare(
+      `
+    SELECT COUNT(DISTINCT run_id) as total
+    FROM cost_entries
+    WHERE admin_id = ? AND run_id IS NOT NULL AND created_at >= ? AND created_at <= ?
+  `,
+    )
+    .get(adminId, since, until);
+
+  return { runs: rows, total: total.total, limit, offset };
+});
+
+route("GET", "/api/cost/timeseries", "audit:read", async ({ query, principal }) => {
+  const adminId = me(principal);
+  const { db } = await import("./db.js");
+
+  const since = query.get("since") || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const until = query.get("until") || new Date().toISOString();
+  const granularity = query.get("granularity") || "hour"; // hour, day
+
+  const dateFormat = granularity === "day" ? "%Y-%m-%d" : "%Y-%m-%d %H:00:00";
+
+  const rows = db
+    .prepare(
+      `
+    SELECT
+      strftime('${dateFormat}', created_at) as period,
+      provider,
+      model,
+      COUNT(*) as requests,
+      SUM(input_tokens) as input_tokens,
+      SUM(output_tokens) as output_tokens,
+      SUM(total_tokens) as total_tokens,
+      SUM(cost_usd) as cost_usd
+    FROM cost_entries
+    WHERE admin_id = ? AND created_at >= ? AND created_at <= ?
+    GROUP BY period, provider, model
+    ORDER BY period ASC
+  `,
+    )
+    .all(adminId, since, until);
+
+  return { timeseries: rows, granularity };
+});
+
+route("GET", "/api/cost/providers", "audit:read", async ({ principal }) => {
+  const adminId = me(principal);
+  const { db } = await import("./db.js");
+
+  const rows = db
+    .prepare(
+      `
+    SELECT DISTINCT provider, model
+    FROM cost_entries
+    WHERE admin_id = ?
+    ORDER BY provider, model
+  `,
+    )
+    .all(adminId);
+
+  return { providers: rows };
+});
+
 // ---------- authentication + authorization (single choke point) ----------
 function authenticate(req) {
   const bearer = /^Bearer (.+)$/.exec(req.headers.authorization || "")?.[1];
@@ -2724,93 +2929,110 @@ export function createApp(opts = {}) {
 // ---------- main ----------
 const isMain = !!process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMain && !process.env.JARVIS_NO_LISTEN) {
-  const PORT = Number(process.env.JARVIS_PORT || 7777);
-  const HOST = process.env.JARVIS_HOST || "127.0.0.1";
-  const boot = auth.ensureBootstrap();
-  createApp().listen(PORT, HOST, () => {
-    console.log(`\n  J.A.R.V.I.S. local ativo em http://${HOST}:${PORT}`);
-    console.log("  Painel: http://localhost:8080  (o painel detecta este serviço automaticamente)");
-    // A flag `Secure` do cookie depende de todo acesso autenticado ser HTTPS. Quando o
-    // deployment é HTTPS mas a variável ficou de fora, o cookie viaja em claro no hop interno.
-    if (process.env.NODE_ENV === "production" && !SECURE_COOKIE)
-      console.warn(
-        "  [aviso] JARVIS_COOKIE_SECURE não está ativo: o cookie de sessão sai sem `Secure`.\n" +
-          "          Defina JARVIS_COOKIE_SECURE=1 quando todo acesso autenticado for HTTPS.",
-      );
-    if (boot) {
-      console.log("\n  PRIMEIRO ACESSO: nenhum administrador cadastrado.");
+  (async () => {
+    await initTelemetry(); // OpenTelemetry
+    const PORT = Number(process.env.JARVIS_PORT || 7777);
+    const HOST = process.env.JARVIS_HOST || "127.0.0.1";
+    const boot = auth.ensureBootstrap();
+    createApp().listen(PORT, HOST, () => {
+      console.log(`\n  J.A.R.V.I.S. local ativo em http://${HOST}:${PORT}`);
       console.log(
-        `  O código de configuração (uso único, válido por 15 min) está em: ${boot.file}`,
+        "  Painel: http://localhost:8080  (o painel detecta este serviço automaticamente)",
       );
-      console.log(
-        "  Abra o arquivo, copie o código e cole no painel. Ao reiniciar o serviço, um novo código é gerado.\n",
-      );
-    }
-  });
-  setInterval(() => auth.purgeAttempts(), 3600_000).unref();
-  startScheduler();
-  recoverWorkforceRuns();
-  recoverKhJobs();
-  recoverWfRuns();
-  // Tick do Workflow Studio: retoma runs de aprovações resolvidas e waits expirados;
-  // tick da Computer Intelligence: ações verification_pending após resolução D9.
-  setInterval(() => tickWfRuns().catch(() => {}), 20_000).unref();
-  setInterval(() => tickCiSessions().catch(() => {}), 20_000).unref();
-  registerCiWorkflowNodes(); // nós computer_* no Workflow Engine (Fase 5)
-  // Fase 6: turnos multimodais órfãos de reinício falham explicitamente; sessões ociosas
-  // além do teto são fechadas e turnos travados falham com código estável (mm_turn_timeout).
-  recoverMmTurns();
-  setInterval(() => tickMmSessions().catch(() => {}), 60_000).unref();
-  // Fase 7: inteligência proativa — sink de eventos do Workflow Engine, recuperação de
-  // oportunidades em execução e tick durável (temporais/expirações/snoozes/reconciliação).
-  registerWorkflowEventSink();
-  recoverProactive();
-  setInterval(() => tickProactive().catch(() => {}), 30_000).unref();
-  // Fase 8: encaminhamento assíncrono de eventos externos aceitos (ingress responde 202
-  // após aceitação durável; o Proactive Engine processa no tick — nunca na fila HTTP).
-  setInterval(() => forwardIntegrationEvents(null).catch(() => {}), 15_000).unref();
-  // P2: inbound messages run as the admin whose own settings hold the channel credentials.
-  const activeAdmins = () =>
-    db
-      .prepare("SELECT id FROM admins WHERE active = 1")
-      .all()
-      .map((r) => r.id);
-  startTelegramPolling(async (adminId, channel, text) => {
-    const principal = {
-      type: "channel",
-      channel,
-      adminId,
-      scopes: ["chat", "web", "memories:read"],
-    }; // no host/comms from an inbound message
-    await Promise.all(triggerByText("message", text, adminId));
-    const r = await runAgent({
-      messages: [{ role: "user", content: text }],
-      autonomy: "confirm",
-      principal,
+      // A flag `Secure` do cookie depende de todo acesso autenticado ser HTTPS. Quando o
+      // deployment é HTTPS mas a variável ficou de fora, o cookie viaja em claro no hop interno.
+      if (process.env.NODE_ENV === "production" && !SECURE_COOKIE)
+        console.warn(
+          "  [aviso] JARVIS_COOKIE_SECURE não está ativo: o cookie de sessão sai sem `Secure`.\n" +
+            "          Defina JARVIS_COOKIE_SECURE=1 quando todo acesso autenticado for HTTPS.",
+        );
+      if (boot) {
+        console.log("\n  PRIMEIRO ACESSO: nenhum administrador cadastrado.");
+        console.log(
+          `  O código de configuração (uso único, válido por 15 min) está em: ${boot.file}`,
+        );
+        console.log(
+          "  Abra o arquivo, copie o código e cole no painel. Ao reiniciar o serviço, um novo código é gerado.\n",
+        );
+      }
     });
-    // Auto-resposta DESABILITADA por padrão: enviar sem aprovação humana é uma política explícita,
-    // não um padrão. Só envia quando `comms.<canal>.autoReply === true` estiver configurado, e
-    // ainda assim revalida canal+destinatário no momento do envio (impressão digital).
-    const cfg = getSettings(adminId).comms?.[channel];
-    if (cfg?.autoReply !== true) {
-      audit("send_message(auto_reply_skipped)", { channel, reason: "policy_disabled" });
-      return;
-    }
-    const d = describeSend(adminId, channel, r.reply);
-    if (!d.ok) {
-      audit("send_message(auto_reply_skipped)", { channel, reason: "channel_unavailable" });
-      return;
-    }
-    await sendMessage(
-      adminId,
-      channel,
-      r.reply + (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
-      sendFingerprint({
-        ...d,
-        text:
-          r.reply +
-          (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
-      }),
-    );
-  }, activeAdmins);
+    setInterval(() => auth.purgeAttempts(), 3600_000).unref();
+    startScheduler();
+    recoverWorkforceRuns();
+    recoverKhJobs();
+    recoverWfRuns();
+    // Tick do Workflow Studio: retoma runs de aprovações resolvidas e waits expirados;
+    // tick da Computer Intelligence: ações verification_pending após resolução D9.
+    setInterval(() => tickWfRuns().catch(() => {}), 20_000).unref();
+    setInterval(() => tickCiSessions().catch(() => {}), 20_000).unref();
+    registerCiWorkflowNodes(); // nós computer_* no Workflow Engine (Fase 5)
+    // Fase 6: turnos multimodais órfãos de reinício falham explicitamente; sessões ociosas
+    // além do teto são fechadas e turnos travados falham com código estável (mm_turn_timeout).
+    recoverMmTurns();
+    setInterval(() => tickMmSessions().catch(() => {}), 60_000).unref();
+    // Fase 7: inteligência proativa — sink de eventos do Workflow Engine, recuperação de
+    // oportunidades em execução e tick durável (temporais/expirações/snoozes/reconciliação).
+    registerWorkflowEventSink();
+    recoverProactive();
+    setInterval(() => tickProactive().catch(() => {}), 30_000).unref();
+    // Fase 8: encaminhamento assíncrono de eventos externos aceitos (ingress responde 202
+    // após aceitação durável; o Proactive Engine processa no tick — nunca na fila HTTP).
+    setInterval(() => forwardIntegrationEvents(null).catch(() => {}), 15_000).unref();
+    // P2: inbound messages run as the admin whose own settings hold the channel credentials.
+    const activeAdmins = () =>
+      db
+        .prepare("SELECT id FROM admins WHERE active = 1")
+        .all()
+        .map((r) => r.id);
+    startTelegramPolling(async (adminId, channel, text) => {
+      const principal = {
+        type: "channel",
+        channel,
+        adminId,
+        scopes: ["chat", "web", "memories:read"],
+      }; // no host/comms from an inbound message
+      await Promise.all(triggerByText("message", text, adminId));
+      const r = await runAgent({
+        messages: [{ role: "user", content: text }],
+        autonomy: "confirm",
+        principal,
+      });
+      // Auto-resposta DESABILITADA por padrão: enviar sem aprovação humana é uma política explícita,
+      // não um padrão. Só envia quando `comms.<canal>.autoReply === true` estiver configurado, e
+      // ainda assim revalida canal+destinatário no momento do envio (impressão digital).
+      const cfg = getSettings(adminId).comms?.[channel];
+      if (cfg?.autoReply !== true) {
+        audit("send_message(auto_reply_skipped)", { channel, reason: "policy_disabled" });
+        return;
+      }
+      const d = describeSend(adminId, channel, r.reply);
+      if (!d.ok) {
+        audit("send_message(auto_reply_skipped)", { channel, reason: "channel_unavailable" });
+        return;
+      }
+      await sendMessage(
+        adminId,
+        channel,
+        r.reply + (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
+        sendFingerprint({
+          ...d,
+          text:
+            r.reply +
+            (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
+        }),
+      );
+    }, activeAdmins);
+  })(); // fim do async IIFE do main
 }
+
+// Graceful shutdown — flush telemetry
+process.on("SIGTERM", async () => {
+  console.log("[shutdown] SIGTERM recebido — encerrando...");
+  await shutdownTelemetry();
+  process.exit(0);
+});
+process.on("SIGINT", async () => {
+  console.log("[shutdown] SIGINT recebido — encerrando...");
+  await shutdownTelemetry();
+  process.exit(0);
+});

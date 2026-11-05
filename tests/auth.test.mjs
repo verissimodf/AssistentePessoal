@@ -275,6 +275,51 @@ test("service tokens: scoped, shown once, revocable, admin-only scopes never gra
   assert.equal(ctx.auth.validateServiceToken(t.token), null);
 });
 
+test("F-013: token de serviço expira; legado sem `expires_at` continua válido até ser revogado", () => {
+  const ctx = setup();
+  const { p: admin } = adminSession(ctx);
+  // Padrão: 90 dias a partir do relógio injetado.
+  const t = ctx.auth.createServiceToken(admin, { name: "mcp", scopes: ["memories:read"] });
+  assert.equal(t.expiresAt, ctx.clock.t + 90 * 86_400_000);
+  assert.ok(ctx.auth.validateServiceToken(t.token));
+  // Prazo inválido é recusado com código específico, não silenciado (ainda com sessão válida).
+  for (const bad of [0, -1, 1.5, "abc"]) {
+    assert.throws(
+      () =>
+        ctx.auth.createServiceToken(admin, {
+          name: "x",
+          scopes: ["memories:read"],
+          expiresInDays: bad,
+        }),
+      { code: "invalid_expiry" },
+      String(bad),
+    );
+  }
+  // Explícito "sem prazo" não expira nunca (é a escolha consciente do operador).
+  const forever = ctx.auth.createServiceToken(admin, {
+    name: "longa-duracao",
+    scopes: ["memories:read"],
+    expiresInDays: null,
+  });
+  assert.equal(forever.expiresAt, null);
+  // A lista expõe a validade (NULL aparece como null, não como "expirado").
+  const listed = ctx.auth.listServiceTokens().find((x) => x.id === t.id);
+  assert.equal(listed.expires_at, t.expiresAt);
+  // Um token gravado antes da v29 tem expires_at NULL e permanece utilizável.
+  ctx.db
+    .prepare(
+      "INSERT INTO service_tokens (id, name, token_hash, scopes, admin_id, created_at) VALUES ('legacy', 'legado', 'hash-legado', 'memories:read', ?, ?)",
+    )
+    .run(admin.adminId, ctx.clock.t);
+  const row = ctx.db.prepare("SELECT expires_at FROM service_tokens WHERE id='legacy'").get();
+  assert.equal(row.expires_at, null);
+  // Relógio avança depois de todas as operações que exigem sessão de admin.
+  ctx.clock.t = t.expiresAt; // vence exatamente no instante limite
+  assert.equal(ctx.auth.validateServiceToken(t.token), null);
+  ctx.clock.t += 3650 * 86_400_000;
+  assert.ok(ctx.auth.validateServiceToken(forever.token), "sem prazo não vence");
+});
+
 test("can(): no principal → denied; real admin session → allowed", () => {
   assert.equal(can(null, "chat"), false);
   const { p } = adminSession(setup());

@@ -306,14 +306,14 @@ test("16. cross-owner: sessão, eventos e turnos de outro admin são invisíveis
   mm.closeSession(ADMIN.adminId, session.id);
 });
 
-test("17-18. turnos travados falham por timeout e sessões ociosas expiram (tick)", () => {
+test("17-18. turnos travados falham por timeout e sessões ociosas expiram (tick)", async () => {
   const conv = createConversation(ADMIN.adminId, "Timeout");
   const session = mm.openSession(ADMIN.adminId, { conversationId: conv.id });
   mm.startCapture(ADMIN.adminId, session.id);
   const old = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   db.prepare("UPDATE mm_turns SET updated_at = ? WHERE session_id = ?").run(old, session.id);
   db.prepare("UPDATE mm_sessions SET updated_at = ? WHERE id = ?").run(old, session.id);
-  const out = mm.tickMmSessions({ nowMs: Date.now() });
+  const out = await mm.tickMmSessions({ nowMs: Date.now() });
   assert.equal(out.turnsFailed >= 1, true);
   const row = db
     .prepare("SELECT state, error_code FROM mm_turns WHERE session_id = ?")
@@ -324,7 +324,7 @@ test("17-18. turnos travados falham por timeout e sessões ociosas expiram (tick
   const old2 = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
   const s2 = mm.openSession(ADMIN.adminId, { conversationId: conv.id });
   db.prepare("UPDATE mm_sessions SET updated_at = ? WHERE id = ?").run(old2, s2.id);
-  mm.tickMmSessions({ nowMs: Date.now() });
+  await mm.tickMmSessions({ nowMs: Date.now() });
   assert.equal(
     db.prepare("SELECT status FROM mm_sessions WHERE id = ?").get(s2.id).status,
     "closed",
