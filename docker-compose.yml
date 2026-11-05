@@ -282,6 +282,66 @@ computer-use:
       retries: 3
       start_period: 15s
 
+  redis:
+    profiles: ["redis"]
+    image: redis:7-alpine
+    container_name: assistente-pessoal-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      CNC_APP_PROD_01:
+        aliases: [redis]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v2.52.0
+    container_name: assistente-pessoal-prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+      - '--web.enable-admin-api'
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      CNC_APP_PROD_01:
+        aliases: [prometheus]
+    ports:
+      - "9090:9090"
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:10.4.2
+    container_name: assistente-pessoal-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_INSTALL_PLUGINS: grafana-piechart-panel
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      CNC_APP_PROD_01:
+        aliases: [grafana]
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
 networks:
   CNC_APP_PROD_01:
     external: true
@@ -293,3 +353,6 @@ volumes:
   browser-egress-runtime:
   browser-policy-runtime:
   computer-use-runtime:
+  redis-data:
+  prometheus-data:
+  grafana-data:
