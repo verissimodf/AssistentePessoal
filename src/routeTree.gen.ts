@@ -14,6 +14,7 @@ import { Route as AgentesRouteImport } from './routes/agentes'
 import { Route as BotsRouteImport } from './routes/bots'
 import { Route as ComputerRouteImport } from './routes/computer'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
+import { Route as CustosRouteImport } from './routes/custos'
 import { Route as DocumentosRouteImport } from './routes/documentos'
 import { Route as ExecucoesRouteImport } from './routes/execucoes'
 import { Route as IntegrationsRouteImport } from './routes/integrations'
@@ -52,6 +53,11 @@ const ComputerRoute = ComputerRouteImport.update({
 const ConfiguracoesRoute = ConfiguracoesRouteImport.update({
   id: '/configuracoes',
   path: '/configuracoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CustosRoute = CustosRouteImport.update({
+  id: '/custos',
+  path: '/custos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocumentosRoute = DocumentosRouteImport.update({
@@ -131,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/bots': typeof BotsRoute
   '/computer': typeof ComputerRoute
   '/configuracoes': typeof ConfiguracoesRoute
+  '/custos': typeof CustosRoute
   '/documentos': typeof DocumentosRoute
   '/execucoes': typeof ExecucoesRoute
   '/integrations': typeof IntegrationsRoute
@@ -152,6 +159,7 @@ export interface FileRoutesByTo {
   '/bots': typeof BotsRoute
   '/computer': typeof ComputerRoute
   '/configuracoes': typeof ConfiguracoesRoute
+  '/custos': typeof CustosRoute
   '/documentos': typeof DocumentosRoute
   '/execucoes': typeof ExecucoesRoute
   '/integrations': typeof IntegrationsRoute
@@ -174,6 +182,7 @@ export interface FileRoutesById {
   '/bots': typeof BotsRoute
   '/computer': typeof ComputerRoute
   '/configuracoes': typeof ConfiguracoesRoute
+  '/custos': typeof CustosRoute
   '/documentos': typeof DocumentosRoute
   '/execucoes': typeof ExecucoesRoute
   '/integrations': typeof IntegrationsRoute
@@ -197,6 +206,7 @@ export interface FileRouteTypes {
     | '/bots'
     | '/computer'
     | '/configuracoes'
+    | '/custos'
     | '/documentos'
     | '/execucoes'
     | '/integrations'
@@ -218,6 +228,7 @@ export interface FileRouteTypes {
     | '/bots'
     | '/computer'
     | '/configuracoes'
+    | '/custos'
     | '/documentos'
     | '/execucoes'
     | '/integrations'
@@ -239,6 +250,7 @@ export interface FileRouteTypes {
     | '/bots'
     | '/computer'
     | '/configuracoes'
+    | '/custos'
     | '/documentos'
     | '/execucoes'
     | '/integrations'
@@ -261,6 +273,7 @@ export interface RootRouteChildren {
   BotsRoute: typeof BotsRoute
   ComputerRoute: typeof ComputerRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
+  CustosRoute: typeof CustosRoute
   DocumentosRoute: typeof DocumentosRoute
   ExecucoesRoute: typeof ExecucoesRoute
   IntegrationsRoute: typeof IntegrationsRoute
@@ -312,6 +325,13 @@ declare module '@tanstack/react-router' {
       path: '/configuracoes'
       fullPath: '/configuracoes'
       preLoaderRoute: typeof ConfiguracoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/custos': {
+      id: '/custos'
+      path: '/custos'
+      fullPath: '/custos'
+      preLoaderRoute: typeof CustosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/documentos': {
@@ -421,6 +441,7 @@ const rootRouteChildren: RootRouteChildren = {
   BotsRoute: BotsRoute,
   ComputerRoute: ComputerRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,
+  CustosRoute: CustosRoute,
   DocumentosRoute: DocumentosRoute,
   ExecucoesRoute: ExecucoesRoute,
   IntegrationsRoute: IntegrationsRoute,

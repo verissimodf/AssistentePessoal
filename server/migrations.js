@@ -2416,6 +2416,103 @@ CREATE INDEX IF NOT EXISTS idx_computer_use_owner ON computer_use_sessions(owner
       },
     ],
   },
+  {
+    // Cost Dashboard (FinOps): rastreamento de custos de LLM por provedor, conversa e run.
+    // Tabelas para rastrear uso de tokens, custos em USD e associar a conversas/runs/admin.
+    version: 31,
+    name: "cost_tracking: LLM cost tracking per provider/conversation/run",
+    sql: `
+CREATE TABLE IF NOT EXISTS cost_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id TEXT NOT NULL REFERENCES admins(id),
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  conversation_id TEXT,
+  run_id TEXT,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_usd REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'USD',
+  request_type TEXT NOT NULL DEFAULT 'chat',
+  metadata TEXT DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cost_admin_date ON cost_entries(admin_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cost_provider ON cost_entries(provider, model);
+CREATE INDEX IF NOT EXISTS idx_cost_conversation ON cost_entries(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_cost_run ON cost_entries(run_id);
+
+-- View para agregação por provedor/modelo
+CREATE VIEW IF NOT EXISTS v_cost_summary AS
+SELECT
+  admin_id,
+  provider,
+  model,
+  COUNT(*) as requests,
+  SUM(input_tokens) as total_input_tokens,
+  SUM(output_tokens) as total_output_tokens,
+  SUM(total_tokens) as total_tokens,
+  SUM(cost_usd) as total_cost_usd,
+  MIN(created_at) as first_request,
+  MAX(created_at) as last_request
+FROM cost_entries
+GROUP BY admin_id, provider, model;
+
+-- View para agregação por conversa
+CREATE VIEW IF NOT EXISTS v_cost_by_conversation AS
+SELECT
+  conversation_id,
+  admin_id,
+  COUNT(*) as requests,
+  SUM(total_tokens) as total_tokens,
+  SUM(cost_usd) as total_cost_usd,
+  MIN(created_at) as first_request,
+  MAX(created_at) as last_request
+FROM cost_entries
+WHERE conversation_id IS NOT NULL
+GROUP BY conversation_id, admin_id;
+
+-- View para agregação por run
+CREATE VIEW IF NOT EXISTS v_cost_by_run AS
+SELECT
+  run_id,
+  admin_id,
+  COUNT(*) as requests,
+  SUM(total_tokens) as total_tokens,
+  SUM(cost_usd) as total_cost_usd,
+  MIN(created_at) as first_request,
+  MAX(created_at) as last_request
+FROM cost_entries
+WHERE run_id IS NOT NULL
+GROUP BY run_id, admin_id;
+`,
+    expect: [
+      {
+        table: "cost_entries",
+        type: "table",
+        columns: [
+          "id",
+          "admin_id",
+          "provider",
+          "model",
+          "conversation_id",
+          "run_id",
+          "input_tokens",
+          "output_tokens",
+          "total_tokens",
+          "cost_usd",
+          "currency",
+          "request_type",
+          "metadata",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

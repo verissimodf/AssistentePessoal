@@ -464,16 +464,43 @@ export async function runAgent({
             );
 
         const latencyMs = Date.now() - callStart;
-        const estimatedTokens = Math.ceil(
-          ((out.text || "").length + JSON.stringify(currentConvo).length) / 4,
-        );
+
+        // Extrai tokens reais da resposta do provedor
+        let inputTokens = 0;
+        let outputTokens = 0;
+        if (out.raw && out.raw.usage) {
+          // OpenAI format
+          inputTokens = out.raw.usage.prompt_tokens || 0;
+          outputTokens = out.raw.usage.completion_tokens || 0;
+        } else if (out.raw && out.raw.usage_metadata) {
+          // Anthropic format
+          inputTokens = out.raw.usage_metadata.input_tokens || 0;
+          outputTokens = out.raw.usage_metadata.output_tokens || 0;
+        }
+        const totalTokens = inputTokens + outputTokens;
+
+        const costUsd = calculateCostUSD(provId, provModel, inputTokens, outputTokens);
 
         recordProviderMetric(provId, {
           latencyMs,
           success: true,
           isFallback: i > 0,
           taskProfile,
-          estimatedTokens,
+          estimatedTokens: totalTokens,
+        });
+
+        // Registra custo no banco de dados
+        await recordCostEntry({
+          adminId,
+          provider: provId,
+          model: provModel,
+          conversationId: ctx.correlation, // usa correlation como conversation_id
+          runId: runId,
+          inputTokens,
+          outputTokens,
+          costUsd,
+          requestType: "chat",
+          metadata: { isFallback: i > 0, taskProfile },
         });
 
         if (i > 0) {
@@ -495,6 +522,20 @@ export async function runAgent({
           isFallback: i > 0,
           taskProfile,
           estimatedTokens: 0,
+        });
+
+        // Registra custo zero no erro
+        await recordCostEntry({
+          adminId,
+          provider: provId,
+          model: provModel,
+          conversationId: ctx.correlation,
+          runId: runId,
+          inputTokens: 0,
+          outputTokens: 0,
+          costUsd: 0,
+          requestType: "chat",
+          metadata: { isFallback: i > 0, taskProfile, error: err.message },
         });
 
         audit("provider_fallback_attempt", {
@@ -783,6 +824,127 @@ export function recordProviderMetric(
     providerTelemetry.profiles[taskProfile]++;
   } else {
     providerTelemetry.profiles.general++;
+  }
+}
+
+/**
+ * Calcula o custo em USD baseado no provedor, modelo e tokens usados.
+ * Preços baseados em valores públicos conhecidos (podem variar).
+ * Para provedores locais (ollama, etc.), o custo é 0.
+ */
+function calculateCostUSD(provider, model, inputTokens, outputTokens) {
+  const key = `${provider.toLowerCase()}:${model.toLowerCase()}`;
+
+  // Tabela de preços por 1M tokens (USD) - valores aproximados de referência
+  const pricing = {
+    // OpenAI
+    "openai:gpt-4o": { input: 2.5, output: 10.0 },
+    "openai:gpt-4o-mini": { input: 0.15, output: 0.6 },
+    "openai:gpt-4-turbo": { input: 10.0, output: 30.0 },
+    "openai:gpt-3.5-turbo": { input: 0.5, output: 1.5 },
+
+    // Anthropic
+    "anthropic:claude-3-5-sonnet-20241022": { input: 3.0, output: 15.0 },
+    "anthropic:claude-3-5-haiku-20241022": { input: 0.25, output: 1.25 },
+    "anthropic:claude-3-opus-20240229": { input: 15.0, output: 75.0 },
+    "anthropic:claude-3-sonnet-20240229": { input: 3.0, output: 15.0 },
+    "anthropic:claude-3-haiku-20240307": { input: 0.25, output: 1.25 },
+
+    // Google
+    "gemini:gemini-1.5-pro": { input: 1.25, output: 5.0 },
+    "gemini:gemini-1.5-flash": { input: 0.075, output: 0.3 },
+    "gemini:gemini-1.0-pro": { input: 0.5, output: 1.5 },
+
+    // Groq
+    "groq:llama-3.1-70b-versatile": { input: 0.59, output: 0.79 },
+    "groq:llama-3.1-8b-instant": { input: 0.05, output: 0.08 },
+    "groq:mixtral-8x7b-32768": { input: 0.24, output: 0.24 },
+
+    // OpenRouter (varia por modelo)
+    "openrouter:default": { input: 1.0, output: 3.0 },
+
+    // Together AI
+    "together:default": { input: 0.3, output: 0.9 },
+
+    // Fireworks AI
+    "fireworks:default": { input: 0.2, output: 0.8 },
+
+    // Provedores locais (custo zero)
+    ollama: { input: 0, output: 0 },
+    localhost: { input: 0, output: 0 },
+    "127.0.0.1": { input: 0, output: 0 },
+  };
+
+  // Tenta encontrar preço específico para o modelo
+  let price = pricing[key];
+
+  // Se não encontrou exato, tenta por provedor
+  if (!price) {
+    const providerPrefix = `${provider.toLowerCase()}:`;
+    for (const [k, v] of Object.entries(pricing)) {
+      if (k.startsWith(providerPrefix) && k.endsWith(":default")) {
+        price = v;
+        break;
+      }
+    }
+  }
+
+  // Fallback genérico
+  if (!price) {
+    price = { input: 1.0, output: 3.0 }; // fallback genérico
+  }
+
+  const inputCost = (inputTokens / 1_000_000) * price.input;
+  const outputCost = (outputTokens / 1_000_000) * price.output;
+
+  return parseFloat((inputCost + outputCost).toFixed(8));
+}
+
+/**
+ * Registra custo no banco de dados
+ */
+async function recordCostEntry({
+  adminId,
+  provider,
+  model,
+  conversationId = null,
+  runId = null,
+  inputTokens,
+  outputTokens,
+  costUsd,
+  requestType = "chat",
+  metadata = {},
+}) {
+  if (!adminId || costUsd === 0) return; // Não registra se não há admin ou custo zero
+
+  try {
+    const { db } = await import("./db.js");
+    const now = new Date().toISOString();
+
+    db.prepare(
+      `
+      INSERT INTO cost_entries
+      (admin_id, provider, model, conversation_id, run_id, input_tokens, output_tokens, total_tokens, cost_usd, currency, request_type, metadata, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, ?)
+    `,
+    ).run(
+      adminId,
+      provider,
+      model,
+      conversationId,
+      runId,
+      inputTokens,
+      outputTokens,
+      inputTokens + outputTokens,
+      costUsd,
+      "chat",
+      JSON.stringify(metadata),
+      new Date().toISOString(),
+      new Date().toISOString(),
+    );
+  } catch (e) {
+    // Log error but don't break the main flow
+    console.warn("[cost_tracking] Failed to record cost:", e.message);
   }
 }
 
