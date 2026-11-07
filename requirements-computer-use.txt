@@ -3,7 +3,7 @@
 
 # Core automation
 pyautogui==0.9.54
-pillow==10.4.0
+pillow==13.0.0
 
 # at-spi2 accessibility (Linux)
 pygobject==3.50.0
