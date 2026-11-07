@@ -1294,7 +1294,6 @@ function AgentRoleCard({
                     ))}
                   </div>
                 </div>
-              </div>
 
               <div>
                 <label className="block text-xs text-muted-foreground mb-1">Instruções</label>
