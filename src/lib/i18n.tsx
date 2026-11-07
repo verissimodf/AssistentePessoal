@@ -672,6 +672,7 @@ const dict = {
     mm_state_unknown: "Desconhecido",
     // ---------- Proactive Studio (Fase 7) ----------
     nav_proactive: "Proativo",
+    nav_project: "Escopo do Projeto",
     pr_title: "Proactive Studio",
     pr_sub:
       "Regras proativas, oportunidades e níveis de autonomia — o Policy Engine e a aprovação humana (D9) sempre prevalecem.",
@@ -1632,6 +1633,7 @@ const dict = {
     mm_state_unknown: "Unknown",
     // ---------- Proactive Studio (Phase 7) ----------
     nav_proactive: "Proactive",
+    nav_project: "Project Scope",
     pr_title: "Proactive Studio",
     pr_sub:
       "Proactive rules, opportunities and autonomy levels — the Policy Engine and human approval (D9) always prevail.",
@@ -2591,6 +2593,7 @@ const dict = {
     mm_state_failed: "Falló",
     mm_state_unknown: "Desconocido",
     // ---------- Proactive Studio (Fase 7) ----------
+    nav_project: "Alcance del Proyecto",
     nav_proactive: "Proactivo",
     pr_title: "Proactive Studio",
     pr_sub:

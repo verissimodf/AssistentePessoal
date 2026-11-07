@@ -5,6 +5,7 @@ import {
   BookOpen,
   Bot,
   Brain,
+  Briefcase,
   Cable,
   FileText,
   GitBranch,
@@ -21,6 +22,7 @@ import {
   Telescope,
   Users,
   Search,
+  Target,
 } from "lucide-react";
 import { logout, useAuthState, useBridgeStatus } from "@/lib/bridge";
 import { AuthGate, useAuthText } from "@/components/AuthGate";
@@ -50,6 +52,7 @@ export function AppShell() {
     { to: "/multimodal", label: t("nav_multimodal"), icon: AudioLines },
     { to: "/proactive", label: t("nav_proactive"), icon: Sparkles },
     { to: "/policies", label: t("nav_policies"), icon: ShieldCheck },
+    { to: "/projeto", label: t("nav_project"), icon: Briefcase },
     { to: "/configuracoes", label: t("nav_settings"), icon: Settings },
   ] as const;
   return (

@@ -24,6 +24,7 @@ import { Route as MemoriaRouteImport } from './routes/memoria'
 import { Route as MultimodalRouteImport } from './routes/multimodal'
 import { Route as PoliciesRouteImport } from './routes/policies'
 import { Route as ProactiveRouteImport } from './routes/proactive'
+import { Route as ProjetoRouteImport } from './routes/projeto'
 import { Route as RascunhosRouteImport } from './routes/rascunhos'
 import { Route as ResearchRouteImport } from './routes/research'
 import { Route as VisaoGeralRouteImport } from './routes/visao-geral'
@@ -105,6 +106,11 @@ const ProactiveRoute = ProactiveRouteImport.update({
   path: '/proactive',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjetoRoute = ProjetoRouteImport.update({
+  id: '/projeto',
+  path: '/projeto',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RascunhosRoute = RascunhosRouteImport.update({
   id: '/rascunhos',
   path: '/rascunhos',
@@ -147,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/multimodal': typeof MultimodalRoute
   '/policies': typeof PoliciesRoute
   '/proactive': typeof ProactiveRoute
+  '/projeto': typeof ProjetoRoute
   '/rascunhos': typeof RascunhosRoute
   '/research': typeof ResearchRoute
   '/visao-geral': typeof VisaoGeralRoute
@@ -169,6 +176,7 @@ export interface FileRoutesByTo {
   '/multimodal': typeof MultimodalRoute
   '/policies': typeof PoliciesRoute
   '/proactive': typeof ProactiveRoute
+  '/projeto': typeof ProjetoRoute
   '/rascunhos': typeof RascunhosRoute
   '/research': typeof ResearchRoute
   '/visao-geral': typeof VisaoGeralRoute
@@ -192,6 +200,7 @@ export interface FileRoutesById {
   '/multimodal': typeof MultimodalRoute
   '/policies': typeof PoliciesRoute
   '/proactive': typeof ProactiveRoute
+  '/projeto': typeof ProjetoRoute
   '/rascunhos': typeof RascunhosRoute
   '/research': typeof ResearchRoute
   '/visao-geral': typeof VisaoGeralRoute
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/multimodal'
     | '/policies'
     | '/proactive'
+    | '/projeto'
     | '/rascunhos'
     | '/research'
     | '/visao-geral'
@@ -238,6 +248,7 @@ export interface FileRouteTypes {
     | '/multimodal'
     | '/policies'
     | '/proactive'
+    | '/projeto'
     | '/rascunhos'
     | '/research'
     | '/visao-geral'
@@ -260,6 +271,7 @@ export interface FileRouteTypes {
     | '/multimodal'
     | '/policies'
     | '/proactive'
+    | '/projeto'
     | '/rascunhos'
     | '/research'
     | '/visao-geral'
@@ -283,6 +295,7 @@ export interface RootRouteChildren {
   MultimodalRoute: typeof MultimodalRoute
   PoliciesRoute: typeof PoliciesRoute
   ProactiveRoute: typeof ProactiveRoute
+  ProjetoRoute: typeof ProjetoRoute
   RascunhosRoute: typeof RascunhosRoute
   ResearchRoute: typeof ResearchRoute
   VisaoGeralRoute: typeof VisaoGeralRoute
@@ -397,6 +410,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProactiveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projeto': {
+      id: '/projeto'
+      path: '/projeto'
+      fullPath: '/projeto'
+      preLoaderRoute: typeof ProjetoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rascunhos': {
       id: '/rascunhos'
       path: '/rascunhos'
@@ -451,6 +471,7 @@ const rootRouteChildren: RootRouteChildren = {
   MultimodalRoute: MultimodalRoute,
   PoliciesRoute: PoliciesRoute,
   ProactiveRoute: ProactiveRoute,
+  ProjetoRoute: ProjetoRoute,
   RascunhosRoute: RascunhosRoute,
   ResearchRoute: ResearchRoute,
   VisaoGeralRoute: VisaoGeralRoute,
