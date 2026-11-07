@@ -1285,7 +1285,6 @@ function AgentRoleCard({
                       <Badge key={t} variant="outline" className="text-[10px]">{t}</Badge>
                     ))}
                   </div>
-                </div>
                 <div>
                   <label className="block text-xs text-muted-foreground mb-1">Escopos</label>
                   <div className="flex flex-wrap gap-1">
@@ -1294,6 +1293,7 @@ function AgentRoleCard({
                     ))}
                   </div>
                 </div>
+              </div>
 
               <div>
                 <label className="block text-xs text-muted-foreground mb-1">Instruções</label>
