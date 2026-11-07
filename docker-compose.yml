@@ -224,7 +224,7 @@ services:
       retries: 6
       start_period: 10s
 
-computer-use:
+  computer-use:
     profiles: ["computer-use"]
     build:
       context: .
