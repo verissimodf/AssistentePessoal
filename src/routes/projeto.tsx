@@ -1326,7 +1326,6 @@ function AgentRoleCard({
             </div>
           )}
         </CardContent>
-      </CardContent>
-    </Card>
+      </Card>
   );
 }
