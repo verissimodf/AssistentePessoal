@@ -9,14 +9,18 @@ let NodeSDK = null;
 let getNodeAutoInstrumentations = null;
 let OTLPTraceExporter = null;
 let OTLPMetricExporter = null;
+let PeriodicExportingMetricReader = null;
+// @opentelemetry/resources v3 substituiu a classe Resource por resourceFromAttributes().
+// Mantemos os dois para funcionar tanto em v1.x (host) quanto em v3.x (imagem).
 let Resource = null;
+let resourceFromAttributes = null;
 let SEMRESATTRS_SERVICE_NAME = null;
 let SEMRESATTRS_SERVICE_VERSION = null;
 let SEMRESATTRS_DEPLOYMENT_ENVIRONMENT = null;
-let HttpInstrumentation = null;
 let diag = null;
 let DiagConsoleLogger = null;
 let DiagLogLevel = null;
+let traceApi = null;
 
 let otelLoaded = false;
 let otelLoadFailed = false;
@@ -29,36 +33,38 @@ async function loadOtelModules() {
       { getNodeAutoInstrumentations: GNAI },
       { OTLPTraceExporter: OTE },
       { OTLPMetricExporter: OME },
-      { Resource: RES },
+      { PeriodicExportingMetricReader: PEMR },
+      { Resource: RES, resourceFromAttributes: RFA },
       {
         SEMRESATTRS_SERVICE_NAME: SRSN,
         SEMRESATTRS_SERVICE_VERSION: SRSV,
         SEMRESATTRS_DEPLOYMENT_ENVIRONMENT: SRDE,
       },
-      { HttpInstrumentation: HI },
-      { diag: DG, DiagConsoleLogger: DCL, DiagLogLevel: DLL },
+      { diag: DG, DiagConsoleLogger: DCL, DiagLogLevel: DLL, trace: TRACE },
     ] = await Promise.all([
       import("@opentelemetry/sdk-node"),
       import("@opentelemetry/auto-instrumentations-node"),
       import("@opentelemetry/exporter-trace-otlp-http"),
       import("@opentelemetry/exporter-metrics-otlp-http"),
+      import("@opentelemetry/sdk-metrics"),
       import("@opentelemetry/resources"),
       import("@opentelemetry/semantic-conventions"),
-      import("@opentelemetry/instrumentation-http"),
       import("@opentelemetry/api"),
     ]);
     NodeSDK = NSDK;
     getNodeAutoInstrumentations = GNAI;
     OTLPTraceExporter = OTE;
     OTLPMetricExporter = OME;
-    Resource = RES;
+    PeriodicExportingMetricReader = PEMR;
+    Resource = RES ?? null;
+    resourceFromAttributes = RFA ?? null;
     SEMRESATTRS_SERVICE_NAME = SRSN;
     SEMRESATTRS_SERVICE_VERSION = SRSV;
     SEMRESATTRS_DEPLOYMENT_ENVIRONMENT = SRDE;
-    HttpInstrumentation = HI;
     diag = DG;
     DiagConsoleLogger = DCL;
     DiagLogLevel = DLL;
+    traceApi = TRACE ?? null;
     otelLoaded = true;
     return true;
   } catch (e) {
@@ -87,58 +93,75 @@ function parseHeaders(h) {
 let sdk = null;
 let initialized = false;
 
+const IGNORED_INCOMING_PATHS = new Set(["/api/health", "/api/ready"]);
+const IGNORED_OUTGOING_HOSTS = new Set([
+  "stt",
+  "xtts-service",
+  "headroom",
+  "omniroute",
+  "ollama-llm",
+]);
+
 export async function initTelemetry() {
   if (initialized) return;
-  const ok = await loadOtelModules();
-  if (!ok) {
-    console.log("[telemetry] OpenTelemetry desativado (pacotes não instalados)");
-    return;
-  }
-  if (process.env.OTEL_DEBUG === "1") {
-    diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.DEBUG);
-  }
-  const resource = new Resource({
-    [SEMRESATTRS_SERVICE_NAME]: serviceName,
-    [SEMRESATTRS_SERVICE_VERSION]: serviceVersion,
-    [SEMRESATTRS_DEPLOYMENT_ENVIRONMENT]: deploymentEnv,
-    "jarvis.commit": GIT_COMMIT || "unknown",
-    "jarvis.schema": process.env.SCHEMA_VERSION || "unknown",
-  });
-  const traceExporter = new OTLPTraceExporter({
-    url: `${otlpEndpoint}/v1/traces`,
-    headers: parseHeaders(otlpHeaders),
-  });
-  const metricExporter = new OTLPMetricExporter({
-    url: `${otlpEndpoint}/v1/metrics`,
-    headers: parseHeaders(otlpHeaders),
-  });
-  sdk = new NodeSDK({
-    resource,
-    traceExporter,
-    metricExporter,
-    instrumentations: [
-      getNodeAutoInstrumentations({
-        "@opentelemetry/instrumentation-http": new HttpInstrumentation({
-          ignoreIncomingPaths: ["/api/health", "/api/ready"],
-          ignoreOutgoingUrls: [
-            /^http:\/\/stt:/,
-            /^http:\/\/xtts-service:/,
-            /^http:\/\/headroom:/,
-            /^http:\/\/omniroute:/,
-            /^http:\/\/ollama-llm:/,
-          ],
-        }),
-      }),
-    ],
-  });
   try {
+    const ok = await loadOtelModules();
+    if (!ok) {
+      console.log("[telemetry] OpenTelemetry desativado (pacotes não instalados)");
+      return;
+    }
+    if (process.env.OTEL_DEBUG === "1") {
+      diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.DEBUG);
+    }
+    const attributes = {
+      [SEMRESATTRS_SERVICE_NAME]: serviceName,
+      [SEMRESATTRS_SERVICE_VERSION]: serviceVersion,
+      [SEMRESATTRS_DEPLOYMENT_ENVIRONMENT]: deploymentEnv,
+      "jarvis.commit": GIT_COMMIT || "unknown",
+      "jarvis.schema": process.env.SCHEMA_VERSION || "unknown",
+    };
+    const resource = resourceFromAttributes
+      ? resourceFromAttributes(attributes)
+      : new Resource(attributes);
+    const traceExporter = new OTLPTraceExporter({
+      url: `${otlpEndpoint}/v1/traces`,
+      headers: parseHeaders(otlpHeaders),
+    });
+    const metricExporter = new OTLPMetricExporter({
+      url: `${otlpEndpoint}/v1/metrics`,
+      headers: parseHeaders(otlpHeaders),
+    });
+    // SDK 0.300+ exige um MetricReader; a opção antiga `metricExporter` é ignorada.
+    const metricReader = new PeriodicExportingMetricReader({
+      exporter: metricExporter,
+    });
+    sdk = new NodeSDK({
+      resource,
+      traceExporter,
+      metricReaders: [metricReader],
+      instrumentations: [
+        getNodeAutoInstrumentations({
+          "@opentelemetry/instrumentation-http": {
+            ignoreIncomingRequestHook: (request) =>
+              IGNORED_INCOMING_PATHS.has(String(request?.url || "").split("?")[0]),
+            ignoreOutgoingRequestHook: (options) =>
+              IGNORED_OUTGOING_HOSTS.has(
+                String(options?.hostname || options?.host || "").split(":")[0],
+              ),
+          },
+        }),
+      ],
+    });
     sdk.start();
     initialized = true;
     console.log(
       `[telemetry] OpenTelemetry iniciado — service=${serviceName} version=${serviceVersion} env=${deploymentEnv} endpoint=${otlpEndpoint}`,
     );
   } catch (e) {
-    console.warn(`[telemetry] Falha ao iniciar: ${e.message}`);
+    // Telemetria é acessória: nunca deve derrubar a API.
+    sdk = null;
+    initialized = false;
+    console.warn(`[telemetry] Falha ao inicializar (seguindo sem telemetria): ${e.message}`);
   }
 }
 
@@ -153,8 +176,10 @@ export async function shutdownTelemetry() {
 }
 
 export function createSpan(name, fn, attributes = {}) {
-  if (!sdk) return fn({ end: () => {}, setStatus: () => {}, recordException: () => {} });
-  const tracer = sdk.getTracerProvider().getTracer("jarvis");
+  if (!initialized || !traceApi) {
+    return fn({ end: () => {}, setStatus: () => {}, recordException: () => {} });
+  }
+  const tracer = traceApi.getTracer("jarvis");
   return tracer.startActiveSpan(name, { attributes }, (span) => {
     try {
       const result = fn(span);
