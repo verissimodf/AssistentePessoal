@@ -111,7 +111,7 @@ COPY scripts/container-entrypoint.sh scripts/voice-adapter.mjs scripts/voice-ada
 COPY skills/ ./skills/
 COPY scripts/lib/exit-reporter.sh ./scripts/lib/exit-reporter.sh
 RUN chmod +x scripts/container-entrypoint.sh \
- && chmod -R a+rX /app/skills \
+ && chmod -R a+rX /app/skills /app/server \
  && mkdir -p /app/data && chown -R 1000:1000 /app/data /home/node
 
 # Não-root por construção: vale mesmo fora do Compose (sem `--user`).
