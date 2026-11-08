@@ -30,7 +30,7 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | [`OPERACAO-SLO-E-INCIDENTES.md`](OPERACAO-SLO-E-INCIDENTES.md)   | SLOs propostos, alertas e runbook de incidentes     |
 | [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (schema 32)   |
 | [`deploy/BACKUP-RESTORE.md`](../deploy/BACKUP-RESTORE.md)        | runbook operacional de backup/restore               |
-| [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | release, build, verificação e rollback              |
+| [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | runbook vigente 1.11.0/schema 32: requisitos, build, validação e rollback |
 | [`D_REC.md`](D_REC.md)                                           | recuperação de acesso, titularidade e expurgo       |
 
 ## Integrações
