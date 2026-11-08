@@ -215,4 +215,24 @@ describe("ResearchPage — lista, detalhe e relatório", () => {
     expect(screen.getByText(/^\[1\]/)).toBeInTheDocument();
     expect(screen.getAllByText(/Hybrid RAG survey/).length).toBeGreaterThan(0);
   });
+
+  it("item parcial da lista (sem sources/evidence/reports) não derruba a página", async () => {
+    const { listResearch } = await import("@/lib/bridge");
+    vi.mocked(listResearch).mockResolvedValueOnce({
+      items: [
+        {
+          id: "rs-parcial",
+          question: "Investigação recém-criada",
+          scope_text: null,
+          status: "draft",
+          plan: null,
+          created_at: "2026-11-08T00:00:00.000Z",
+          updated_at: "2026-11-08T00:00:00.000Z",
+        },
+      ],
+      has_more: false,
+    });
+    render(<ResearchPage />);
+    await waitFor(() => expect(screen.getByText("Investigação recém-criada")).toBeTruthy());
+  });
 });

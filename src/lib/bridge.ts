@@ -1664,13 +1664,25 @@ export type ResearchReport = {
   }[];
 };
 
+/** Item da LISTA: o backend devolve o projeto sem as coleções derivadas. */
+export type ResearchListItem = Omit<
+  ResearchProject,
+  "sources" | "evidence" | "claims" | "conflicts" | "reports"
+> & {
+  sources?: ResearchSource[];
+  evidence?: ResearchEvidence[];
+  claims?: ResearchClaim[];
+  conflicts?: ResearchConflict[];
+  reports?: ResearchReportSummary[];
+};
+
 export async function listResearch(): Promise<{
-  items: ResearchProject[];
+  items: ResearchListItem[];
   has_more: boolean;
 } | null> {
   if (!(await ping())) return null;
   try {
-    return await api<{ items: ResearchProject[]; has_more: boolean }>("/api/research");
+    return await api<{ items: ResearchListItem[]; has_more: boolean }>("/api/research");
   } catch {
     return null;
   }
