@@ -49,6 +49,18 @@ export class DiagnosticsError extends Error {
 
 /** Uma entrada por ferramenta real de server/tools.js (cobertura verificada em teste). */
 export const TOOL_META = {
+  computer_use: {
+    nome: "Automação de desktop (computer use)",
+    portao:
+      "Escopo computer:use + integração habilitada na configuração global. Ações em lista fechada (sem shell, sem eval); sessões com ownership por administrador.",
+    deps: "Serviço computer-use (profile `computer-use`, at-spi2/pyautogui) em rede isolada.",
+    limites: [
+      "Integração desligada por padrão: sem ela a ferramenta é reportada INDISPONÍVEL, não simulada.",
+      "Sessões pertencem ao administrador que as criou; nenhum estado é compartilhado entre admins.",
+      "Quantidade de ações por chamada e duração da sessão são limitadas.",
+    ],
+    testes: [],
+  },
   browser_action: {
     nome: "Navegador (Playwright)",
     portao:
