@@ -1,0 +1,21 @@
+# Configuração do gitleaks para o repositório.
+#
+# A regra `generic-api-key` casa com QUALQUER atribuição de nome sugestivo
+# (password/token/apiKey) seguida de um valor com entropia. Os testes de regressão
+# usam valores dummy justamente para provar que o backend não os envia a hosts
+# externos; eles não são segredos.
+#
+# A allowlist é por valor exato (não por diretório): um segredo real colado em
+# qualquer arquivo continua sendo detectado.
+title = "Jarvis — gitleaks"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fixture dummy de senha em teste de rotação"
+regexes = ['''senha-nova-muito-forte-2''']
+
+[[allowlists]]
+description = "Fixtures dummy de token/chave em testes de provedor"
+regexes = ['''chave-do-proprio-admin''', '''token-de-implantacao-para-teste''']
