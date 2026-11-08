@@ -156,6 +156,7 @@ test("connection: classifica DNS, timeout, TLS, autenticação e inalcançável 
 test("connection: exige sessão humana, CSRF e respeita ownership", async () => {
   assert.equal((await testConn("/api/mail/gmail/test-connection")).status, 401);
   assert.equal((await reqNoCsrf("/api/mail/gmail/test-connection", { s: A })).status, 403);
+  await req("/api/auth/reauth", { method: "POST", body: { password: PW }, s: A });
   const tok = (
     await json(
       await req("/api/auth/tokens", {

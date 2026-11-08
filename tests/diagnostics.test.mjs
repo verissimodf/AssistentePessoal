@@ -490,6 +490,12 @@ test("anônimo não acessa o diagnóstico", async () => {
 });
 
 test("token de serviço não acessa o diagnóstico", async () => {
+  await req("/api/auth/reauth", {
+    method: "POST",
+    body: { password: PW },
+    cookie: sessao.cookie,
+    csrf: sessao.csrf,
+  });
   const mk = await req("/api/auth/tokens", {
     method: "POST",
     body: { name: "diag", scopes: ["chat"] },

@@ -7,6 +7,8 @@
 import { initTelemetry, shutdownTelemetry } from "./telemetry.js";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
+import { promises as dnsPromises } from "node:dns";
+import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import {
@@ -17,10 +19,12 @@ import {
   audit,
   uid,
   migration,
+  DATA_DIR,
   listEvidence,
   listApprovals,
   listExecutions,
 } from "./db.js";
+import { runAuditRetention } from "./audit-retention.js";
 import {
   AuthError,
   can,
@@ -526,9 +530,12 @@ route("DELETE", "/api/auth/sessions/:id", "session", ({ principal, params }) =>
   auth.revokeSessionById(principal.adminId, params.id),
 );
 route("GET", "/api/auth/tokens", "session", () => auth.listServiceTokens());
-route("POST", "/api/auth/tokens", "session", ({ principal, body }) =>
-  auth.createServiceToken(principal, body),
-);
+route("POST", "/api/auth/tokens", "session", ({ principal, body }) => {
+  // Emitir credencial de longa duração pela API exige reautenticação recente (D_REC-3):
+  // uma sessão deixada aberta não basta para criar um token que sobrevive ao logout.
+  if (!auth.hasRecentReauth(principal)) throw new AuthError(403, "reauth_required");
+  return auth.createServiceToken(principal, body);
+});
 route("DELETE", "/api/auth/tokens/:id", "session", ({ principal, params }) =>
   auth.revokeServiceToken(principal, params.id),
 );
@@ -2469,6 +2476,29 @@ route("POST", "/api/mail/drafts/:id/send", "session", async ({ params, body, pri
   }
 });
 
+// Rejeições do webhook público não podem virar uma linha de auditoria permanente por
+// requisição: `audit` é append-only e o SQLite cresceria sem teto com POSTs anônimos.
+// No máximo uma linha por (status, IP) a cada 60 s, com a contagem suprimida.
+const webhookRejections = new Map();
+function auditWebhookRejection(status, ip) {
+  const key = `${status}|${ip || "?"}`;
+  const now = Date.now();
+  const prev = webhookRejections.get(key);
+  if (prev && now - prev.at < 60_000) {
+    prev.n += 1;
+    return;
+  }
+  audit("agentmail.webhook_rejected", {
+    status,
+    account: "agentmail",
+    suppressed: prev ? prev.n : 0,
+  });
+  if (!webhookRejections.has(key) && webhookRejections.size >= 512) {
+    webhookRejections.delete(webhookRejections.keys().next().value);
+  }
+  webhookRejections.set(key, { at: now, n: 0 });
+}
+
 // ---------- AgentMail (integração server-side; ver server/agentmail.js) ----------
 // Webhook `message.received` (Svix): rota PÚBLICA por natureza — AgentMail que entrega — mas
 // autenticada pela assinatura HMAC do envelope e dedupe por svix-id. O choke point continua sendo
@@ -2478,29 +2508,27 @@ route(
   "/api/integrations/agentmail/webhook",
   "public",
   ({ rawBody: raw, req }) => {
+    const ip = req?.socket?.remoteAddress;
     const cfg = agentMailConfig();
     if (!cfg.enabled) {
-      audit("agentmail.webhook_rejected", { status: "integration_disabled", account: "agentmail" });
+      auditWebhookRejection("integration_disabled", ip);
       throw new AuthError(503, "integration_disabled");
     }
     if (!cfg.webhookSecret) {
-      audit("agentmail.webhook_rejected", { status: "secret_missing", account: "agentmail" });
+      auditWebhookRejection("secret_missing", ip);
       throw new AuthError(503, "integration_unconfigured");
     }
     const svixId = req.headers["svix-id"];
     const verified = verifySvixSignature(raw, req.headers, cfg.webhookSecret);
     if (!verified) {
-      audit("agentmail.webhook_rejected", {
-        status: svixId ? "bad_signature" : "missing_headers",
-        account: "agentmail",
-      });
+      auditWebhookRejection(svixId ? "bad_signature" : "missing_headers", ip);
       throw new AuthError(400, "invalid_signature");
     }
     let evt = null;
     try {
       evt = JSON.parse(raw.toString("utf8"));
     } catch {
-      audit("agentmail.webhook_rejected", { status: "bad_json", account: "agentmail" });
+      auditWebhookRejection("bad_json", ip);
       throw new AuthError(400, "invalid_json");
     }
     const m = evt?.message ?? {};
@@ -2805,8 +2833,72 @@ function authenticate(req) {
 export function createApp(opts = {}) {
   setMailTransport(opts.mailTransport); // default: the mock placeholder transport
   setDraftStore(opts.draftStore);
+
+  // Ingresso: por padrão o serviço escuta no IP do próprio container na rede Docker
+  // compartilhada, então QUALQUER container vizinho alcança a API. Quando a allowlist é
+  // configurada (JARVIS_TRUSTED_PEERS / JARVIS_TRUSTED_PEER_HOSTS), só o proxy e o host
+  // passam; o resto recebe 403 antes de qualquer autenticação.
+  const OWN_IPS = new Set(
+    Object.values(networkInterfaces())
+      .flat()
+      .filter(Boolean)
+      .map((i) => String(i.address).replace(/^::ffff:/, "")),
+  );
+  const EXPLICIT_PEERS = new Set(
+    (process.env.JARVIS_TRUSTED_PEERS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+  const PEER_HOSTS = (process.env.JARVIS_TRUSTED_PEER_HOSTS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const PEER_ENFORCED = EXPLICIT_PEERS.size > 0 || PEER_HOSTS.length > 0;
+  let peerHostIps = new Set();
+  let peerHostAt = 0;
+  async function peerAllowed(raw) {
+    if (!PEER_ENFORCED) return true;
+    const ip = String(raw || "").replace(/^::ffff:/, "");
+    if (!ip || ip === "127.0.0.1" || ip === "::1" || OWN_IPS.has(ip)) return true;
+    if (EXPLICIT_PEERS.has(ip)) return true;
+    if (PEER_HOSTS.length) {
+      if (Date.now() - peerHostAt > 30_000) {
+        peerHostAt = Date.now();
+        const found = new Set();
+        await Promise.all(
+          PEER_HOSTS.map(async (h) => {
+            try {
+              (await dnsPromises.resolve4(h)).forEach((x) => found.add(x));
+            } catch {}
+          }),
+        );
+        if (found.size) peerHostIps = found; // mantém o último conjunto válido
+      }
+      if (peerHostIps.has(ip)) return true;
+    }
+    return false;
+  }
+  const peerDenied = new Map();
+  function notePeerDenied(ip) {
+    const now = Date.now();
+    const prev = peerDenied.get(ip);
+    if (prev && now - prev.at < 60_000) {
+      prev.n += 1;
+      return;
+    }
+    audit("http.peer_denied", { ip: String(ip || "?"), suppressed: prev ? prev.n : 0 });
+    if (!peerDenied.has(ip) && peerDenied.size >= 256)
+      peerDenied.delete(peerDenied.keys().next().value);
+    peerDenied.set(ip, { at: now, n: 0 });
+  }
+
   return createServer(async (req, res) => {
     const origin = req.headers.origin;
+    if (!(await peerAllowed(req.socket.remoteAddress))) {
+      notePeerDenied(req.socket.remoteAddress);
+      return send(res, 403, { error: "peer_not_allowed" }, undefined);
+    }
     if (!trusted(origin)) return send(res, 403, { error: "origin_not_allowed" }, undefined);
     if (req.method === "OPTIONS") return send(res, 204, "", origin, "text/plain");
     const url = new URL(req.url, "http://127.0.0.1");
@@ -2844,6 +2936,22 @@ export function createApp(opts = {}) {
             res,
             429,
             { error: "rate_limited", retryAfter: limit.retryAfter, class: cls },
+            origin,
+          );
+        }
+      } else {
+        // Rotas públicas não têm credencial, então o teto é por IP de origem. Sem isto, um
+        // anônimo pode inundar /api/auth/login, /api/auth/setup e os webhooks — e cada
+        // rejeição de webhook grava auditoria (append-only), crescendo o SQLite sem limite.
+        const ip = req.socket.remoteAddress || "anon";
+        const limit = RATE_LIMITER.hit(ip, "public");
+        if (!limit.allowed) {
+          audit("http.rate_limited", { route: r.pattern, class: "public" });
+          res.setHeader("retry-after", String(limit.retryAfter));
+          return send(
+            res,
+            429,
+            { error: "rate_limited", retryAfter: limit.retryAfter, class: "public" },
             origin,
           );
         }
@@ -2957,6 +3065,17 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
       }
     });
     setInterval(() => auth.purgeAttempts(), 3600_000).unref();
+    // Retenção da auditoria: arquiva e remove as linhas mais antigas quando a tabela passa do
+    // teto (JARVIS_AUDIT_MAX_ROWS, padrão 200k). Sem teto, rota pública poderia encher o disco.
+    const auditRetention = () => {
+      try {
+        runAuditRetention(db, DATA_DIR);
+      } catch (e) {
+        audit("audit.retention_failed", { error: String(e?.message || e).slice(0, 200) });
+      }
+    };
+    auditRetention();
+    setInterval(auditRetention, 6 * 3600_000).unref();
     startScheduler();
     recoverWorkforceRuns();
     recoverKhJobs();

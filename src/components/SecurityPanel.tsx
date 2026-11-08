@@ -277,6 +277,13 @@ export function SecurityPanel() {
             size="sm"
             onClick={() =>
               run(async () => {
+                // Emitir token de serviço exige reautenticação recente (D_REC-3).
+                const password = window.prompt("Informe sua senha para criar um token de serviço:");
+                if (!password) return;
+                await api("/api/auth/reauth", {
+                  method: "POST",
+                  body: JSON.stringify({ password }),
+                });
                 const r = await api<{ token: string }>("/api/auth/tokens", {
                   method: "POST",
                   body: JSON.stringify(nt),

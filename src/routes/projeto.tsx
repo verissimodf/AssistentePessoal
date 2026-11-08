@@ -29,7 +29,13 @@ import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -61,15 +67,18 @@ export const Route = createFileRoute("/projeto")({
   component: ProjetoPage,
 });
 
-const ROLE_TEMPLATES: Record<string, {
-  name: string;
-  description: string;
-  role: "orchestrator" | "specialist" | "worker";
-  icon: string;
-  defaultTools: string[];
-  defaultScopes: string[];
-  instructions: string;
-}> = {
+const ROLE_TEMPLATES: Record<
+  string,
+  {
+    name: string;
+    description: string;
+    role: "orchestrator" | "specialist" | "worker";
+    icon: string;
+    defaultTools: string[];
+    defaultScopes: string[];
+    instructions: string;
+  }
+> = {
   admin: {
     name: "Administrador",
     description: "Gestão geral do negócio, configurações, supervisão de equipe",
@@ -107,7 +116,12 @@ Responda sempre em português do Brasil.`,
     role: "specialist",
     icon: "Search",
     defaultTools: ["web_search", "remember", "recall", "notebook_search"],
-    defaultScopes: ["acquisitions", "market_analysis", "property_evaluation", "portfolio_management"],
+    defaultScopes: [
+      "acquisitions",
+      "market_analysis",
+      "property_evaluation",
+      "portfolio_management",
+    ],
     instructions: `Você é Corretor de Compras (Aquisições) da imobiliária no Distrito Federal. Responsável por:
 - Prospectar imóveis para compor portfólio
 - Analisar viabilidade comercial e legal
@@ -186,13 +200,47 @@ const ROLE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
 
 const DEFAULT_PROJECT_SCOPE = {
   name: "Imobiliária DF - Exemplo",
-  description: "Imobiliária atuante no Distrito Federal e entorno, com foco em venda, compra, locação e administração de imóveis residenciais e comerciais.",
+  description:
+    "Imobiliária atuante no Distrito Federal e entorno, com foco em venda, compra, locação e administração de imóveis residenciais e comerciais.",
   businessType: "real_estate",
   location: "Distrito Federal, Brasil",
-  regions: ["Plano Piloto", "Águas Claras", "Taguatinga", "Ceilândia", "Samambaia", "Gama", "Santa Maria", "São Sebastião", "Sobradinho", "Planaltina", "Valparaíso (GO)", "Novo Gama (GO)", "Luziânia (GO)", "Formosa (GO)"],
-  services: ["Venda de imóveis", "Compra para portfólio", "Locação residencial/comercial", "Administração de imóveis", "Avaliação de imóveis", "Assessoria jurídica imobiliária", "Financiamento imobiliário"],
-  targetAudience: ["Famílias classe média/alta", "Investidores imobiliários", "Empresas buscando sedes", "Construtoras/incorporadoras (parcerias)"],
-  differentiators: ["Conhecimento profundo do DF", "Rede de parcerias bancárias/jurídicas", "Tecnologia para gestão e marketing", "Equipe especializada por função"],
+  regions: [
+    "Plano Piloto",
+    "Águas Claras",
+    "Taguatinga",
+    "Ceilândia",
+    "Samambaia",
+    "Gama",
+    "Santa Maria",
+    "São Sebastião",
+    "Sobradinho",
+    "Planaltina",
+    "Valparaíso (GO)",
+    "Novo Gama (GO)",
+    "Luziânia (GO)",
+    "Formosa (GO)",
+  ],
+  services: [
+    "Venda de imóveis",
+    "Compra para portfólio",
+    "Locação residencial/comercial",
+    "Administração de imóveis",
+    "Avaliação de imóveis",
+    "Assessoria jurídica imobiliária",
+    "Financiamento imobiliário",
+  ],
+  targetAudience: [
+    "Famílias classe média/alta",
+    "Investidores imobiliários",
+    "Empresas buscando sedes",
+    "Construtoras/incorporadoras (parcerias)",
+  ],
+  differentiators: [
+    "Conhecimento profundo do DF",
+    "Rede de parcerias bancárias/jurídicas",
+    "Tecnologia para gestão e marketing",
+    "Equipe especializada por função",
+  ],
 };
 
 type ProjectScope = typeof DEFAULT_PROJECT_SCOPE;
@@ -300,7 +348,9 @@ function ProjetoPage() {
       };
       const agent = await createWorkforceAgent(body);
       if (agent) {
-        setAgentRoles(prev => prev.map(r => r.id === roleConfig.id ? { ...r, workforceId: agent.id } : r));
+        setAgentRoles((prev) =>
+          prev.map((r) => (r.id === roleConfig.id ? { ...r, workforceId: agent.id } : r)),
+        );
         await loadWorkforceAgents();
         toast.success(`Agente "${roleConfig.name}" criado no Workforce!`);
       }
@@ -351,7 +401,14 @@ function ProjetoPage() {
     setIsLoading(true);
     try {
       await deleteWorkforceAgent(roleConfig.workforceId);
-      setAgentRoles(prev => prev.map(r => r.id === roleConfig.id ? { ...r, workforceId: undefined } : r));
+      setAgentRoles((prev) =>
+        prev.map((r) => {
+          if (r.id !== roleConfig.id) return r;
+          // `exactOptionalPropertyTypes`: remover a chave em vez de gravar undefined.
+          const { workforceId: _drop, ...rest } = r;
+          return rest;
+        }),
+      );
       await loadWorkforceAgents();
       toast.success(`Agente "${roleConfig.name}" removido do Workforce!`);
     } catch (e) {
@@ -395,20 +452,21 @@ function ProjetoPage() {
       instructions: `Você é ${newRoleKey.trim()} da ${projectScope.name}. Responsável por tarefas especializadas. Responda em português do Brasil.`,
       enabled: true,
     };
-    setAgentRoles(prev => [...prev, newRole]);
+    setAgentRoles((prev) => [...prev, newRole]);
     setShowCreateRole(false);
     setNewRoleKey("");
   };
 
   const deleteRole = (roleId: string) => {
-    const role = agentRoles.find(r => r.id === roleId);
-    if (role?.workforceId && !confirm(`Este agente existe no Workforce. Excluir também de lá?`)) return;
+    const role = agentRoles.find((r) => r.id === roleId);
+    if (role?.workforceId && !confirm(`Este agente existe no Workforce. Excluir também de lá?`))
+      return;
     if (role?.workforceId) handleDeleteWorkforceAgent(role);
-    setAgentRoles(prev => prev.filter(r => r.id !== roleId));
+    setAgentRoles((prev) => prev.filter((r) => r.id !== roleId));
   };
 
   const updateRole = (roleId: string, updates: Partial<AgentRoleConfig>) => {
-    setAgentRoles(prev => prev.map(r => r.id === roleId ? { ...r, ...updates } : r));
+    setAgentRoles((prev) => prev.map((r) => (r.id === roleId ? { ...r, ...updates } : r)));
   };
 
   const startEditing = (roleId: string) => setEditingRoleId(roleId);
@@ -463,7 +521,7 @@ function ProjetoPage() {
                   <label className="block text-sm font-medium mb-1">Nome do Projeto/Negócio</label>
                   <Input
                     value={projectScope.name}
-                    onChange={e => setProjectScope(prev => ({ ...prev, name: e.target.value }))}
+                    onChange={(e) => setProjectScope((prev) => ({ ...prev, name: e.target.value }))}
                     placeholder="Ex: Imobiliária DF"
                   />
                 </div>
@@ -471,7 +529,7 @@ function ProjetoPage() {
                   <label className="block text-sm font-medium mb-1">Tipo de Negócio</label>
                   <Select
                     value={projectScope.businessType}
-                    onValueChange={v => setProjectScope(prev => ({ ...prev, businessType: v }))}
+                    onValueChange={(v) => setProjectScope((prev) => ({ ...prev, businessType: v }))}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -492,7 +550,9 @@ function ProjetoPage() {
                   <label className="block text-sm font-medium mb-1">Localização</label>
                   <Input
                     value={projectScope.location}
-                    onChange={e => setProjectScope(prev => ({ ...prev, location: e.target.value }))}
+                    onChange={(e) =>
+                      setProjectScope((prev) => ({ ...prev, location: e.target.value }))
+                    }
                     placeholder="Ex: Distrito Federal, Brasil"
                   />
                 </div>
@@ -501,7 +561,9 @@ function ProjetoPage() {
                   <Textarea
                     rows={3}
                     value={projectScope.description}
-                    onChange={e => setProjectScope(prev => ({ ...prev, description: e.target.value }))}
+                    onChange={(e) =>
+                      setProjectScope((prev) => ({ ...prev, description: e.target.value }))
+                    }
                     placeholder="Descreva o negócio, missão, visão..."
                   />
                 </div>
@@ -521,10 +583,12 @@ function ProjetoPage() {
                     <Badge key={i} variant="secondary" className="gap-1">
                       {region}
                       <button
-                        onClick={() => setProjectScope(prev => ({
-                          ...prev,
-                          regions: prev.regions.filter((_, idx) => idx !== i)
-                        }))}
+                        onClick={() =>
+                          setProjectScope((prev) => ({
+                            ...prev,
+                            regions: prev.regions.filter((_, idx) => idx !== i),
+                          }))
+                        }
                         className="hover:text-destructive"
                       >
                         <X className="h-3 w-3" />
@@ -532,10 +596,12 @@ function ProjetoPage() {
                     </Badge>
                   ))}
                   <AddRegionInput
-                    onAdd={region => setProjectScope(prev => ({
-                      ...prev,
-                      regions: [...prev.regions, region]
-                    }))}
+                    onAdd={(region) =>
+                      setProjectScope((prev) => ({
+                        ...prev,
+                        regions: [...prev.regions, region],
+                      }))
+                    }
                   />
                 </div>
               </CardContent>
@@ -554,10 +620,12 @@ function ProjetoPage() {
                     <Badge key={i} variant="outline" className="gap-1">
                       {service}
                       <button
-                        onClick={() => setProjectScope(prev => ({
-                          ...prev,
-                          services: prev.services.filter((_, idx) => idx !== i)
-                        }))}
+                        onClick={() =>
+                          setProjectScope((prev) => ({
+                            ...prev,
+                            services: prev.services.filter((_, idx) => idx !== i),
+                          }))
+                        }
                         className="hover:text-destructive"
                       >
                         <X className="h-3 w-3" />
@@ -565,10 +633,12 @@ function ProjetoPage() {
                     </Badge>
                   ))}
                   <AddItemInput
-                    onAdd={item => setProjectScope(prev => ({
-                      ...prev,
-                      services: [...prev.services, item]
-                    }))}
+                    onAdd={(item) =>
+                      setProjectScope((prev) => ({
+                        ...prev,
+                        services: [...prev.services, item],
+                      }))
+                    }
                     placeholder="Novo serviço"
                   />
                 </div>
@@ -588,10 +658,12 @@ function ProjetoPage() {
                     <Badge key={i} variant="outline" className="gap-1">
                       {audience}
                       <button
-                        onClick={() => setProjectScope(prev => ({
-                          ...prev,
-                          targetAudience: prev.targetAudience.filter((_, idx) => idx !== i)
-                        }))}
+                        onClick={() =>
+                          setProjectScope((prev) => ({
+                            ...prev,
+                            targetAudience: prev.targetAudience.filter((_, idx) => idx !== i),
+                          }))
+                        }
                         className="hover:text-destructive"
                       >
                         <X className="h-3 w-3" />
@@ -599,10 +671,12 @@ function ProjetoPage() {
                     </Badge>
                   ))}
                   <AddItemInput
-                    onAdd={item => setProjectScope(prev => ({
-                      ...prev,
-                      targetAudience: [...prev.targetAudience, item]
-                    }))}
+                    onAdd={(item) =>
+                      setProjectScope((prev) => ({
+                        ...prev,
+                        targetAudience: [...prev.targetAudience, item],
+                      }))
+                    }
                     placeholder="Novo público"
                   />
                 </div>
@@ -619,13 +693,19 @@ function ProjetoPage() {
               <CardContent>
                 <div className="flex flex-wrap gap-2">
                   {projectScope.differentiators.map((diff, i) => (
-                    <Badge key={i} variant="default" className="gap-1 bg-primary/10 text-primary border-primary/20">
+                    <Badge
+                      key={i}
+                      variant="default"
+                      className="gap-1 bg-primary/10 text-primary border-primary/20"
+                    >
                       {diff}
                       <button
-                        onClick={() => setProjectScope(prev => ({
-                          ...prev,
-                          differentiators: prev.differentiators.filter((_, idx) => idx !== i)
-                        }))}
+                        onClick={() =>
+                          setProjectScope((prev) => ({
+                            ...prev,
+                            differentiators: prev.differentiators.filter((_, idx) => idx !== i),
+                          }))
+                        }
                         className="hover:text-destructive"
                       >
                         <X className="h-3 w-3" />
@@ -633,10 +713,12 @@ function ProjetoPage() {
                     </Badge>
                   ))}
                   <AddItemInput
-                    onAdd={item => setProjectScope(prev => ({
-                      ...prev,
-                      differentiators: [...prev.differentiators, item]
-                    }))}
+                    onAdd={(item) =>
+                      setProjectScope((prev) => ({
+                        ...prev,
+                        differentiators: [...prev.differentiators, item],
+                      }))
+                    }
                     placeholder="Novo diferencial"
                   />
                 </div>
@@ -650,11 +732,7 @@ function ProjetoPage() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-semibold">Papéis de Agentes Configurados</h3>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowCreateRole(true)}
-              >
+              <Button variant="outline" size="sm" onClick={() => setShowCreateRole(true)}>
                 <Plus className="h-3 w-3 mr-1" />
                 Adicionar Papel Personalizado
               </Button>
@@ -664,15 +742,21 @@ function ProjetoPage() {
               <div className="hud-panel p-4 space-y-3">
                 <Input
                   value={newRoleKey}
-                  onChange={e => setNewRoleKey(e.target.value)}
+                  onChange={(e) => setNewRoleKey(e.target.value)}
                   placeholder="Nome do novo papel (ex: Gerente de Locações)"
-                  onKeyDown={e => e.key === "Enter" && addCustomRole()}
+                  onKeyDown={(e) => e.key === "Enter" && addCustomRole()}
                 />
                 <div className="flex gap-2">
                   <Button onClick={addCustomRole} disabled={!newRoleKey.trim()}>
                     Criar
                   </Button>
-                  <Button variant="outline" onClick={() => { setShowCreateRole(false); setNewRoleKey(""); }}>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setShowCreateRole(false);
+                      setNewRoleKey("");
+                    }}
+                  >
                     Cancelar
                   </Button>
                 </div>
@@ -680,7 +764,7 @@ function ProjetoPage() {
             )}
 
             <div className="space-y-4">
-              {agentRoles.map(role => (
+              {agentRoles.map((role) => (
                 <AgentRoleCard
                   key={role.id}
                   role={role}
@@ -688,7 +772,7 @@ function ProjetoPage() {
                   isEditing={editingRoleId === role.id}
                   onEdit={startEditing}
                   onSave={stopEditing}
-                  onUpdate={updates => updateRole(role.id, updates)}
+                  onUpdate={(updates) => updateRole(role.id, updates)}
                   onDelete={() => deleteRole(role.id)}
                   onCreateAgent={handleCreateWorkforceAgent}
                   onUpdateAgent={handleUpdateWorkforceAgent}
@@ -742,21 +826,29 @@ function ProjetoPage() {
                       {workforceAgents.length === 0 ? (
                         <tr>
                           <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
-                            Nenhum agente no Workforce. Configure os papéis na aba "Papéis de Agentes" e sincronize.
+                            Nenhum agente no Workforce. Configure os papéis na aba "Papéis de
+                            Agentes" e sincronize.
                           </td>
                         </tr>
                       ) : (
-                        workforceAgents.map(agent => (
+                        workforceAgents.map((agent) => (
                           <tr key={agent.id} className="border-b border-border/50">
                             <td className="px-4 py-3">
                               <div className="font-medium">{agent.name}</div>
-                              <div className="text-xs text-muted-foreground">{agent.id.slice(0, 8)}...</div>
+                              <div className="text-xs text-muted-foreground">
+                                {agent.id.slice(0, 8)}...
+                              </div>
                             </td>
                             <td className="px-4 py-3">
-                              <Badge variant={
-                                agent.role === "orchestrator" ? "default" :
-                                agent.role === "specialist" ? "secondary" : "outline"
-                              }>
+                              <Badge
+                                variant={
+                                  agent.role === "orchestrator"
+                                    ? "default"
+                                    : agent.role === "specialist"
+                                      ? "secondary"
+                                      : "outline"
+                                }
+                              >
                                 {agent.role}
                               </Badge>
                             </td>
@@ -765,8 +857,10 @@ function ProjetoPage() {
                             </td>
                             <td className="px-4 py-3">
                               <div className="flex flex-wrap gap-1">
-                                {agent.permitted_tools.slice(0, 3).map(t => (
-                                  <Badge key={t} variant="outline" className="text-[10px]">{t}</Badge>
+                                {agent.permitted_tools.slice(0, 3).map((t) => (
+                                  <Badge key={t} variant="outline" className="text-[10px]">
+                                    {t}
+                                  </Badge>
                                 ))}
                                 {agent.permitted_tools.length > 3 && (
                                   <Badge variant="outline" className="text-[10px]">
@@ -785,7 +879,11 @@ function ProjetoPage() {
                                 <Button variant="ghost" size="icon" className="h-7 w-7">
                                   <Edit className="h-3 w-3" />
                                 </Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 text-destructive hover:text-destructive"
+                                >
                                   <Trash2 className="h-3 w-3" />
                                 </Button>
                               </div>
@@ -809,16 +907,22 @@ function ProjetoPage() {
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {templates.map(template => (
+                  {templates.map((template) => (
                     <div key={template.key} className="hud-panel p-4">
                       <div className="flex items-start justify-between">
                         <div>
                           <div className="font-medium">{template.name}</div>
-                          <div className="text-sm text-muted-foreground">{template.description}</div>
+                          <div className="text-sm text-muted-foreground">
+                            {template.description}
+                          </div>
                           <div className="mt-2 flex flex-wrap gap-1">
-                            <Badge variant="outline" className="text-xs">{template.role}</Badge>
-                            {template.permitted_tools.slice(0, 3).map(t => (
-                              <Badge key={t} variant="secondary" className="text-[10px]">{t}</Badge>
+                            <Badge variant="outline" className="text-xs">
+                              {template.role}
+                            </Badge>
+                            {template.permitted_tools.slice(0, 3).map((t) => (
+                              <Badge key={t} variant="secondary" className="text-[10px]">
+                                {t}
+                              </Badge>
                             ))}
                           </div>
                         </div>
@@ -846,23 +950,41 @@ function ProjetoPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium mb-2">Nível de Autonomia Global</label>
+                  <label className="block text-sm font-medium mb-2">
+                    Nível de Autonomia Global
+                  </label>
                   <div className="space-y-2">
                     {[
-                      { level: 0, label: "Observação", desc: "Apenas registra eventos e oportunidades; nada é proposto ou executado." },
-                      { level: 1, label: "Recomendação", desc: "Recomenda ações com justificativa; você decide aceitar, adiar ou ignorar." },
-                      { level: 2, label: "Automação Limitada", desc: "Ações de baixo risco executadas sozinhas, dentro dos limites e políticas." },
-                      { level: 3, label: "Execução Condicionada", desc: "Execuções automáticas mais amplas, sempre condicionadas ao Policy Engine e D9." },
+                      {
+                        level: 0,
+                        label: "Observação",
+                        desc: "Apenas registra eventos e oportunidades; nada é proposto ou executado.",
+                      },
+                      {
+                        level: 1,
+                        label: "Recomendação",
+                        desc: "Recomenda ações com justificativa; você decide aceitar, adiar ou ignorar.",
+                      },
+                      {
+                        level: 2,
+                        label: "Automação Limitada",
+                        desc: "Ações de baixo risco executadas sozinhas, dentro dos limites e políticas.",
+                      },
+                      {
+                        level: 3,
+                        label: "Execução Condicionada",
+                        desc: "Execuções automáticas mais amplas, sempre condicionadas ao Policy Engine e D9.",
+                      },
                     ].map(({ level, label, desc }) => (
-                      <label key={level} className="flex items-start gap-3 p-3 rounded-md border border-border hover:bg-accent cursor-pointer">
-                        <input
-                          type="radio"
-                          name="autonomy-level"
-                          value={level}
-                          className="mt-1"
-                        />
+                      <label
+                        key={level}
+                        className="flex items-start gap-3 p-3 rounded-md border border-border hover:bg-accent cursor-pointer"
+                      >
+                        <input type="radio" name="autonomy-level" value={level} className="mt-1" />
                         <div>
-                          <div className="font-medium">{label} (Nível {level})</div>
+                          <div className="font-medium">
+                            {label} (Nível {level})
+                          </div>
                           <div className="text-sm text-muted-foreground">{desc}</div>
                         </div>
                       </label>
@@ -936,10 +1058,14 @@ function ProjetoPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ollama:qwen2.5:7b">Ollama - qwen2.5:7b (local)</SelectItem>
-                      <SelectItem value="ollama:llama3.1:8b">Ollama - llama3.1:8b (local)</SelectItem>
+                      <SelectItem value="ollama:llama3.1:8b">
+                        Ollama - llama3.1:8b (local)
+                      </SelectItem>
                       <SelectItem value="openai:gpt-4o">OpenAI - GPT-4o</SelectItem>
                       <SelectItem value="openai:gpt-4o-mini">OpenAI - GPT-4o-mini</SelectItem>
-                      <SelectItem value="anthropic:claude-3.5-sonnet">Anthropic - Claude 3.5 Sonnet</SelectItem>
+                      <SelectItem value="anthropic:claude-3.5-sonnet">
+                        Anthropic - Claude 3.5 Sonnet
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -986,12 +1112,12 @@ function ProjetoPage() {
                       { name: "CRM (Pipedrive/HubSpot)", status: "disconnected" },
                       { name: "Portais Imobiliários (Zap/VivaReal)", status: "disconnected" },
                     ].map((integration, i) => (
-                      <label key={i} className="flex items-center justify-between p-2 rounded border border-border">
+                      <label
+                        key={i}
+                        className="flex items-center justify-between p-2 rounded border border-border"
+                      >
                         <span className="text-sm">{integration.name}</span>
-                        <Select
-                          value={integration.status}
-                          onValueChange={v => {}}
-                        >
+                        <Select value={integration.status} onValueChange={(v) => {}}>
                           <SelectTrigger className="w-auto">
                             <SelectValue />
                           </SelectTrigger>
@@ -1037,8 +1163,10 @@ function AddRegionInput({ onAdd }: { onAdd: (region: string) => void }) {
     <div className="relative">
       <Input
         value={value}
-        onChange={e => setValue(e.target.value)}
-        onKeyDown={e => e.key === "Enter" && value.trim() && (onAdd(value.trim()), setValue(""), setOpen(false))}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) =>
+          e.key === "Enter" && value.trim() && (onAdd(value.trim()), setValue(""), setOpen(false))
+        }
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 100)}
         placeholder="+ Adicionar região"
@@ -1047,7 +1175,11 @@ function AddRegionInput({ onAdd }: { onAdd: (region: string) => void }) {
       {open && value && (
         <div className="absolute bottom-full left-0 mb-1 bg-background border border-border rounded p-1 shadow-lg z-10">
           <button
-            onClick={() => { onAdd(value.trim()); setValue(""); setOpen(false); }}
+            onClick={() => {
+              onAdd(value.trim());
+              setValue("");
+              setOpen(false);
+            }}
             className="px-2 py-1 text-sm hover:bg-accent rounded w-full text-left"
           >
             Adicionar "{value}"
@@ -1058,13 +1190,19 @@ function AddRegionInput({ onAdd }: { onAdd: (region: string) => void }) {
   );
 }
 
-function AddItemInput({ onAdd, placeholder }: { onAdd: (item: string) => void; placeholder: string }) {
+function AddItemInput({
+  onAdd,
+  placeholder,
+}: {
+  onAdd: (item: string) => void;
+  placeholder: string;
+}) {
   const [value, setValue] = useState("");
   return (
     <Input
       value={value}
-      onChange={e => setValue(e.target.value)}
-      onKeyDown={e => e.key === "Enter" && value.trim() && (onAdd(value.trim()), setValue(""))}
+      onChange={(e) => setValue(e.target.value)}
+      onKeyDown={(e) => e.key === "Enter" && value.trim() && (onAdd(value.trim()), setValue(""))}
       placeholder={placeholder}
       className="w-48"
     />
@@ -1100,7 +1238,7 @@ function AgentRoleCard({
   workforceAgents,
   getRoleIcon,
 }: AgentRoleCardProps) {
-  const workforceAgent = workforceAgents.find(a => a.id === role.workforceId);
+  const workforceAgent = workforceAgents.find((a) => a.id === role.workforceId);
   const [expanded, setExpanded] = useState(false);
 
   if (isEditing) {
@@ -1124,16 +1262,15 @@ function AgentRoleCard({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-sm mb-1">Nome</label>
-              <Input
-                value={role.name}
-                onChange={e => onUpdate({ name: e.target.value })}
-              />
+              <Input value={role.name} onChange={(e) => onUpdate({ name: e.target.value })} />
             </div>
             <div>
               <label className="block text-sm mb-1">Função (Role)</label>
               <Select
                 value={role.role}
-                onValueChange={v => onUpdate({ role: v as "orchestrator" | "specialist" | "worker" })}
+                onValueChange={(v) =>
+                  onUpdate({ role: v as "orchestrator" | "specialist" | "worker" })
+                }
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -1147,15 +1284,12 @@ function AgentRoleCard({
             </div>
             <div>
               <label className="block text-sm mb-1">Ícone</label>
-              <Select
-                value={role.icon}
-                onValueChange={v => onUpdate({ icon: v })}
-              >
+              <Select value={role.icon} onValueChange={(v) => onUpdate({ icon: v })}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.keys(ROLE_ICONS).map(key => (
+                  {Object.keys(ROLE_ICONS).map((key) => (
                     <SelectItem key={key} value={key}>
                       {key}
                     </SelectItem>
@@ -1167,7 +1301,7 @@ function AgentRoleCard({
               <label className="block text-sm mb-1">Habilitado</label>
               <Select
                 value={role.enabled.toString()}
-                onValueChange={v => onUpdate({ enabled: v === "true" })}
+                onValueChange={(v) => onUpdate({ enabled: v === "true" })}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -1185,7 +1319,7 @@ function AgentRoleCard({
             <Textarea
               rows={2}
               value={role.description}
-              onChange={e => onUpdate({ description: e.target.value })}
+              onChange={(e) => onUpdate({ description: e.target.value })}
             />
           </div>
 
@@ -1194,7 +1328,7 @@ function AgentRoleCard({
             <Textarea
               rows={5}
               value={role.instructions}
-              onChange={e => onUpdate({ instructions: e.target.value })}
+              onChange={(e) => onUpdate({ instructions: e.target.value })}
             />
           </div>
 
@@ -1202,7 +1336,14 @@ function AgentRoleCard({
             <label className="block text-sm mb-1">Ferramentas (vírgula)</label>
             <Input
               value={role.tools.join(", ")}
-              onChange={e => onUpdate({ tools: e.target.value.split(",").map(t => t.trim()).filter(Boolean) })}
+              onChange={(e) =>
+                onUpdate({
+                  tools: e.target.value
+                    .split(",")
+                    .map((t) => t.trim())
+                    .filter(Boolean),
+                })
+              }
             />
           </div>
 
@@ -1210,13 +1351,22 @@ function AgentRoleCard({
             <label className="block text-sm mb-1">Escopos (vírgula)</label>
             <Input
               value={role.scopes.join(", ")}
-              onChange={e => onUpdate({ scopes: e.target.value.split(",").map(t => t.trim()).filter(Boolean) })}
+              onChange={(e) =>
+                onUpdate({
+                  scopes: e.target.value
+                    .split(",")
+                    .map((t) => t.trim())
+                    .filter(Boolean),
+                })
+              }
             />
           </div>
 
           {workforceAgent && (
             <div className="pt-2 border-t border-border flex items-center justify-between">
-              <Badge variant="secondary">Sincronizado com Workforce (ID: {workforceAgent.id.slice(0,8)}...)</Badge>
+              <Badge variant="secondary">
+                Sincronizado com Workforce (ID: {workforceAgent.id.slice(0, 8)}...)
+              </Badge>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => onUpdateAgent(role)}>
                   Atualizar no Workforce
@@ -1244,17 +1394,25 @@ function AgentRoleCard({
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h4 className="font-medium truncate">{role.name}</h4>
-                  <Badge variant={
-                    role.role === "orchestrator" ? "default" :
-                    role.role === "specialist" ? "secondary" : "outline"
-                  }>
+                  <Badge
+                    variant={
+                      role.role === "orchestrator"
+                        ? "default"
+                        : role.role === "specialist"
+                          ? "secondary"
+                          : "outline"
+                    }
+                  >
                     {role.role}
                   </Badge>
                   <Badge variant={role.enabled ? "secondary" : "outline"}>
                     {role.enabled ? "Ativo" : "Inativo"}
                   </Badge>
                   {workforceAgent && (
-                    <Badge variant="default" className="bg-green-500/10 text-green-600 border-green-500/20">
+                    <Badge
+                      variant="default"
+                      className="bg-green-500/10 text-green-600 border-green-500/20"
+                    >
                       Workforce ✓
                     </Badge>
                   )}
@@ -1269,7 +1427,12 @@ function AgentRoleCard({
               <Button variant="ghost" size="icon" onClick={() => onEdit(role.id)}>
                 <Edit className="h-4 w-4" />
               </Button>
-              <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={onDelete}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-destructive hover:text-destructive"
+                onClick={onDelete}
+              >
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>
@@ -1281,16 +1444,20 @@ function AgentRoleCard({
                 <div>
                   <label className="block text-xs text-muted-foreground mb-1">Ferramentas</label>
                   <div className="flex flex-wrap gap-1">
-                    {role.tools.map(t => (
-                      <Badge key={t} variant="outline" className="text-[10px]">{t}</Badge>
+                    {role.tools.map((t) => (
+                      <Badge key={t} variant="outline" className="text-[10px]">
+                        {t}
+                      </Badge>
                     ))}
                   </div>
                 </div>
                 <div>
                   <label className="block text-xs text-muted-foreground mb-1">Escopos</label>
                   <div className="flex flex-wrap gap-1">
-                    {role.scopes.map(s => (
-                      <Badge key={s} variant="secondary" className="text-[10px]">{s}</Badge>
+                    {role.scopes.map((s) => (
+                      <Badge key={s} variant="secondary" className="text-[10px]">
+                        {s}
+                      </Badge>
                     ))}
                   </div>
                 </div>
@@ -1314,11 +1481,7 @@ function AgentRoleCard({
                   </div>
                 </div>
               ) : (
-                <Button
-                  size="sm"
-                  onClick={() => onCreateAgent(role)}
-                  className="w-full"
-                >
+                <Button size="sm" onClick={() => onCreateAgent(role)} className="w-full">
                   <Zap className="h-3 w-3 mr-1" />
                   Criar Agente no Workforce
                 </Button>

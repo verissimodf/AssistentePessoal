@@ -504,11 +504,15 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
   // qualquer outro valor precisa ser inteiro > 0. Tokens anteriores à v29 têm `expires_at` NULL
   // e continuam válidos — não revogamos credencial em uso por causa de uma migração.
   const DEFAULT_TOKEN_DAYS = 90;
+  const MAX_TOKEN_DAYS = 365;
   function tokenExpiry(expiresInDays) {
-    if (expiresInDays === null) return null;
+    // Token sem expiração é credencial eterna: sobrevive a logout, revogação de sessão e
+    // troca de senha. Não é mais emitido; tokens legados com expires_at NULL seguem válidos.
+    if (expiresInDays === null) throw new AuthError(400, "invalid_expiry");
     if (expiresInDays === undefined) return clock() + DEFAULT_TOKEN_DAYS * 86_400_000;
     const days = Number(expiresInDays);
-    if (!Number.isInteger(days) || days <= 0) throw new AuthError(400, "invalid_expiry");
+    if (!Number.isInteger(days) || days <= 0 || days > MAX_TOKEN_DAYS)
+      throw new AuthError(400, "invalid_expiry");
     return clock() + days * 86_400_000;
   }
   function createServiceToken(actor, { name, scopes, expiresInDays } = {}) {
@@ -635,13 +639,24 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
           "UPDATE sessions SET revoked_at = ? WHERE admin_id = ? AND id_hash != ? AND revoked_at IS NULL",
         )
         .run(clock(), principal.adminId, principal.sessionHash).changes;
+      // Trocar a senha invalida também os tokens de serviço: antes eles sobreviviam à
+      // rotação de credencial e mantinham acesso mesmo após o incidente.
+      const tokensRevoked = db
+        .prepare(
+          "UPDATE service_tokens SET revoked_at = ? WHERE admin_id = ? AND revoked_at IS NULL",
+        )
+        .run(clock(), principal.adminId).changes;
       db.exec("COMMIT");
+      audit("auth.password_changed", {
+        admin: principal.adminId,
+        count: revoked,
+        tokens: tokensRevoked,
+      });
+      return { ok: true, sessionsRevoked: revoked, tokensRevoked };
     } catch (e) {
       db.exec("ROLLBACK");
       throw e;
     }
-    audit("auth.password_changed", { admin: principal.adminId, count: revoked });
-    return { ok: true, sessionsRevoked: revoked };
   }
 
   return {

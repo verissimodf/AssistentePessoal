@@ -12,7 +12,7 @@
 // Tetos calibrados para uso humano + fluxos agênticos curtos. A classe `llm` é 5x mais estreita
 // porque cada chamada pode custar dinheiro; ambos são altos o bastante para uma sessão real e
 // baixos o bastante para conter um laço descontrolado. Ajuste por ambiente quando o perfil mudar.
-export const RATE_LIMITS_PER_MINUTE = { default: 600, llm: 120 };
+export const RATE_LIMITS_PER_MINUTE = { default: 600, llm: 120, public: 60 };
 const WINDOW_MS = 60_000;
 const MAX_KEYS = 4096;
 
@@ -47,6 +47,7 @@ export function limitsFromEnv(env = process.env) {
   for (const [key, cls] of [
     ["JARVIS_RATE_LIMIT_DEFAULT", "default"],
     ["JARVIS_RATE_LIMIT_LLM", "llm"],
+    ["JARVIS_RATE_LIMIT_PUBLIC", "public"],
   ]) {
     const n = positiveInt(env?.[key]);
     if (n !== null) limits[cls] = n;
