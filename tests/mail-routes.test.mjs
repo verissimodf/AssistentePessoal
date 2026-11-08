@@ -283,6 +283,7 @@ test("mail: manual send requires the explicit confirmation ENVIAR", async () => 
 });
 
 test("mail: send is session-only (a service token cannot send)", async () => {
+  await req("/api/auth/reauth", { method: "POST", body: { password: PW }, s: A });
   const tok = (
     await json(
       await req("/api/auth/tokens", {

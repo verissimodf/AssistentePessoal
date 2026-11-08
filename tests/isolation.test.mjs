@@ -405,6 +405,7 @@ test("settings: personal values and credentials are separated; global policy is 
 });
 
 test("settings: a service token can change personal values but never the global policy", async () => {
+  await req("/api/auth/reauth", { method: "POST", body: { password: PW }, s: B });
   const { token } = (
     await json(
       await req("/api/auth/tokens", {
@@ -460,6 +461,7 @@ test("legacy inventory exposes metadata only (ids, dates, key names) — never c
   const key = j.settings.keys.find((k) => k.key === "providers.openai.apiKey");
   assert.deepEqual(key, { key: "providers.openai.apiKey", class: "personal", secret: true });
   assert.equal(j.settings.keys.find((k) => k.key === "weird.x").class, "unclassified");
+  await req("/api/auth/reauth", { method: "POST", body: { password: PW }, s: A });
   const { token } = (
     await json(
       await req("/api/auth/tokens", {

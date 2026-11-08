@@ -1,4 +1,137 @@
-# Runbook de release — P0.3 (2026-10-18)
+# Runbook de release (documento vivo)
+
+> O nome do arquivo preserva a data de criação (2026-10-18) por compatibilidade de links.
+> **A seção abaixo é a vigente.** As seções seguintes são registro histórico de releases
+> anteriores (1.10.0, 1.8.1, P0.3) e não devem ser usadas como estado atual.
+
+## Release atual — 1.11.0 (schema 32)
+
+| Item | Valor |
+| --- | --- |
+| Versão | `1.11.0` (`package.json`, raiz e `server/`) |
+| Esquema | `32` (`PRAGMA user_version`) — migrações **v29–v32** |
+| Branch de release | `main` (após o merge do PR #89) |
+| Imagem | `assistente-pessoal:1.11.0` (rollback disponível em `1.9.2`) |
+| Build args | `BUILD_VERSION`, `BUILD_COMMIT`, `BUILD_COMMIT_STATUS`, `SCHEMA_VERSION`, `BUILD_TIME`, `RELEASE_BUILD=1` |
+| Runtime | Node.js `22.22-bookworm-slim` (`engines: node >= 22.13.0`) |
+| Compose | `docker-compose.yml`, serviço `assistente`, sem `ports:` (ingresso só pelo `nginx-app`) |
+| CI | `.github/workflows/ci.yml` — gitleaks, testes (ubuntu + windows), container e fluxo autenticado |
+
+### Requisitos mínimos
+
+| Recurso | Mínimo | Observação |
+| --- | --- | --- |
+| Docker Engine | `29.x` (validado em 29.1.3) | socket em `/var/run/docker.sock` |
+| Docker Compose | `v2.40+` (validado em 2.40.3) | `docker compose` (plugin) |
+| Node.js (dev/testes) | `22.13+` | `node:sqlite` é nativo; não há dependência nativa compilada |
+| CPU / RAM | 2 vCPU / 2 GB para o serviço | o host atual tem 61 GB; perfis opcionais consomem mais |
+| Disco | ~3 GB para a imagem + banco/WAL/backups | banco cresce com documentos e memórias |
+| Rede Docker | `CNC_APP_PROD_01` (externa) | criada fora do compose |
+| Ingresso | `nginx-app` na mesma rede | Cloudflare na frente para DNS/TLS do domínio |
+| Opcional | Ollama, Headroom, XTTS, Redis, Prometheus/Grafana, STT e computer-use | cada um é profile/serviço separado |
+
+### Dependências de runtime
+
+- **Obrigatórias**: Node 22.22 (imagem), SQLite via `node:sqlite`, `tini` como PID 1.
+- **Perfis opcionais do compose**: `stt` (whisper.cpp), `browser` (Playwright 1.64.1 + egress proxy),
+  `computer-use` (at-spi2/pyautogui), `monitoring` (Prometheus 2.52 + Grafana 10.4).
+- **Serviços externos usados pelo assistente**: `ollama-llm`, `headroom` (proxy LLM),
+  `xtts-service` (voz), `omniroute`/`openwebui`/`openclaw` conforme configuração.
+
+### O que mudou desde a 1.10.0
+
+- **Segurança (duas ondas de auditoria)**: escopo efetivo de bots, `decide()` fail-closed,
+  rate limit por credencial e por IP em rotas públicas, CSP de painel e API, cookie `Secure`
+  opcional, bloqueio de sidecar em HTTP claro, sanitização de saída de ferramentas,
+  memória como dado não confiável (fora do prompt de sistema), token de serviço com
+  expiração obrigatória/reautenticação/revogação na troca de senha e retenção da auditoria.
+- **Feature**: `/projeto` (escopo, papéis, workforce, autonomia) e `/custos` (FinOps).
+- **Operação**: `restart: always`, restauração ordenada (`scripts/restore-containers.sh`),
+  logger de eventos do Docker, allowlist de peers e socket-proxy restrito para o OpenHands.
+- **Telemetria**: OpenTelemetry v3 com fallback v1.x e fail-soft.
+
+### Migrações (aplicadas no arranque, com backup verificado)
+
+| Versão | Efeito |
+| --- | --- |
+| v29 | `service_tokens.expires_at` (aditiva; tokens legados com `NULL` seguem válidos) |
+| v30 | `computer_use_sessions` |
+| v31 | `cost_entries` (FinOps) |
+| v32 | `audit_retention_gate` + índices; permite compactação explícita da auditoria |
+
+Cada migração roda em **uma transação**, com `VACUUM INTO` verificado antes e checagem de
+contagem/conteúdo das tabelas preservadas. Falha = rollback e banco intacto.
+
+### Build e deploy
+
+```bash
+cd /opt/laytech-ai/AssistentePessoal
+git fetch origin && git checkout main && git pull --ff-only
+COMMIT_SHA=$(git rev-parse HEAD)
+VERSION=$(node -p 'require("./package.json").version')
+SCHEMA=$(node --no-warnings -e 'import("./server/migrations.js").then(m=>console.log(m.MIGRATIONS.length))')
+export BUILD_VERSION="$VERSION" BUILD_COMMIT="$COMMIT_SHA" \
+       BUILD_COMMIT_STATUS="Registrado" SCHEMA_VERSION="$SCHEMA" \
+       BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" RELEASE_BUILD=1 \
+       IMAGE_TAG="$VERSION"
+docker compose -f docker-compose.yml build assistente
+bash scripts/verificar-imagem-release.sh "assistente-pessoal:$IMAGE_TAG" "$COMMIT_SHA" "$VERSION"
+docker compose -f docker-compose.yml up -d --no-build
+```
+
+`BUILD_COMMIT_STATUS` só aceita **`Registrado`** ou **`Não registrado (local)`**. O valor
+`Registrado` exige que o commit já esteja no remoto (após o merge).
+
+### Checklist de validação pós-deploy
+
+```bash
+docker ps --filter name=assistente-pessoal          # healthy
+curl -s http://192.168.2.40:7777/api/health         # version, commit, schemaVersion=32
+curl -s https://jarvis.laytech.com.br/api/health    # mesmo JSON pelo Cloudflare + nginx
+curl -s -o /dev/null -w '%{http_code}\n' https://jarvis.laytech.com.br/
+curl -s -o /dev/null -w '%{http_code}\n' https://jarvis.laytech.com.br/projeto
+curl -s -o /dev/null -w '%{http_code}\n' https://jarvis.laytech.com.br/custos
+```
+
+- [ ] `/api/health` com `schemaVersion` = `schemaVersionBuild` = 32
+- [ ] painel, `/projeto`, `/custos` e `/research` em 200 e sem erro de console
+- [ ] `/research`: criar → planejar → executar (o detalhe abre sem “This page didn't load”)
+- [ ] CSP presente no painel e na API; cookie de sessão conforme `JARVIS_COOKIE_SECURE`
+- [ ] `docker logs` sem `error`/`fatal`; telemetria iniciada
+- [ ] migração aplicada (v29–v32) e `kv`/`memories`/`audit` preservados
+
+### Rollback
+
+```bash
+# volta à imagem anterior sem tocar no banco (migrações v29–v32 são aditivas)
+sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=1.9.2/' .env
+docker compose -f docker-compose.yml up -d --no-build
+```
+
+Se for necessário restaurar dados, use o backup criado antes do deploy em
+`data/backups/` (o runner de migração também grava um backup verificado). **Nunca** edite uma
+migração já publicada.
+
+### Operação e segurança
+
+- **Ingresso**: o serviço escuta no IP do container. Com `JARVIS_TRUSTED_PEERS` e
+  `JARVIS_TRUSTED_PEER_HOSTS` definidos, só o nginx (resolvido por DNS) e os IPs listados
+  alcançam a API; os demais containers recebem 403. Sem as variáveis, o comportamento antigo
+  é mantido (compatível com o CI).
+- **Cookie**: `JARVIS_COOKIE_SECURE=1` só quando todo acesso autenticado for HTTPS.
+- **Auditoria**: `JARVIS_AUDIT_MAX_ROWS` (padrão 200 000). Acima do teto, as linhas mais antigas
+  são arquivadas em `data/backups/audit-archive-*.jsonl` e removidas sob o portão da v32.
+- **Tokens**: emissão exige reautenticação recente, expiração máxima de 365 dias (padrão 90) e
+  troca de senha revoga os tokens do administrador.
+- **OpenHands**: usa `docker-socket-proxy` com allowlist; nunca monte `/var/run/docker.sock` cru
+  em agente autônomo.
+- **Restauração**: `scripts/restore-containers.sh` (ordem de dependência) e
+  `scripts/docker-events-logger.sh` (quem/quando containers sobem e descem).
+
+---
+
+# Histórico (não é o estado atual)
+
 
 ## Release implantada — 1.10.0 (2026-10-30)
 

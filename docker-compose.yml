@@ -30,7 +30,7 @@ services:
     # Tag dirigida pela release (P0.3.1): um deploy exporta `IMAGE_TAG` (ex.: 1.0.0) para a nova
     # imagem NÃO sobrescrever a tag da versão em produção — que fica disponível como rollback.
     # Por omissão mantém a tag atual para não partir fluxos que correm `compose up --build` sem env.
-    image: assistente-pessoal:${IMAGE_TAG:-1.9.2}
+    image: assistente-pessoal:${IMAGE_TAG:-1.11.0}
     container_name: assistente-pessoal
     restart: always
     # Não-root vem da própria imagem (`USER 1000:1000`), não duplicado aqui.
@@ -53,6 +53,13 @@ services:
       # limite próprio). O padrão do serviço é 600/120 e não precisa ser declarado aqui.
       JARVIS_RATE_LIMIT_DEFAULT: ${JARVIS_RATE_LIMIT_DEFAULT:-}
       JARVIS_RATE_LIMIT_LLM: ${JARVIS_RATE_LIMIT_LLM:-}
+      JARVIS_RATE_LIMIT_PUBLIC: ${JARVIS_RATE_LIMIT_PUBLIC:-}
+      # Ingresso: com a allowlist definida, só o proxy (resolvido por DNS) e os IPs listados
+      # alcançam a API; os demais containers da rede compartilhada recebem 403.
+      JARVIS_TRUSTED_PEERS: ${JARVIS_TRUSTED_PEERS:-}
+      JARVIS_TRUSTED_PEER_HOSTS: ${JARVIS_TRUSTED_PEER_HOSTS:-}
+      # Teto de linhas da auditoria (compactação arquiva e remove as mais antigas).
+      JARVIS_AUDIT_MAX_ROWS: ${JARVIS_AUDIT_MAX_ROWS:-}
       # Serviço de transcrição local opcional; habilitado pelo profile `stt`.
       JARVIS_STT_URL: "http://stt:8080"
       # Worker Playwright isolado, habilitado apenas pelo profile `browser`; integração permanece

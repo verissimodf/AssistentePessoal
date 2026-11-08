@@ -295,13 +295,26 @@ test("F-013: token de serviço expira; legado sem `expires_at` continua válido 
       String(bad),
     );
   }
-  // Explícito "sem prazo" não expira nunca (é a escolha consciente do operador).
-  const forever = ctx.auth.createServiceToken(admin, {
-    name: "longa-duracao",
-    scopes: ["memories:read"],
-    expiresInDays: null,
-  });
-  assert.equal(forever.expiresAt, null);
+  // "Sem prazo" não é mais emitido: token eterno sobreviveria a logout, revogação de
+  // sessão e rotação de senha. Tokens legados com expires_at NULL seguem válidos.
+  assert.throws(
+    () =>
+      ctx.auth.createServiceToken(admin, {
+        name: "eterno",
+        scopes: ["memories:read"],
+        expiresInDays: null,
+      }),
+    { code: "invalid_expiry" },
+  );
+  assert.throws(
+    () =>
+      ctx.auth.createServiceToken(admin, {
+        name: "longo-demais",
+        scopes: ["memories:read"],
+        expiresInDays: 366,
+      }),
+    { code: "invalid_expiry" },
+  );
   // A lista expõe a validade (NULL aparece como null, não como "expirado").
   const listed = ctx.auth.listServiceTokens().find((x) => x.id === t.id);
   assert.equal(listed.expires_at, t.expiresAt);
@@ -317,7 +330,7 @@ test("F-013: token de serviço expira; legado sem `expires_at` continua válido 
   ctx.clock.t = t.expiresAt; // vence exatamente no instante limite
   assert.equal(ctx.auth.validateServiceToken(t.token), null);
   ctx.clock.t += 3650 * 86_400_000;
-  assert.ok(ctx.auth.validateServiceToken(forever.token), "sem prazo não vence");
+  // Tokens novos sempre expiram; só o legado sem expires_at permanece utilizável.
 });
 
 test("can(): no principal → denied; real admin session → allowed", () => {

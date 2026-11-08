@@ -147,6 +147,7 @@ test("migration.v2_report records versions, backup_verified and counts — never
 });
 
 test("real HTTP authz.denied: scoped token hitting a protected route with the probe in path and query", async () => {
+  await req("/api/auth/reauth", { method: "POST", s: A, body: { password: PW } });
   const t = await (
     await req("/api/auth/tokens", {
       method: "POST",

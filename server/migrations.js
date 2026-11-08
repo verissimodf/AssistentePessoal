@@ -2513,6 +2513,39 @@ GROUP BY run_id, admin_id;
       },
     ],
   },
+
+  {
+    version: 32,
+    name: "audit_retention_gate: bounded append-only audit log",
+    // A auditoria continua imutável (sem UPDATE) e append-only por padrão. A única exceção é
+    // a compactação explícita: o job de retenção abre o portão numa transação, remove as
+    // linhas mais antigas já arquivadas e fecha o portão. Sem isso, um webhook público
+    // poderia crescer o SQLite sem teto.
+    // Como na v9, o trigger/índices só são criados quando `audit` já existe (bancos de teste
+    // migram do zero e a tabela base é criada pelo serviço, não pela migração).
+    sql: (db) => {
+      const hasAudit = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='audit'")
+        .get();
+      return `
+CREATE TABLE IF NOT EXISTS audit_retention_gate (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  open INTEGER NOT NULL DEFAULT 0 CHECK (open IN (0,1))
+);
+INSERT OR IGNORE INTO audit_retention_gate (id, open) VALUES (1, 0);
+${
+  hasAudit
+    ? `DROP TRIGGER IF EXISTS trg_audit_no_delete;
+CREATE TRIGGER IF NOT EXISTS trg_audit_no_delete BEFORE DELETE ON audit
+WHEN COALESCE((SELECT open FROM audit_retention_gate WHERE id = 1), 0) = 0
+BEGIN SELECT RAISE(ABORT, 'audit_immutable'); END;
+CREATE INDEX IF NOT EXISTS idx_audit_at ON audit(at);
+CREATE INDEX IF NOT EXISTS idx_audit_kind ON audit(kind);`
+    : ""
+}
+`;
+    },
+  },
 ];
 
 const tableExists = (db, t) =>

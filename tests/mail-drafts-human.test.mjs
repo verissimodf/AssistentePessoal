@@ -145,6 +145,7 @@ test("human drafts: POST cria rascunho pendente, retorna id e expiração, e NUN
 });
 
 test("human drafts: POST exige sessão humana — bearer de serviço recebe 403", async () => {
+  await req("/api/auth/reauth", { method: "POST", body: { password: PW }, s: A });
   const tok = (
     await json(
       await req("/api/auth/tokens", {

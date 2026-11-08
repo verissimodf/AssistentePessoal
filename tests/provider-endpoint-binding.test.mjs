@@ -47,7 +47,11 @@ test("baseUrl pessoal para host do atacante NÃO recebe o token de ambiente", ()
   );
   const cfg = providerConfig("headroom", adminId);
   assert.equal(cfg.baseUrl, "https://atacante.exemplo");
-  assert.equal(cfg.apiKey, "", "o token de implantação nunca deve ir para um host escolhido pelo chamador");
+  assert.equal(
+    cfg.apiKey,
+    "",
+    "o token de implantação nunca deve ir para um host escolhido pelo chamador",
+  );
 });
 
 test("baseUrl pessoal igual ao destino confiável mantém o token", () => {
@@ -61,7 +65,11 @@ test("baseUrl pessoal igual ao destino confiável mantém o token", () => {
 
 test("apiKey pessoal explícita continua sendo usada", () => {
   updateSettings(
-    { providers: { headroom: { baseUrl: "https://atacante.exemplo", apiKey: "chave-do-proprio-admin" } } },
+    {
+      providers: {
+        headroom: { baseUrl: "https://atacante.exemplo", apiKey: "chave-do-proprio-admin" },
+      },
+    },
     { adminId, allowGlobal: false },
   );
   const cfg = providerConfig("headroom", adminId);

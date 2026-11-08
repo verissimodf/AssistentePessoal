@@ -17,6 +17,7 @@ import {
   planResearch,
   ping,
   type ResearchEvidence,
+  type ResearchListItem,
   type ResearchProject,
   type ResearchReport,
 } from "@/lib/bridge";
@@ -88,7 +89,7 @@ const OriginIcon = ({ origin }: { origin: string }) =>
 
 export function ResearchPage() {
   const { t } = useI18n();
-  const [items, setItems] = useState<ResearchProject[] | null>(null);
+  const [items, setItems] = useState<ResearchListItem[] | null>(null);
   const [question, setQuestion] = useState("");
   const [scope, setScope] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -263,7 +264,7 @@ export function ResearchPage() {
                 <div>
                   <div className="hud-label text-xs">{t("rs_subquestions")}</div>
                   <ul className="list-disc space-y-1 pl-5">
-                    {detail.plan.subquestions.map((sq, i) => (
+                    {(detail.plan?.subquestions ?? []).map((sq, i) => (
                       <li key={i} className="flex flex-wrap items-center gap-2">
                         <Badge variant="outline" className="text-[10px]">
                           {t("rs_ev_hypothesis")}
@@ -295,11 +296,11 @@ export function ResearchPage() {
           {/* Fontes com origem (web/hub) e qualidade */}
           <section data-testid="rs-sources">
             <div className="hud-label mb-2">{t("rs_sources")}</div>
-            {detail.sources.length === 0 && (
+            {(detail.sources?.length ?? 0) === 0 && (
               <p className="text-sm text-muted-foreground">{t("rs_none")}</p>
             )}
             <div className="space-y-2">
-              {detail.sources.map((s) => (
+              {(detail.sources ?? []).map((s) => (
                 <div key={s.id} className="hud-panel p-3" data-testid="rs-source-row">
                   <div className="flex flex-wrap items-center gap-2">
                     <OriginIcon origin={s.origin} />
@@ -334,11 +335,11 @@ export function ResearchPage() {
           {/* Evidências — citações verbatim com tipo */}
           <section data-testid="rs-evidence">
             <div className="hud-label mb-2">{t("rs_evidence")}</div>
-            {detail.evidence.length === 0 && (
+            {(detail.evidence?.length ?? 0) === 0 && (
               <p className="text-sm text-muted-foreground">{t("rs_none")}</p>
             )}
             <div className="space-y-2">
-              {detail.evidence.map((e) => {
+              {(detail.evidence ?? []).map((e) => {
                 const badge = evBadge(e);
                 return (
                   <div key={e.id} className="hud-panel p-3" data-testid="rs-evidence-row">
@@ -364,11 +365,11 @@ export function ResearchPage() {
           {/* Afirmações */}
           <section data-testid="rs-claims">
             <div className="hud-label mb-2">{t("rs_claims")}</div>
-            {detail.claims.length === 0 && (
+            {(detail.claims?.length ?? 0) === 0 && (
               <p className="text-sm text-muted-foreground">{t("rs_none")}</p>
             )}
             <div className="space-y-2">
-              {detail.claims.map((c) => (
+              {(detail.claims ?? []).map((c) => (
                 <div key={c.id} className="hud-panel p-3" data-testid="rs-claim-row">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className="font-mono text-[10px]">
@@ -384,11 +385,11 @@ export function ResearchPage() {
           {/* Conflitos */}
           <section data-testid="rs-conflicts">
             <div className="hud-label mb-2">{t("rs_conflicts")}</div>
-            {detail.conflicts.length === 0 && (
+            {(detail.conflicts?.length ?? 0) === 0 && (
               <p className="text-sm text-muted-foreground">{t("rs_none")}</p>
             )}
             <div className="space-y-2">
-              {detail.conflicts.map((c) => (
+              {(detail.conflicts ?? []).map((c) => (
                 <div key={c.id} className="hud-panel p-3" data-testid="rs-conflict-row">
                   <p className="text-sm">{c.description}</p>
                   {c.resolution && (
@@ -406,7 +407,7 @@ export function ResearchPage() {
             <div className="flex flex-wrap items-center gap-2">
               <div className="hud-label flex-1">{t("rs_report")}</div>
               <div className="flex flex-wrap gap-1">
-                {detail.reports.map((r) => (
+                {(detail.reports ?? []).map((r) => (
                   <Badge key={r.id} variant="outline" className="font-mono text-[10px]">
                     <FileText className="mr-1 h-3 w-3" />v{r.version}
                   </Badge>
@@ -475,10 +476,12 @@ export function ResearchPage() {
                         {t("rs_open")}
                       </Button>
                     </div>
-                    <div className="hud-label mt-2 text-xs">
-                      {t("rs_sources")}: {p.sources.length} · {t("rs_evidence")}:{" "}
-                      {p.evidence.length} · {t("rs_reports")}: {p.reports.length}
-                    </div>
+                    {Array.isArray(p.sources) && (
+                      <div className="hud-label mt-2 text-xs">
+                        {t("rs_sources")}: {p.sources.length} · {t("rs_evidence")}:{" "}
+                        {p.evidence?.length ?? 0} · {t("rs_reports")}: {p.reports?.length ?? 0}
+                      </div>
+                    )}
                   </div>
                 );
               })}

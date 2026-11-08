@@ -3,7 +3,7 @@
 [![Version](https://img.shields.io/badge/version-1.11.0-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![Test Suite](https://img.shields.io/badge/tests-859%20backend%20%2B%20198%20frontend-success.svg?style=flat-square)](tests/)
-[![Schema](https://img.shields.io/badge/schema-31-informational.svg?style=flat-square)](server/migrations.js)
+[![Schema](https://img.shields.io/badge/schema-32-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
 
@@ -29,7 +29,7 @@ acontecem quando o provedor/integração correspondente está configurado e habi
 > [`docs/VALIDACAO.md`](docs/VALIDACAO.md).
 > O worker isolado e o broker aplicam a allowlist exata; a integração permanece desligada até
 > habilitação deliberada pelo operador. Uso e smoke test: [`docs/NAVEGADOR.md`](docs/NAVEGADOR.md).
-> Ver [`docs/RUNBOOK-RELEASE-2026-10-18.md`](docs/RUNBOOK-RELEASE-2026-10-18.md) e
+> Ver o [runbook de release](docs/RUNBOOK-RELEASE-2026-10-18.md) (release atual 1.11.0, schema 32) e
 > [`reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md`](reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md).
 
 ---
@@ -88,11 +88,17 @@ buildado com Vite/Nitro. O frontend fala com a API por HTTP (`src/lib/bridge.ts`
 
 ## ✅ Requisitos
 
-- **Node.js 22.13+** (o runtime usa `node:sqlite`; a imagem usa `node:22.22-bookworm-slim`).
-- npm 11+ para instalar dependências.
-- Docker + Docker Compose para produção (o compose usa a rede externa `CNC_APP_PROD_01`).
-- Opcional: Ollama para inferência 100% local; Python 3.10–3.12 para TTS local XTTS/Kokoro;
-  Cloudflare/Nginx para exposição HTTPS.
+- **Node.js 22.13+** para desenvolvimento e testes (`engines` do `server/package.json`);
+  a imagem de produção usa `node:22.22-bookworm-slim` e não compila dependência nativa
+  (SQLite é `node:sqlite`).
+- **npm 11+** (`npm ci` na raiz e em `server/`; o painel usa Vite/React 19).
+- **Docker Engine 29+** e **Docker Compose v2.40+** para produção (validado em 29.1.3 / 2.40.3).
+- Rede Docker externa **`CNC_APP_PROD_01`** e o container **`nginx-app`** como único ingresso;
+  **Cloudflare** na frente para DNS/TLS do domínio.
+- **2 vCPU / 2 GB RAM / ~3 GB de disco** para o serviço (sem os perfis opcionais).
+- Opcional: Ollama (inferência local), Headroom (proxy LLM), XTTS/Kokoro (voz, Python 3.10–3.12),
+  Redis, Prometheus/Grafana, STT (whisper.cpp), browser worker (Playwright 1.64.1) e
+  computer-use — cada um em profile/serviço próprio.
 
 ---
 

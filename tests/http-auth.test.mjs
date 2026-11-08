@@ -171,6 +171,7 @@ test("CSRF: state-changing requests without/with wrong token are refused (logout
 });
 
 test("service token: scope enforced on route; admin-only routes refused; revocation immediate", async () => {
+  await req("/api/auth/reauth", { method: "POST", body: { password: PW }, ...session });
   const mk = await req("/api/auth/tokens", {
     method: "POST",
     body: { name: "mcp", scopes: ["memories:read"] },

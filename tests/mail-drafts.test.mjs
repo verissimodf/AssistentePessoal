@@ -258,6 +258,7 @@ test("drafts: review is session-only, then a confirmed send consumes the draft",
   const id = draftId(out);
 
   // A service token cannot review or send a draft (human-only).
+  await req("/api/auth/reauth", { method: "POST", body: { password: PW }, s: A });
   const tok = (
     await json(
       await req("/api/auth/tokens", {

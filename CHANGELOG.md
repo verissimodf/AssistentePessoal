@@ -53,10 +53,21 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O 
 
 ### Validação
 
-- Backend **868/868 PASS** — revalidado em 2026-11-07 com `node --test tests/*.test.mjs` e `JARVIS_DATA_DIR` isolado (o total anterior de 859 estava desatualizado).
-- Frontend: contagem **não revalidada** em 2026-11-07 (o número anterior de 198 não foi reconferido nesta data).
-- Container `healthy` na imagem `1.11.0` (commit `f18eeef`); `/api/health` → `schemaVersion: 31`; `/projeto` e `/custos` → HTTP 200.
+- Backend **880/880 PASS** — revalidado em 2026-11-08 com `node --test tests/*.test.mjs` e `JARVIS_DATA_DIR` isolado (o total anterior de 859 estava desatualizado).
+- Frontend **198/198 PASS** (31 arquivos), `tsc` e `lint` limpos — revalidados em 2026-11-08.
+- Container `healthy` na imagem `1.11.0` (commit `f18eeef`); `/api/health` → `schemaVersion: 32`; `/projeto` e `/custos` → HTTP 200.
 - CSP de painel e API presentes; telemetria OpenTelemetry v3 iniciada.
+
+### Segunda onda de endurecimento — 2026-11-08
+
+Auditoria focada em cinco lacunas; todas confirmadas por fonte e corrigidas com teste de regressão.
+
+- **Saída de ferramenta**: `sanitizeToolOutput` neutraliza `<` de qualquer `<tool_result>` embutido e sanitiza o nome — uma página/e-mail/documento não fecha mais o bloco de dado não confiável.
+- **Memória**: deixa de ir para o prompt de sistema; vira turno de usuário em `<memory_context trust="untrusted">` com delimitador neutralizado. Conteúdo gravado por `remember` não vira política.
+- **Webhook público**: rejeições passam a ser amostradas (1 linha/status/IP por minuto), rotas públicas ganharam teto por IP (`public`, 60/min) e a auditoria tem retenção com arquivamento (migração **v32**, teto de 200k linhas).
+- **Token de serviço**: `expiresInDays: null` recusado, teto de 365 dias, emissão pela API exige reautenticação recente e a troca de senha revoga os tokens do administrador.
+- **Ingresso de rede**: allowlist opcional de peers (`JARVIS_TRUSTED_PEERS` + `JARVIS_TRUSTED_PEER_HOSTS`, com o proxy resolvido por DNS) impede que qualquer container vizinho alcance a API.
+- **Schema**: migração v32 (`audit_retention_gate` + índices), agora aplicada (schema 32).
 
 ### Correções pós-release — 2026-11-07
 

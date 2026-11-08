@@ -11,11 +11,22 @@ jobs:
   gitleaks:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
+    # A action consulta a API do GitHub para listar os commits do PR; sem estas permissões
+    # o token padrão responde "Resource not accessible by integration".
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+        env:
+          # A action passou a exigir o token em eventos de pull_request e precisa listar
+          # os commits do PR (ver permissions acima).
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Allowlist por valor exato para fixtures dummy de teste (ver .gitleaks.toml).
+          GITLEAKS_CONFIG: .gitleaks.toml
 
   testes:
     name: Testes (${{ matrix.os }})
