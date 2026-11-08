@@ -12,10 +12,7 @@ title = "Jarvis — gitleaks"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Fixture dummy de senha em teste de rotação"
-regexes = ['''senha-nova-muito-forte-2''']
-
-[[allowlists]]
-description = "Fixtures dummy de token/chave em testes de provedor"
-regexes = ['''chave-do-proprio-admin''', '''token-de-implantacao-para-teste''']
+# gitleaks 8.24 (versão usada pela action) usa a chave global `allowlist` no singular.
+[allowlist]
+description = "Fixtures dummy de teste (valores exatos; segredo real continua detectado)"
+regexes = ['''senha-nova-muito-forte-2''', '''chave-do-proprio-admin''', '''token-de-implantacao-para-teste''']
