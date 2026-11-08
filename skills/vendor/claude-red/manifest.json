@@ -1,0 +1,792 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repo": "https://github.com/SnailSploit/Claude-Red",
+    "commit": "0000000000000000000000000000000000000000",
+    "commitDate": "2026-11-06T13:11:02.519Z",
+    "license": "MIT",
+    "licenseFile": "LICENSE"
+  },
+  "skills": [
+    {
+      "id": "offensive-active-directory",
+      "name": "offensive-active-directory",
+      "category": "active-directory",
+      "tags": [
+        "active-directory"
+      ],
+      "path": "Skills/active-directory/offensive-active-directory/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-advanced-redteam",
+      "name": "offensive-advanced-redteam",
+      "category": "infrastructure",
+      "tags": [
+        "infrastructure"
+      ],
+      "path": "Skills/infrastructure/offensive-advanced-redteam/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-ai-security",
+      "name": "offensive-ai-security",
+      "category": "ai",
+      "tags": [
+        "ai"
+      ],
+      "path": "Skills/ai/offensive-ai-security/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-anti-forensics",
+      "name": "offensive-anti-forensics",
+      "category": "forensics",
+      "tags": [
+        "forensics"
+      ],
+      "path": "Skills/forensics/offensive-anti-forensics/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-api-abuse",
+      "name": "offensive-api-abuse",
+      "category": "api",
+      "tags": [
+        "api"
+      ],
+      "path": "Skills/api/offensive-api-abuse/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-api-security",
+      "name": "offensive-api-security",
+      "category": "api",
+      "tags": [
+        "api"
+      ],
+      "path": "Skills/api/offensive-api-security/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-basic-exploitation",
+      "name": "offensive-basic-exploitation",
+      "category": "exploit-dev",
+      "tags": [
+        "exploit-dev"
+      ],
+      "path": "Skills/exploit-dev/offensive-basic-exploitation/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-bluetooth-ble",
+      "name": "offensive-bluetooth-ble",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-bluetooth-ble/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-bluetooth-classic",
+      "name": "offensive-bluetooth-classic",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-bluetooth-classic/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-bug-identification",
+      "name": "offensive-bug-identification",
+      "category": "fuzzing",
+      "tags": [
+        "fuzzing"
+      ],
+      "path": "Skills/fuzzing/offensive-bug-identification/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-business-logic",
+      "name": "offensive-business-logic",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-business-logic/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-c2-frameworks",
+      "name": "offensive-c2-frameworks",
+      "category": "forensics",
+      "tags": [
+        "forensics"
+      ],
+      "path": "Skills/forensics/offensive-c2-frameworks/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-cicd-pipeline",
+      "name": "offensive-cicd-pipeline",
+      "category": "cicd",
+      "tags": [
+        "cicd"
+      ],
+      "path": "Skills/cicd/offensive-cicd-pipeline/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-cicd-secrets",
+      "name": "offensive-cicd-secrets",
+      "category": "cicd",
+      "tags": [
+        "cicd"
+      ],
+      "path": "Skills/cicd/offensive-cicd-secrets/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-cloud",
+      "name": "offensive-cloud",
+      "category": "cloud",
+      "tags": [
+        "cloud"
+      ],
+      "path": "Skills/cloud/offensive-cloud/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-container-escape",
+      "name": "offensive-container-escape",
+      "category": "container",
+      "tags": [
+        "container"
+      ],
+      "path": "Skills/container/offensive-container-escape/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-crash-analysis",
+      "name": "offensive-crash-analysis",
+      "category": "exploit-dev",
+      "tags": [
+        "exploit-dev"
+      ],
+      "path": "Skills/exploit-dev/offensive-crash-analysis/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-crypto-attacks",
+      "name": "offensive-crypto-attacks",
+      "category": "crypto",
+      "tags": [
+        "crypto"
+      ],
+      "path": "Skills/crypto/offensive-crypto-attacks/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-data-exfiltration",
+      "name": "offensive-data-exfiltration",
+      "category": "post-exploitation",
+      "tags": [
+        "post-exploitation"
+      ],
+      "path": "Skills/post-exploitation/offensive-data-exfiltration/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-deauth-disassoc",
+      "name": "offensive-deauth-disassoc",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-deauth-disassoc/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-dependency-confusion",
+      "name": "offensive-dependency-confusion",
+      "category": "supply-chain",
+      "tags": [
+        "supply-chain"
+      ],
+      "path": "Skills/supply-chain/offensive-dependency-confusion/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-deserialization",
+      "name": "offensive-deserialization",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-deserialization/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-edr-evasion",
+      "name": "offensive-edr-evasion",
+      "category": "infrastructure",
+      "tags": [
+        "infrastructure"
+      ],
+      "path": "Skills/infrastructure/offensive-edr-evasion/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-evil-twin",
+      "name": "offensive-evil-twin",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-evil-twin/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-exploit-dev-course",
+      "name": "offensive-exploit-dev-course",
+      "category": "exploit-dev",
+      "tags": [
+        "exploit-dev"
+      ],
+      "path": "Skills/exploit-dev/offensive-exploit-dev-course/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-exploit-development",
+      "name": "offensive-exploit-development",
+      "category": "exploit-dev",
+      "tags": [
+        "exploit-dev"
+      ],
+      "path": "Skills/exploit-dev/offensive-exploit-development/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-fast-checking",
+      "name": "offensive-fast-checking",
+      "category": "utility",
+      "tags": [
+        "utility"
+      ],
+      "path": "Skills/utility/offensive-fast-checking/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-file-upload",
+      "name": "offensive-file-upload",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-file-upload/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-fuzzing",
+      "name": "offensive-fuzzing",
+      "category": "fuzzing",
+      "tags": [
+        "fuzzing"
+      ],
+      "path": "Skills/fuzzing/offensive-fuzzing/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-fuzzing-course",
+      "name": "offensive-fuzzing-course",
+      "category": "fuzzing",
+      "tags": [
+        "fuzzing"
+      ],
+      "path": "Skills/fuzzing/offensive-fuzzing-course/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-graphql",
+      "name": "offensive-graphql",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-graphql/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-idor",
+      "name": "offensive-idor",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-idor/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-initial-access",
+      "name": "offensive-initial-access",
+      "category": "infrastructure",
+      "tags": [
+        "infrastructure"
+      ],
+      "path": "Skills/infrastructure/offensive-initial-access/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-iot",
+      "name": "offensive-iot",
+      "category": "iot",
+      "tags": [
+        "iot"
+      ],
+      "path": "Skills/iot/offensive-iot/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-jwt",
+      "name": "offensive-jwt",
+      "category": "auth",
+      "tags": [
+        "auth"
+      ],
+      "path": "Skills/auth/offensive-jwt/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-k8s-attacks",
+      "name": "offensive-k8s-attacks",
+      "category": "container",
+      "tags": [
+        "container"
+      ],
+      "path": "Skills/container/offensive-k8s-attacks/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-keylogger-arch",
+      "name": "offensive-keylogger-arch",
+      "category": "infrastructure",
+      "tags": [
+        "infrastructure"
+      ],
+      "path": "Skills/infrastructure/offensive-keylogger-arch/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-krack-fragattacks",
+      "name": "offensive-krack-fragattacks",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-krack-fragattacks/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-lateral-movement",
+      "name": "offensive-lateral-movement",
+      "category": "post-exploitation",
+      "tags": [
+        "post-exploitation"
+      ],
+      "path": "Skills/post-exploitation/offensive-lateral-movement/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-linux-privesc",
+      "name": "offensive-linux-privesc",
+      "category": "privesc",
+      "tags": [
+        "privesc"
+      ],
+      "path": "Skills/privesc/offensive-linux-privesc/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-lorawan-sub-ghz",
+      "name": "offensive-lorawan-sub-ghz",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-lorawan-sub-ghz/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-mitigations",
+      "name": "offensive-mitigations",
+      "category": "exploit-dev",
+      "tags": [
+        "exploit-dev"
+      ],
+      "path": "Skills/exploit-dev/offensive-mitigations/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-mobile",
+      "name": "offensive-mobile",
+      "category": "mobile",
+      "tags": [
+        "mobile"
+      ],
+      "path": "Skills/mobile/offensive-mobile/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-network-attacks",
+      "name": "offensive-network-attacks",
+      "category": "network",
+      "tags": [
+        "network"
+      ],
+      "path": "Skills/network/offensive-network-attacks/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-oauth",
+      "name": "offensive-oauth",
+      "category": "auth",
+      "tags": [
+        "auth"
+      ],
+      "path": "Skills/auth/offensive-oauth/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-open-redirect",
+      "name": "offensive-open-redirect",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-open-redirect/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-osint",
+      "name": "offensive-osint",
+      "category": "recon",
+      "tags": [
+        "recon"
+      ],
+      "path": "Skills/recon/offensive-osint/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-osint-methodology",
+      "name": "offensive-osint-methodology",
+      "category": "recon",
+      "tags": [
+        "recon"
+      ],
+      "path": "Skills/recon/offensive-osint-methodology/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-parameter-pollution",
+      "name": "offensive-parameter-pollution",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-parameter-pollution/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-persistence",
+      "name": "offensive-persistence",
+      "category": "post-exploitation",
+      "tags": [
+        "post-exploitation"
+      ],
+      "path": "Skills/post-exploitation/offensive-persistence/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-phishing",
+      "name": "offensive-phishing",
+      "category": "social-engineering",
+      "tags": [
+        "social-engineering"
+      ],
+      "path": "Skills/social-engineering/offensive-phishing/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-race-condition",
+      "name": "offensive-race-condition",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-race-condition/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-rce",
+      "name": "offensive-rce",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-rce/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-reporting",
+      "name": "offensive-reporting",
+      "category": "utility",
+      "tags": [
+        "utility"
+      ],
+      "path": "Skills/utility/offensive-reporting/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-request-smuggling",
+      "name": "offensive-request-smuggling",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-request-smuggling/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-shellcode",
+      "name": "offensive-shellcode",
+      "category": "infrastructure",
+      "tags": [
+        "infrastructure"
+      ],
+      "path": "Skills/infrastructure/offensive-shellcode/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-social-engineering",
+      "name": "offensive-social-engineering",
+      "category": "social-engineering",
+      "tags": [
+        "social-engineering"
+      ],
+      "path": "Skills/social-engineering/offensive-social-engineering/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-sqli",
+      "name": "offensive-sqli",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-sqli/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-ssrf",
+      "name": "offensive-ssrf",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-ssrf/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-ssti",
+      "name": "offensive-ssti",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-ssti/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-supply-chain",
+      "name": "offensive-supply-chain",
+      "category": "supply-chain",
+      "tags": [
+        "supply-chain"
+      ],
+      "path": "Skills/supply-chain/offensive-supply-chain/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-tls-attacks",
+      "name": "offensive-tls-attacks",
+      "category": "crypto",
+      "tags": [
+        "crypto"
+      ],
+      "path": "Skills/crypto/offensive-tls-attacks/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-toctou",
+      "name": "offensive-toctou",
+      "category": "exploit-dev",
+      "tags": [
+        "exploit-dev"
+      ],
+      "path": "Skills/exploit-dev/offensive-toctou/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-vuln-classes",
+      "name": "offensive-vuln-classes",
+      "category": "fuzzing",
+      "tags": [
+        "fuzzing"
+      ],
+      "path": "Skills/fuzzing/offensive-vuln-classes/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-waf-bypass",
+      "name": "offensive-waf-bypass",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-waf-bypass/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-wifi",
+      "name": "offensive-wifi",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-wifi/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-wifi-recon",
+      "name": "offensive-wifi-recon",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-wifi-recon/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-windows-boundaries",
+      "name": "offensive-windows-boundaries",
+      "category": "infrastructure",
+      "tags": [
+        "infrastructure"
+      ],
+      "path": "Skills/infrastructure/offensive-windows-boundaries/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-windows-mitigations",
+      "name": "offensive-windows-mitigations",
+      "category": "infrastructure",
+      "tags": [
+        "infrastructure"
+      ],
+      "path": "Skills/infrastructure/offensive-windows-mitigations/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-windows-privesc",
+      "name": "offensive-windows-privesc",
+      "category": "privesc",
+      "tags": [
+        "privesc"
+      ],
+      "path": "Skills/privesc/offensive-windows-privesc/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-wpa-enterprise",
+      "name": "offensive-wpa-enterprise",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-wpa-enterprise/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-wpa2-psk",
+      "name": "offensive-wpa2-psk",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-wpa2-psk/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-wpa3-sae",
+      "name": "offensive-wpa3-sae",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-wpa3-sae/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-wps",
+      "name": "offensive-wps",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-wps/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-xss",
+      "name": "offensive-xss",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-xss/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-xxe",
+      "name": "offensive-xxe",
+      "category": "web",
+      "tags": [
+        "web"
+      ],
+      "path": "Skills/web/offensive-xxe/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-z-wave",
+      "name": "offensive-z-wave",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-z-wave/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-zigbee-thread-matter",
+      "name": "offensive-zigbee-thread-matter",
+      "category": "wireless",
+      "tags": [
+        "wireless"
+      ],
+      "path": "Skills/wireless/offensive-zigbee-thread-matter/SKILL.md",
+      "references": []
+    }
+  ]
+}
