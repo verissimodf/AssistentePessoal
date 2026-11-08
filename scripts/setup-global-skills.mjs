@@ -337,6 +337,31 @@ export const BUNDLED_SKILLS_SOURCE =
 
 const BUNDLED_SOURCE_PREFIX = "addyosmani/agent-skills@";
 
+/** Fontes vendorizadas (cada uma com manifesto/checksums próprios; prefixo de origem próprio). */
+export const BUNDLED_SKILL_SOURCES = [
+  { sourceDir: BUNDLED_SKILLS_SOURCE, sourcePrefix: BUNDLED_SOURCE_PREFIX },
+  {
+    sourceDir: join(
+      dirname(fileURLToPath(import.meta.url)),
+      "..",
+      "skills",
+      "vendor",
+      "jakeschincariol-youtube",
+    ),
+    sourcePrefix: "Jakeschincariol/youtube-agent-skill@",
+  },
+  {
+    sourceDir: join(
+      dirname(fileURLToPath(import.meta.url)),
+      "..",
+      "skills",
+      "vendor",
+      "jakeschincariol-instagram",
+    ),
+    sourcePrefix: "Jakeschincariol/instagram-agent-skill@",
+  },
+];
+
 function insideRoot(root, target) {
   const fold = (v) => (process.platform === "win32" ? v.toLowerCase() : v);
   const r = fold(resolve(root));
@@ -418,6 +443,18 @@ function readBundledManifest(sourceDir) {
         throw new Error(`skill_reference_invalid:${skill.id}`);
       }
     }
+    const assets = skill.assets ?? [];
+    if (!Array.isArray(assets)) throw new Error(`skill_assets_invalid:${skill.id}`);
+    for (const asset of assets) {
+      // Dados não executáveis (JSON/Markdown) dentro do diretório da própria skill.
+      if (
+        !isSafeRelativeFile(asset) ||
+        !asset.startsWith(`${skill.id}/`) ||
+        !/\.(json|md)$/i.test(asset)
+      ) {
+        throw new Error(`skill_asset_invalid:${skill.id}`);
+      }
+    }
   }
   return manifest;
 }
@@ -468,6 +505,7 @@ function readSkillDescription(content, id) {
 export function syncBundledSkills({
   baseDir = BASE_DIR,
   sourceDir = BUNDLED_SKILLS_SOURCE,
+  sourcePrefix = BUNDLED_SOURCE_PREFIX,
   log = console.log,
 } = {}) {
   const staging = [];
@@ -511,14 +549,14 @@ export function syncBundledSkills({
     for (const skill of manifest.skills) {
       requiredFiles.push(skill.path);
       for (const ref of skill.references ?? []) requiredFiles.push(`${skill.id}/${ref}`);
+      for (const asset of skill.assets ?? []) requiredFiles.push(asset);
     }
     for (const rel of requiredFiles) {
       if (!verified.has(rel)) throw new Error(`checksum_coverage_incomplete:${rel}`);
     }
 
     // 3. Conflitos: nunca sobrescrever skill local/terceira nem diretório sem catálogo.
-    const managed = (s) =>
-      typeof s.source === "string" && s.source.startsWith(BUNDLED_SOURCE_PREFIX);
+    const managed = (s) => typeof s.source === "string" && s.source.startsWith(sourcePrefix);
     const legacyUpstream = (s) =>
       !s.source && typeof s.path === "string" && s.path.startsWith("repos/");
     const existingById = new Map(catalog.skills.map((s) => [s.id, s]));
@@ -546,9 +584,12 @@ export function syncBundledSkills({
           description,
           tags: skill.tags,
           category: skill.category || "engineering",
-          source: `${BUNDLED_SOURCE_PREFIX}${manifest.upstream.commit}`,
+          source: `${sourcePrefix}${manifest.upstream.commit}`,
           path: `skills/${skill.id}/SKILL.md`,
           references: (skill.references ?? []).map((ref) => `skills/${skill.id}/${ref}`),
+          assets: (skill.assets ?? []).map(
+            (asset) => `skills/${skill.id}/${asset.slice(skill.id.length + 1)}`,
+          ),
           fullPath: join(destDir, "SKILL.md"),
           size: content.length,
         },
@@ -557,6 +598,10 @@ export function syncBundledSkills({
           ...(skill.references ?? []).map((ref) => ({
             sourceRel: `${skill.id}/${ref}`,
             destSub: ref,
+          })),
+          ...(skill.assets ?? []).map((asset) => ({
+            sourceRel: asset,
+            destSub: asset.slice(skill.id.length + 1),
           })),
         ],
       };
@@ -970,13 +1015,36 @@ if (isCLI) {
   // O modo de rede depende de opt-in explícito: --full ou JARVIS_SKILLS_SOURCE=full.
   const wantFull = args.has("--full") || process.env.JARVIS_SKILLS_SOURCE === "full";
   if (wantSync) {
-    const r = syncBundledSkills();
-    if (!r.ok) {
-      console.error(
-        `assistente-pessoal: AVISO — sincronização das skills vendorizadas falhou (${r.reason}); baseline embutida e catálogo anterior preservados.`,
-      );
-      process.exitCode = 1;
+    let failed = 0;
+    for (const source of BUNDLED_SKILL_SOURCES) {
+      const primary = source.sourceDir === BUNDLED_SKILLS_SOURCE;
+      if (!existsSync(source.sourceDir)) {
+        // Uma origem primária configurada explicitamente e ausente é erro (falha fechada);
+        // fontes opcionais ausentes são simplesmente ignoradas.
+        if (primary && process.env.JARVIS_BUNDLED_SKILLS_DIR) {
+          failed += 1;
+          const base = runEssentialsSetup({ baseDir: BASE_DIR });
+          if (!base.ok) {
+            console.error(
+              `assistente-pessoal: AVISO — baseline embutida também falhou (${base.reason}).`,
+            );
+          }
+          console.error(
+            `assistente-pessoal: AVISO — sincronização de ${source.sourcePrefix} falhou (source_missing); baseline embutida e catálogo anterior preservados.`,
+          );
+          break; // falha fechada: não aplica fontes opcionais sobre uma base inválida
+        }
+        continue;
+      }
+      const r = syncBundledSkills(source);
+      if (!r.ok) {
+        failed += 1;
+        console.error(
+          `assistente-pessoal: AVISO — sincronização de ${source.sourcePrefix} falhou (${r.reason}); baseline embutida e catálogo anterior preservados.`,
+        );
+      }
     }
+    if (failed) process.exitCode = 1;
   } else if (wantFull) {
     runSetup();
   } else {

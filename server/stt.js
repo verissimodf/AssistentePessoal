@@ -64,7 +64,12 @@ function checkRate(adminId, at = Date.now()) {
 export async function transcribeAudio(
   adminId,
   file,
-  { env = process.env, fetchFn = (...args) => fetch(...args), language = "pt" } = {},
+  {
+    env = process.env,
+    fetchFn = (...args) => fetch(...args),
+    language = "pt",
+    verbose = false,
+  } = {},
 ) {
   if (!adminId) throw new SttError(403, "admin_session_required");
   const { type, bytes } = await validAudio(file);
@@ -79,7 +84,7 @@ export async function transcribeAudio(
       new Blob([bytes], { type }),
       `speech.${type === "audio/wav" || type === "audio/x-wav" ? "wav" : type === "audio/ogg" ? "ogg" : type === "audio/mp4" ? "m4a" : type === "audio/mpeg" ? "mp3" : "webm"}`,
     );
-    body.append("response_format", "json");
+    body.append("response_format", verbose ? "verbose_json" : "json");
     const lang = ["pt", "en", "es", "auto"].includes(language) ? language : "pt";
     body.append("language", lang);
     body.append("duration", "20000");
@@ -95,7 +100,17 @@ export async function transcribeAudio(
       .trim()
       .slice(0, 12_000);
     if (!text) throw new SttError(422, "stt_no_speech");
-    return { text, engine: "whisper.cpp-local", language: lang };
+    const segments = verbose
+      ? (Array.isArray(result?.segments) ? result.segments : [])
+          .map((s) => ({
+            start: Math.max(0, Number(s?.start) || 0),
+            end: Math.max(0, Number(s?.end) || 0),
+            text: String(s?.text || "").trim(),
+          }))
+          .filter((s) => s.text)
+          .slice(0, 1000)
+      : undefined;
+    return { text, engine: "whisper.cpp-local", language: lang, ...(segments ? { segments } : {}) };
   } catch (error) {
     if (error instanceof SttError) throw error;
     throw new SttError(503, "stt_unavailable");

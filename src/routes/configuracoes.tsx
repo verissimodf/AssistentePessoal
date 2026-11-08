@@ -300,12 +300,24 @@ function SettingsPage() {
                     />
                   </Field>
                 )}
-                {a.kind === "http" && a.id !== "browser" && (
+                {a.kind === "http" && a.id !== "browser" && a.id !== "moneyprinter" && (
                   <Field label={t("api_key")}>
                     <Input
                       type="password"
                       value={v.apiKey || ""}
                       onChange={(e) => setNested("integrations", a.id, "apiKey", e.target.value)}
+                    />
+                  </Field>
+                )}
+                {a.id === "moneyprinter" && (
+                  <Field label="Fonte de footage (pexels, pixabay, local)">
+                    <Input
+                      className="font-mono"
+                      value={String(v["video_source"] ?? "pixabay")}
+                      placeholder="pixabay"
+                      onChange={(e) =>
+                        setNested("integrations", a.id, "video_source", e.target.value)
+                      }
                     />
                   </Field>
                 )}

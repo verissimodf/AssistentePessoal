@@ -1,0 +1,74 @@
+# MoneyPrinterTurbo Configuration for JARVIS Integration
+# Copie este arquivo para config.toml e preencha as chaves necessárias
+# O JARVIS sincroniza esta configuração via global_settings.integrations.moneyprinter
+
+[app]
+# Diretório base para dados (config, storage, models)
+# No Docker: /app/data (mapeado para /opt/laytech-ai/MoneyPrinterTurbo/data no host)
+home = "/app/data"
+
+# Portas internas (NÃO alterar - expostas via docker-compose)
+api_host = "0.0.0.0"
+api_port = 8080
+webui_host = "0.0.0.0"
+webui_port = 8501
+
+# CORS origins permitidas (JARVIS panel + API + tailnet)
+cors_allowed_origins = [
+  "http://192.168.2.40:8090",
+  "https://jarvis.laytech.com.br",
+  "http://100.87.104.126:8090",
+  "http://app.tail43f1fb.ts.net:8090"
+]
+
+# Timezone
+timezone = "America/Sao_Paulo"
+
+# Diretório de storage (vídeos gerados, tasks, temp)
+storage_path = "/app/data/storage"
+
+# Caminho do FFmpeg (se não estiver no PATH padrão)
+# ffmpeg_path = "/usr/bin/ffmpeg"
+
+# Provedor de legenda padrão: "edge" (rápido, sem GPU) ou "whisper" (preciso, precisa GPU)
+subtitle_provider = "edge"
+
+# Configuração do Whisper (se subtitle_provider = "whisper")
+[whisper]
+model_size = "large-v3-turbo"  # Opções: large-v3, large-v3-turbo, medium, small
+# device = "auto"  # auto, cpu, cuda
+# compute_type = "float16"  # float16, int8, int8_float16
+
+# Configuração de LLM (será sobrescrita pelo JARVIS via API)
+[llm]
+# provider = "kimi"  # kimi, openai, anthropic, google, deepseek, etc.
+# base_url = ""
+# api_key = ""
+# model = ""
+
+# Configuração de TTS (será sobrescrita pelo JARVIS via API)
+[tts]
+# provider = "edge_tts"  # edge_tts, azure, elevenlabs, gemini, minimax, kokoro, etc.
+# voice = "pt-BR-AntonioNeural"  # voz padrão PT-BR Edge TTS
+# speed = 1.0
+
+# Fontes de footage (stock gratuito)
+[footage]
+# providers = ["pexels", "pixabay"]  # pexels, pixabay, coverr, local, ai
+# pexels_api_key = ""
+# pixabay_api_key = ""
+
+# Geração de vídeo por IA (opcional)
+[ai_video]
+# providers = []  # minimax, seedance, wavespeed, muapi, openai_compatible
+# enabled = false
+
+# Publicação em redes sociais
+[publish]
+# tiktok_enabled = false
+# instagram_enabled = false
+# youtube_enabled = false
+# Tokens OAuth são gerenciados pelo JARVIS via global_settings.integrations.moneyprinter
+
+# Log level
+log_level = "INFO"

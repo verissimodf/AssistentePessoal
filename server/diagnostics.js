@@ -181,6 +181,59 @@ export const TOOL_META = {
     ],
     testes: ["tests/agentmail.test.mjs"],
   },
+  moneyprinter_generate: {
+    nome: "Gerar vídeo (MoneyPrinterTurbo)",
+    portao:
+      "Escopo media:generate + integração opt-in (global_settings.integrations.moneyprinter.enabled). Não exige D9: apenas submete a geração à API do MPT.",
+    deps: "API do MoneyPrinterTurbo (MPT_API_URL ou integrations.moneyprinter.command), chave da fonte de footage e TTS configurados no config.toml.",
+    limites: [
+      "A fonte de footage precisa ter chave válida no config.toml do MPT; o JARVIS não lê esse arquivo.",
+      "As tasks do MPT vivem em memória: reiniciar o container da API apaga o estado; o JARVIS persiste ownership e o último estado/vídeos conhecidos em KV para download/preview.",
+      "O ownership da task é persistido em KV, mas a consulta de status em si depende da API do MPT estar de pé.",
+    ],
+    testes: ["tests/moneyprinter-contract.test.mjs"],
+  },
+  moneyprinter_publish: {
+    nome: "Publicar vídeo (MoneyPrinterTurbo)",
+    portao:
+      "Escopo media:publish + integração habilitada. Sem ação executável: a API do MPT 1.3.10 não possui endpoint de publicação.",
+    deps: "Nenhuma publicação pela API; cross-post depende de upload_post_* no config.toml do MPT.",
+    limites: [
+      "Ferramenta informativa: recusa explicitamente e não enfileira aprovação (não há publicador).",
+      "TikTok/Instagram/YouTube Shorts não são publicados pelo JARVIS nesta versão.",
+    ],
+    testes: ["tests/moneyprinter-contract.test.mjs"],
+  },
+  moneyprinter_status: {
+    nome: "Status de vídeo (MoneyPrinterTurbo)",
+    portao: "Escopo media:read + ownership da task (registrado na geração).",
+    deps: "API do MoneyPrinterTurbo acessível pelo JARVIS.",
+    limites: [
+      "Só o administrador que gerou a task pode consultá-la.",
+      "Estado perdido se o container do MPT reiniciar (store em memória).",
+    ],
+    testes: ["tests/moneyprinter-contract.test.mjs"],
+  },
+  moneyprinter_download: {
+    nome: "Download de vídeo (MoneyPrinterTurbo)",
+    portao: "Escopo media:read + ownership da task.",
+    deps: "API do MoneyPrinterTurbo e arquivo final disponível na task.",
+    limites: [
+      "O JARVIS faz proxy autenticado com Range; a API do MPT não fica exposta ao navegador.",
+      "O snapshot do último estado conhecido é persistido em KV para sobreviver ao restart do MPT.",
+    ],
+    testes: ["tests/moneyprinter-contract.test.mjs"],
+  },
+  moneyprinter_preview: {
+    nome: "Preview de vídeo (MoneyPrinterTurbo)",
+    portao: "Escopo media:read + ownership da task.",
+    deps: "API do MoneyPrinterTurbo e arquivo final disponível na task.",
+    limites: [
+      "O proxy do JARVIS repassa Range requests para seek no player.",
+      "Se o arquivo não existir mais no storage do MPT, a rota responde 404 sem inventar conteúdo.",
+    ],
+    testes: ["tests/moneyprinter-contract.test.mjs"],
+  },
   read_calendar: {
     nome: "Ler agenda",
     portao: "Escopo comms:read.",
@@ -377,6 +430,14 @@ const INTEGRACOES_META = [
     needsKey: true,
   },
   {
+    chave: "moneyprinter",
+    nome: "MoneyPrinterTurbo (geração de vídeo)",
+    consumidor:
+      "Ferramentas moneyprinter_generate/status/download/preview; publicação não existe na API 1.3.10.",
+    testes: ["tests/moneyprinter-contract.test.mjs"],
+    needsKey: false,
+  },
+  {
     chave: "crawl",
     nome: "Crawler de páginas",
     consumidor: "Ferramenta crawl_page.",
@@ -478,6 +539,7 @@ export const TESTES_REFERENCIADOS = [
   { arquivo: "tests/migration-v2.test.mjs", area: "Migração v2" },
   { arquivo: "tests/migration-v7-v8.test.mjs", area: "Migrações v7–v8" },
   { arquivo: "tests/migrations.test.mjs", area: "Migrações" },
+  { arquivo: "tests/moneyprinter-contract.test.mjs", area: "MoneyPrinterTurbo (contrato)" },
   { arquivo: "tests/password-change.test.mjs", area: "Troca de senha" },
   { arquivo: "tests/phase2-fixes.test.mjs", area: "Correções da Fase 2" },
   { arquivo: "tests/rea-analyze.test.mjs", area: "REA (análise de artefatos)" },

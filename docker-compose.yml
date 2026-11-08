@@ -72,6 +72,13 @@ services:
       OPENHANDS_URL: ${OPENHANDS_URL:-http://openhands:8000}
       OPENHANDS_API_KEY: ${OPENHANDS_API_KEY:-}
       OPENHANDS_MODEL: ${OPENHANDS_MODEL:-openai/qwen2.5:7b}
+      # MoneyPrinterTurbo (geração de vídeo). A config canônica da URL/fonte fica no painel
+      # (global_settings.integrations.moneyprinter); estas variáveis são fallback operacional.
+      MPT_API_URL: ${MPT_API_URL:-http://moneyprinter-turbo:8080}
+      MPT_PUBLIC_URL: ${MPT_PUBLIC_URL:-}
+      MPT_FOOTAGE_SOURCE: ${MPT_FOOTAGE_SOURCE:-}
+      MPT_API_TIMEOUT: ${MPT_API_TIMEOUT:-300000}
+      MPT_API_KEY: ${MPT_API_KEY:-}
       HEADROOM_PROXY_TOKEN: ${HEADROOM_PROXY_TOKEN:-}
       OPENAI_BASE_URL: http://headroom:8787/v1
       OPENAI_API_KEY: ${HEADROOM_PROXY_TOKEN:-}

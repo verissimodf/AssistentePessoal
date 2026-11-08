@@ -78,7 +78,7 @@ WORKDIR /app
 
 # init mínimo (tini) como PID 1: recolhe processos filhos e repassa sinais.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tini procps \
+ && apt-get install -y --no-install-recommends tini procps ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
 # Agentes CLI das integrações (Configurações → Integrações: claude_code, codex, opencode).

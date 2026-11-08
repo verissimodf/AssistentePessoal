@@ -2546,6 +2546,117 @@ CREATE INDEX IF NOT EXISTS idx_audit_kind ON audit(kind);`
 `;
     },
   },
+  {
+    // Frente de mídia: ledger durável de tasks/artefatos gerados. O ownership entra na tabela
+    // canônica `ownership` (resource_type='media_task'), em vez de um KV de melhor esforço.
+    version: 33,
+    name: "media tasks: durable task/artifact ledger with canonical ownership",
+    sql: `
+CREATE TABLE IF NOT EXISTS media_tasks (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL CHECK (provider IN ('moneyprinter')),
+  external_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  state TEXT NOT NULL DEFAULT 'submitted',
+  progress INTEGER NOT NULL DEFAULT 0,
+  videos_json TEXT NOT NULL DEFAULT '[]',
+  params_json TEXT NOT NULL DEFAULT '{}',
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (provider, external_id)
+);
+CREATE INDEX IF NOT EXISTS idx_media_tasks_owner ON media_tasks(owner_admin_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS tutorial_jobs (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','processing','ready','failed','cancelled')),
+  source_path TEXT NOT NULL,
+  source_name TEXT NOT NULL DEFAULT 'source.mp4',
+  source_sha256 TEXT,
+  source_bytes INTEGER NOT NULL DEFAULT 0,
+  duration_seconds REAL,
+  width INTEGER,
+  height INTEGER,
+  transcript_json TEXT NOT NULL DEFAULT '[]',
+  package_json TEXT NOT NULL DEFAULT '{}',
+  engine_json TEXT NOT NULL DEFAULT '{}',
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  completed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tutorial_jobs_owner ON tutorial_jobs(owner_admin_id, updated_at);
+
+DROP TRIGGER IF EXISTS trg_ownership_immutable;
+DROP INDEX IF EXISTS idx_ownership_owner;
+ALTER TABLE ownership RENAME TO ownership_v33;
+CREATE TABLE ownership (
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','kh_library','kh_notebook','kh_source','wf_definition','wf_run','wf_policy','research_project','learn_project','ci_session','ci_procedure','mm_session','pr_rule','if_integration','cal_account','media_task','tutorial_job')),
+  resource_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  assigned_at TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
+  PRIMARY KEY (resource_type, resource_id)
+);
+INSERT INTO ownership SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v33;
+DROP TABLE ownership_v33;
+CREATE INDEX idx_ownership_owner ON ownership(owner_admin_id, resource_type);
+CREATE TRIGGER trg_ownership_immutable BEFORE UPDATE ON ownership
+BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
+`,
+    expect: [
+      {
+        table: "media_tasks",
+        type: "table",
+        columns: [
+          "id",
+          "provider",
+          "external_id",
+          "owner_admin_id",
+          "state",
+          "progress",
+          "videos_json",
+          "params_json",
+          "error",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "tutorial_jobs",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "status",
+          "source_path",
+          "source_name",
+          "source_sha256",
+          "source_bytes",
+          "duration_seconds",
+          "width",
+          "height",
+          "transcript_json",
+          "package_json",
+          "engine_json",
+          "error",
+          "created_at",
+          "updated_at",
+          "completed_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "ownership",
+        type: "table",
+        columns: ["resource_type", "resource_id", "owner_admin_id", "assigned_at", "origin"],
+        primaryKey: ["resource_type", "resource_id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

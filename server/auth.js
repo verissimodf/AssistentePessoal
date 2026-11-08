@@ -68,6 +68,11 @@ export const SCOPES = [
   // Webhook ingress é público e autenticado por HMAC — escopo governa só a GESTÃO.
   "integrations:read",
   "integrations:write",
+  // Media Generation (MoneyPrinterTurbo): geração e publicação de vídeos via IA.
+  // Escopo controlado separadamente — não concedido a bots por padrão.
+  "media:read",
+  "media:generate",
+  "media:publish",
 ];
 /** Scopes reserved for a human admin session — never grantable to a token. */
 export const ADMIN_ONLY = [
@@ -110,6 +115,14 @@ export const TOOL_SCOPES = {
   // D9: a ferramenta só enfileira aprovação humana (nunca dispara a API de envio diretamente).
   agentmail_read_email: "comms:read",
   agentmail_send_email: "comms:send",
+  // MoneyPrinterTurbo: geração de vídeo via IA. Publicação não é executada pela API do
+  // MPT 1.3.10 (o cross-post é config-driven no container); a rota media:publish permanece
+  // reservada para quando existir um publicador real.
+  moneyprinter_generate: "media:generate",
+  moneyprinter_publish: "media:publish",
+  moneyprinter_status: "media:read",
+  moneyprinter_download: "media:read",
+  moneyprinter_preview: "media:read",
   // Workforce (evolução Fase 1): delegação a especialistas. O escopo precisa estar no conjunto
   // EFETIVO calculado pelo backend para o run (delegação nunca amplia privilégio); os limites
   // (profundidade, filhos, orçamento) são verificados em server/workforce.js.

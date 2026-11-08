@@ -16,6 +16,8 @@ export const TYPES = {
   integration_connection: "oauth_connections",
   agent_definition: "agent_definitions",
   agent_run: "agent_runs",
+  media_task: "media_tasks",
+  tutorial_job: "tutorial_jobs",
 };
 const DATE_COL = {
   memory: "created_at",
@@ -25,6 +27,8 @@ const DATE_COL = {
   agentmail_inbox: "created_at",
   agent_definition: "created_at",
   agent_run: "created_at",
+  media_task: "updated_at",
+  tutorial_job: "updated_at",
 };
 
 export const ownerOf = (type, id) =>

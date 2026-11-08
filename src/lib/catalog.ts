@@ -137,6 +137,14 @@ export const AGENT_INTEGRATIONS = [
     kind: "cli",
     command: "gigabrain-mcp --config {config}",
   },
+  // MoneyPrinterTurbo (server/moneyprinter.js): geração de vídeo via API local. O toggle
+  // habilita as ferramentas media:*; a URL deve usar o DNS de serviço do container.
+  {
+    id: "moneyprinter",
+    name: "MoneyPrinterTurbo (vídeo IA)",
+    kind: "http",
+    command: "http://moneyprinter-turbo:8080",
+  },
   // Navegador (browser_action): dois modos pela configuração —
   //  · habilitado SEM endereço  → navegador LOCAL dentro do container (Playwright);
   //  · habilitado COM endereço  → worker EXTERNO por contrato HTTP autenticado (apiKey = token).
@@ -171,6 +179,10 @@ export const TOOLS = [
   "gigabrain_remember",
   "agentmail_read_email",
   "agentmail_send_email",
+  "moneyprinter_generate",
+  "moneyprinter_status",
+  "moneyprinter_download",
+  "moneyprinter_preview",
 ] as const;
 
 export const TEMPLATES = [
