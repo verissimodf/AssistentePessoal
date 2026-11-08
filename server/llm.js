@@ -83,7 +83,24 @@ export function providerConfig(id, adminId = null) {
   const s = getSettings(adminId);
   const p = s.providers?.[id] || s.integrations?.[id] || {};
   const baseUrl = (p.baseUrl || p.command || DEFAULT_URLS[id] || "").replace(/\/$/, "");
-  const apiKey = p.apiKey || (id === "headroom" ? process.env.HEADROOM_PROXY_TOKEN || "" : "");
+  // Segredo de implantação nunca segue um endpoint escolhido pelo chamador.
+  // O token do Headroom vem do ambiente e é global; ele só pode ir para um destino que o
+  // administrador definiu (padrão do build, OPENAI_BASE_URL ou integração GLOBAL). Uma
+  // configuração PESSOAL (`s.providers`) não pode sombrear o id e redirecionar o token:
+  // um serviço com `settings:write` grava só o próprio escopo pessoal (allowGlobal=false),
+  // portanto qualquer baseUrl pessoal fora dessa lista não recebe o segredo.
+  const trustedBases = new Set();
+  const addTrusted = (u) => {
+    if (typeof u === "string" && u) trustedBases.add(u.replace(/\/$/, ""));
+  };
+  addTrusted(DEFAULT_URLS[id]);
+  addTrusted(process.env.OPENAI_BASE_URL);
+  if (s.integrations?.[id]) {
+    addTrusted(s.integrations[id].baseUrl || s.integrations[id].command);
+  }
+  const envApiKey =
+    id === "headroom" && trustedBases.has(baseUrl) ? process.env.HEADROOM_PROXY_TOKEN || "" : "";
+  const apiKey = p.apiKey || envApiKey;
   // F-011: não enviar apiKey para http:// não-loopback a menos que JARVIS_ALLOW_INSECURE_SIDECAR=1.
   let finalApiKey = apiKey;
   if (apiKey) {
