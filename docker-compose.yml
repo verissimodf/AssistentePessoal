@@ -32,7 +32,7 @@ services:
     # Por omissão mantém a tag atual para não partir fluxos que correm `compose up --build` sem env.
     image: assistente-pessoal:${IMAGE_TAG:-1.9.2}
     container_name: assistente-pessoal
-    restart: unless-stopped
+    restart: always
     # Não-root vem da própria imagem (`USER 1000:1000`), não duplicado aqui.
     # Endurecimento: sem privilégios extras e sem capabilities.
     security_opt:
@@ -105,7 +105,7 @@ services:
       dockerfile: Dockerfile.stt
     image: assistente-pessoal-stt:whisper-cpu
     container_name: assistente-pessoal-stt
-    restart: unless-stopped
+    restart: always
     cpus: 4.0
     mem_limit: 6g
     pids_limit: 128
@@ -149,7 +149,7 @@ services:
       context: .
       dockerfile: Dockerfile.browser
     image: jarvis-browser-worker:playwright-1.64.1
-    restart: unless-stopped
+    restart: always
     depends_on:
       browser-runtime-init:
         condition: service_completed_successfully
@@ -190,7 +190,7 @@ services:
     profiles: [browser]
     image: jarvis-browser-worker:playwright-1.64.1
     command: [/app/scripts/browser-egress-proxy.mjs]
-    restart: unless-stopped
+    restart: always
     depends_on:
       browser-runtime-init:
         condition: service_completed_successfully
@@ -231,7 +231,7 @@ services:
       dockerfile: Dockerfile.computer-use
     image: assistente-pessoal-computer-use:1.0.0
     container_name: assistente-pessoal-computer-use
-    restart: unless-stopped
+    restart: always
     # Requer acesso ao display X11/Wayland
     ipc: host
     pid: host
@@ -286,7 +286,7 @@ services:
     profiles: ["redis"]
     image: redis:7-alpine
     container_name: assistente-pessoal-redis
-    restart: unless-stopped
+    restart: always
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
     volumes:
       - redis-data:/data
@@ -304,7 +304,7 @@ services:
     profiles: ["monitoring"]
     image: prom/prometheus:v2.52.0
     container_name: assistente-pessoal-prometheus
-    restart: unless-stopped
+    restart: always
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
@@ -324,7 +324,7 @@ services:
     profiles: ["monitoring"]
     image: grafana/grafana:10.4.2
     container_name: assistente-pessoal-grafana
-    restart: unless-stopped
+    restart: always
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}

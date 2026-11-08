@@ -2,6 +2,71 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [1.11.0] — 2026-10-31
+
+### Segurança — Auditoria Completa e Remediação
+
+- **Auditoria técnica completa** (64 controles, protocolo de 5 passagens, verificação por execução): baseline 1.9/10 (portão `CONDITIONAL`) → pós-remediação 6.2/10 (portão `CLEAR`), 0 domínios `vulnerable`, 53 `protected`, 11 `partial`.
+- **15 achados corrigidos com testes de regressão** (F-001 a F-019, exceto 9 abertos): 22+ arquivos tocados, 20+ testes novos, suíte completa verde (859 backend + 198 frontend + `tsc` + `lint`).
+- **F-001 (ALTO)**: Amplificação de privilégio via autonomia de bot — `effectiveBotScopes()` (interseção), `effectiveBotAutonomy()`, `normalizeAutonomy()` em `server/auth.js`; validação na escrita e revalidação em `runBot`; 8 testes dedicados (`tests/bot-creation-authz.test.mjs`).
+- **F-002**: `decide()` fail-open → fail-closed em `server/hostpolicy.js` (autonomia desconhecida nega).
+- **F-003**: Cookie `Secure` via `JARVIS_COOKIE_SECURE` no compose + `.env.example` + aviso no boot + auto-detecção `x-forwarded-proto: https`.
+- **F-004**: Rate limiting global por credencial — novo `server/rate-limit.js` (janela fixa 1min, memória, chave=credencial); classes `default` 600/min e `llm` 120/min; aplicado no choke point pós-authz; 8 testes (`tests/rate-limit.test.mjs`).
+- **F-005**: Validação `href` externo — `src/lib/safe-url.ts` (só `http:`/`https:`) + `rel="noopener noreferrer"` em `research.tsx`; 3 testes.
+- **F-006**: CSP completa — Painel: `object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`; API: `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`; 5 testes painel.
+- **F-007**: Actions CI fixadas em SHA (`checkout@3d3c42e`, `setup-node@949feb2`, `gitleaks@dcedce4`).
+- **F-008**: CI com `lint` e `tsc`; `eslint.config.js` ignora `venv/**`, `__pycache__`, `server/node_modules`.
+- **F-009**: Scanner segredos no CI — job `gitleaks` com `fetch-depth: 0`.
+- **F-010**: MCP remoto renomeado para `.example` (templates sem segredo, fora do path padrão).
+- **F-011**: Bloqueio API key em HTTP não-loopback (`JARVIS_ALLOW_INSECURE_SIDECAR=1` para opt-in); evento auditoria.
+- **F-012**: Backup `chmod 0600` pós-`VACUUM INTO` em `migrations.js`.
+- **F-013**: Expiração token serviço — **Migração v29** aditiva nullable `expires_at`; tokens novos 90 dias; painel mostra validade; 0 revogação retroativa.
+- **F-014**: Sanitização estrutural saída de ferramenta — `sanitizeToolOutput()` em `llm.js` + tags `<tool_result>` em toda saída.
+- **F-015/F-016**: Username canônico minúscula; `verifyPassword` valida formato/length antes de `timingSafeEqual`.
+- **F-017**: Documentação sincronizada — README badges/versão/schema/testes, `SECURITY.md` versões suportadas, `docs/INDICE.md`, `ARQUITETURA.md`, `VALIDACAO.md` (nova seção reprodução 2026-11-03).
+- **F-018**: CORS `*.lovable.app` só fora de `production` + opt-in `JARVIS_ALLOW_LOVABLE_ORIGINS=1`.
+- **F-019**: Toolchain lint reproduzível — `eslint-plugin-prettier` `^5.5.6`, `eslint-config-prettier` `^9.1.0`, `typescript-eslint` `^8.14.0`; `package-lock.json` regerado; `npm ci --dry-run` valida.
+
+### Feature — Configuração de Escopo de Projeto/Negócio (`/projeto`)
+
+- Nova rota `/projeto` com 4 abas: **Escopo do Negócio**, **Papéis de Agentes**, **Workforce (Agentes)**, **Autonomia e Execução**.
+- Integração Paperclip concepts: agent roles (`orchestrator`/`specialist`/`worker`), tools, scopes, workforce sync, resource budget por role.
+- 6 templates pré-configurados para imobiliária DF: Administrador, Corretor de Vendas, Corretor de Compras, Atendimento, Prospecção, Marketing.
+- Criação de roles customizados, sincronização bidirecional com Workforce backend, templates prontos de agentes.
+- Níveis de autonomia global (0-3), limites execução/hora, cooldown, timezone, políticas segurança (D9, Policy Engine, pausa global, auditoria).
+- i18n PT/EN/ES completo; menu no AppShell com ícone Briefcase.
+
+### Infraestrutura e Operação
+
+- **OpenTelemetry v3 compatível** (`server/telemetry.js`): lazy loading dual v1.x/v3.x (`resourceFromAttributes` fallback), fail-soft (nunca derruba API), OTLP traces/metrics.
+- **Docker Compose correções**: indentação serviço `computer-use` (4e8b3d7), `chmod` restrito a `server/*.js` (41a3e73), leitura `server/` por usuário não-root (e216d1f).
+- **Rate limit síncrono restaurado** (c23c399) — corrige crash da API.
+- **Cost Dashboard (FinOps)** — token/USD tracking por provider/conversa/run (migração v31 `cost_entries`).
+- **Computer Use Tool** — at-spi2/pyautogui sandboxed desktop automation (profile `computer-use`, migração v30 `computer_use_sessions`).
+- **Dependências**: `nodemailer` 10.1.4 (GHSA fixes), `pillow` 13.0.0, npm/yarn group updates.
+
+### Migrações de Schema (v29-v31 definidas, v28 aplicado em produção)
+
+- **v29**: `service_tokens.expires_at` (nullable, aditiva) — expiração 90 dias default, NULL = legacy sem expiração.
+- **v30**: `computer_use_sessions` — sessões automação desktop com ownership.
+- **v31**: `cost_entries` — FinOps LLM cost tracking por provider/conversa/run.
+
+### Validação
+
+- Backend **868/868 PASS** — revalidado em 2026-11-07 com `node --test tests/*.test.mjs` e `JARVIS_DATA_DIR` isolado (o total anterior de 859 estava desatualizado).
+- Frontend: contagem **não revalidada** em 2026-11-07 (o número anterior de 198 não foi reconferido nesta data).
+- Container `healthy` na imagem `1.11.0` (commit `f18eeef`); `/api/health` → `schemaVersion: 31`; `/projeto` e `/custos` → HTTP 200.
+- CSP de painel e API presentes; telemetria OpenTelemetry v3 iniciada.
+
+### Correções pós-release — 2026-11-07
+
+- **Diagnósticos**: `computer_use` estava em `TOOL_DEFS` sem entrada em `TOOL_META`, o que fazia `buildInventory` lançar `DiagnosticsError` (endpoint `/api/diagnostics` inoperante) e quebrava 20 testes. Metadado adicionado e contagem fixa do teste atualizada — suíte voltou a **868/868**.
+- **Schema**: migrações v29, v30 e v31 confirmadas **aplicadas** em produção (`user_version = 31`, `service_tokens.expires_at`, `computer_use_sessions`, `cost_entries`).
+- **Docs**: badge de schema corrigido de 28 para 31 no `README.md` e `docs/INDICE.md`; aviso de atualização no topo de `RECONCILIACAO_PROJETO.md`.
+- **Operação**: `restart: always` no compose e nos containers; restauração em ordem de dependência (`scripts/restore-containers.sh`).
+
+---
+
 ## [1.10.0] — 2026-10-30
 
 ### Adicionado

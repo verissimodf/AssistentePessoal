@@ -16,7 +16,7 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 
 | Documento                                                                    | Para quê                                                                        |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [`ARQUITETURA.md`](ARQUITETURA.md)                                           | topologia, componentes, fluxos (incl. streaming), confiança e dados (schema 28) |
+| [`ARQUITETURA.md`](ARQUITETURA.md)                                           | topologia, componentes, fluxos (incl. streaming), confiança e dados (schema 31) |
 | [`CONFIGURACAO.md`](CONFIGURACAO.md)                                         | variáveis, provedores, integrações, canais e voz (inclui AgentMail)             |
 | [`OPERACAO-FILA-STT-OAUTH-RETENCAO.md`](OPERACAO-FILA-STT-OAUTH-RETENCAO.md) | operação da fila, retenção, OAuth e STT local                                   |
 | [`PAINEL.md`](PAINEL.md)                                                     | áreas administrativas do painel (ledger de execução)                            |
@@ -28,7 +28,7 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | ---------------------------------------------------------------- | --------------------------------------------------- |
 | [`SECURITY.md`](../SECURITY.md)                                  | política de segurança e reporte de vulnerabilidades |
 | [`OPERACAO-SLO-E-INCIDENTES.md`](OPERACAO-SLO-E-INCIDENTES.md)   | SLOs propostos, alertas e runbook de incidentes     |
-| [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (schema 28)   |
+| [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (schema 31)   |
 | [`deploy/BACKUP-RESTORE.md`](../deploy/BACKUP-RESTORE.md)        | runbook operacional de backup/restore               |
 | [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | release, build, verificação e rollback              |
 | [`D_REC.md`](D_REC.md)                                           | recuperação de acesso, titularidade e expurgo       |
