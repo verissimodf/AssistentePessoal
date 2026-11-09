@@ -50,7 +50,8 @@ services:
 
   minio:
     restart: unless-stopped
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    # MinIO saiu do Docker Hub em 2025; `pgsty/minio` é o espelho comunitário mantido.
+    image: pgsty/minio:${MINIO_VERSION:-latest}
     environment:
       MINIO_BROWSER_REDIRECT_URL: ${APPFLOWY_BASE_URL}/minio
       MINIO_ROOT_USER: ${APPFLOWY_S3_ACCESS_KEY:?defina APPFLOWY_S3_ACCESS_KEY}
@@ -79,8 +80,9 @@ services:
       retries: 12
       start_period: 40s
     environment:
-      GOTRUE_ADMIN_EMAIL: ${GOTRUE_ADMIN_EMAIL:?defina GOTRUE_ADMIN_EMAIL}
-      GOTRUE_ADMIN_PASSWORD: ${GOTRUE_ADMIN_PASSWORD:?defina GOTRUE_ADMIN_PASSWORD}
+      # Admin inicial: criado UMA vez por comando manual (ver docs/SERVICOS_EXTERNOS.md).
+      # Deixar GOTRUE_ADMIN_* aqui faz o entrypoint tentar criar a cada start e falhar
+      # quando o schema `auth` não está no search_path.
       GOTRUE_DISABLE_SIGNUP: ${GOTRUE_DISABLE_SIGNUP:-false}
       GOTRUE_SITE_URL: appflowy-flutter://
       GOTRUE_URI_ALLOW_LIST: "**"
@@ -90,6 +92,8 @@ services:
       GOTRUE_DB_DRIVER: postgres
       API_EXTERNAL_URL: ${APPFLOWY_BASE_URL}/gotrue
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-postgres}
+      # Este build do GoTrue lê a conexão de GOTRUE_DB_DATABASE_URL.
+      GOTRUE_DB_DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-postgres}
       PORT: "9999"
       GOTRUE_MAILER_AUTOCONFIRM: "true"
       GOTRUE_SMTP_MAX_FREQUENCY: 1ns
