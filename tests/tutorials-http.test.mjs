@@ -1,7 +1,7 @@
 // HTTP end-to-end do tutorial: upload MP4, pipeline, prévia com Range e isolamento.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -15,12 +15,17 @@ process.env.TUTORIAL_FIXTURE = "1";
 const { createApp } = await import("../server/index.js");
 const { auth } = await import("../server/db.js");
 
+const HAS_FFMPEG = spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status === 0;
+const maybe = (title, fn) =>
+  HAS_FFMPEG ? test(title, fn) : test(title, { skip: "ffmpeg ausente" }, fn);
+
 const PW = "senha-muito-forte-1";
 const ORIGIN = "http://localhost:8080";
 const video = join(dir, "synthetic.mp4");
 let server, base, session;
 
 before(async () => {
+  if (!HAS_FFMPEG) return;
   execFileSync(
     "ffmpeg",
     [
@@ -67,14 +72,16 @@ before(async () => {
   };
 });
 
-after(() => server.close());
+after(() => {
+  if (server) server.close();
+});
 
 const get = (path, headers = {}) =>
   fetch(base + path, {
     headers: { origin: ORIGIN, cookie: session.cookie, ...headers },
   });
 
-test("upload multipart cria tutorial e pipeline fica ready", async () => {
+maybe("upload multipart cria tutorial e pipeline fica ready", async () => {
   const form = new FormData();
   form.append("file", new Blob([readFileSync(video)], { type: "video/mp4" }), "aula.mp4");
   const created = await fetch(`${base}/api/tutorials`, {
@@ -106,7 +113,7 @@ test("upload multipart cria tutorial e pipeline fica ready", async () => {
   assert.equal(JSON.stringify(job).includes(dir), false, "caminho interno não exposto");
 });
 
-test("prévia autenticada responde Range e 416 explícito", async () => {
+maybe("prévia autenticada responde Range e 416 explícito", async () => {
   const list = await get("/api/tutorials");
   assert.equal(list.status, 200);
   const id = (await list.json()).tutorials[0].id;
@@ -118,13 +125,13 @@ test("prévia autenticada responde Range e 416 explícito", async () => {
   assert.equal(bad.status, 416);
 });
 
-test("tutorial exige sessão e não vaza para anônimo", async () => {
+maybe("tutorial exige sessão e não vaza para anônimo", async () => {
   const list = await fetch(`${base}/api/tutorials`, { headers: { origin: ORIGIN } });
   assert.equal(list.status, 401);
   assert.equal((await get("/api/tutorials/nao-existe")).status, 404);
 });
 
-test("/tutorial no chat respeita media:generate (token só com chat é negado)", async () => {
+maybe("/tutorial no chat respeita media:generate (token só com chat é negado)", async () => {
   const reauth = await fetch(`${base}/api/auth/reauth`, {
     method: "POST",
     headers: {

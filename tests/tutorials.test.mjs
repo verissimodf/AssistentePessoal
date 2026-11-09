@@ -2,7 +2,7 @@
 // Usa um MP4 sintético (ffmpeg) e fixture de STT quando o serviço whisper não está disponível.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,11 +23,16 @@ const {
   tutorialSlashCommand,
 } = await import("../server/tutorials.js");
 
+const HAS_FFMPEG = spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status === 0;
+const maybe = (title, fn) =>
+  HAS_FFMPEG ? test(title, fn) : test(title, { skip: "ffmpeg ausente" }, fn);
+
 const A = "adm-tutorial-a";
 const B = "adm-tutorial-b";
 const video = join(dir, "synthetic.mp4");
 
 before(() => {
+  if (!HAS_FFMPEG) return;
   const at = new Date().toISOString();
   const ins = db.prepare(
     "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
@@ -64,7 +69,7 @@ after(() => {
   // O diretório temporário é descartável; não apagamos dados de produção.
 });
 
-test("slash command /tutorial é determinístico", () => {
+maybe("slash command /tutorial é determinístico", () => {
   assert.deepEqual(tutorialSlashCommand("/tutorial status abc"), {
     action: "status",
     id: "abc",
@@ -78,7 +83,7 @@ test("slash command /tutorial é determinístico", () => {
   assert.equal(tutorialSlashCommand("/tutoriais x"), null);
 });
 
-test("MP4 sintético gera pacote com transcrição, capítulos e rascunhos", async () => {
+maybe("MP4 sintético gera pacote com transcrição, capítulos e rascunhos", async () => {
   const job = saveTutorialUpload(A, {
     buffer: readFileSync(video),
     name: "aula.mp4",
@@ -107,7 +112,7 @@ test("MP4 sintético gera pacote com transcrição, capítulos e rascunhos", asy
   assert.equal(existsSync(join(artifactDir, "transcript.vtt")), true);
 });
 
-test("ownership: outro admin não lê nem baixa a fonte", () => {
+maybe("ownership: outro admin não lê nem baixa a fonte", () => {
   const mine = listTutorialJobs(A);
   assert.equal(mine.length, 1);
   assert.equal(listTutorialJobs(B).length, 0);
@@ -116,7 +121,7 @@ test("ownership: outro admin não lê nem baixa a fonte", () => {
   assert.equal(tutorialSourceFile(A, mine[0].id).size > 0, true);
 });
 
-test("recuperação marca processing interrompido como failed", () => {
+maybe("recuperação marca processing interrompido como failed", () => {
   const job = saveTutorialUpload(A, {
     buffer: readFileSync(video),
     name: "interrompido.mp4",
