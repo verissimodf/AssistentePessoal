@@ -12,9 +12,9 @@ process.env.JARVIS_DATA_DIR = dir;
 process.env.JARVIS_NO_LISTEN = "1";
 
 const { createApp } = await import("../server/index.js");
-const { auth } = await import("../server/db.js");
+const { auth, db } = await import("../server/db.js");
 const { updateSettings } = await import("../server/settings.js");
-const { rememberMptTask } = await import("../server/tools.js");
+const { rememberMptTask, callTool } = await import("../server/tools.js");
 
 const PW = "senha-muito-forte-1";
 const ORIGIN = "http://localhost:8080";
@@ -205,4 +205,22 @@ test("/video <tema> :: <roteiro> gera pelo chat sem LLM", async () => {
   const sent = upstreamCalls.filter((c) => c.url.endsWith("/api/v1/videos")).at(-1);
   assert.equal(sent.body.video_subject, "Pausa ativa");
   assert.equal(sent.body.video_script, "Inspire por quatro segundos e expire por seis.");
+});
+
+test("publicação permanece não suportada e não enfileira aprovação", async () => {
+  const before = db.prepare("SELECT COUNT(*) AS n FROM approvals").get().n;
+  const ctx = {
+    autonomy: "full",
+    pending: [],
+    principal: {
+      type: "service",
+      tokenId: "publish-test",
+      adminId,
+      scopes: ["media:publish"],
+    },
+  };
+  const out = await callTool("moneyprinter_publish", { task_id: "t-video" }, ctx);
+  assert.match(out, /não suportada/i);
+  assert.equal(ctx.pending.length, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM approvals").get().n, before);
 });
