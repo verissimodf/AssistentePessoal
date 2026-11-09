@@ -22,6 +22,7 @@ const server = createServer((req, res) => {
   });
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
+server.unref();
 const { port } = server.address();
 process.env.STUDIO_SD_URL = `http://127.0.0.1:${port}`;
 

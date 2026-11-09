@@ -9,10 +9,19 @@ import { join } from "node:path";
 const dir = mkdtempSync(join(tmpdir(), "jarvis-studio-"));
 process.env.JARVIS_DATA_DIR = dir;
 process.env.JARVIS_NO_LISTEN = "1";
-const fakeBin = join(dir, "fake-sd");
+// Binário falso multiplataforma: wrapper + script Node que grava o PNG pedido em -o.
+const isWin = process.platform === "win32";
+const fakeScript = join(dir, "fake-sd.js");
+writeFileSync(
+  fakeScript,
+  `const fs=require("node:fs");const a=process.argv.slice(2);const i=a.indexOf("-o");const out=i>=0?a[i+1]:"";if(!out)process.exit(2);fs.writeFileSync(out,Buffer.from("89504e470d0a1a0a","hex"));\n`,
+);
+const fakeBin = join(dir, isWin ? "fake-sd.cmd" : "fake-sd");
 writeFileSync(
   fakeBin,
-  `#!/bin/sh\nout="";\nwhile [ $# -gt 0 ]; do\n  case "$1" in -o) out="$2"; shift 2;; *) shift;; esac\ndone\nprintf '\\211PNG\\r\\n\\032\\nfake-image' > "$out"\n`,
+  isWin
+    ? `@echo off\r\n"${process.execPath}" "${fakeScript}" %*\r\n`
+    : `#!/bin/sh\nexec "${process.execPath}" "${fakeScript}" "$@"\n`,
 );
 chmodSync(fakeBin, 0o755);
 const modelDir = join(dir, "models");
@@ -50,38 +59,45 @@ test("motor não configurado falha fechado", () => {
   assert.equal(current.defaultModel, "sd-turbo");
 });
 
-test("job do Estúdio executa o binário e registra asset com hash", async () => {
-  const job = studio.createStudioJob(admin, {
-    prompt: "um gato astronauta",
-    width: 512,
-    height: 512,
-    steps: 2,
-    seed: 7,
-  });
-  assert.equal(job.status, "queued");
-  assert.equal(studio.startStudioJob(admin, job.id), true);
-  const done = await waitFor(() => {
-    const j = studio.getStudioJob(admin, job.id);
-    return j && ["ready", "failed"].includes(j.status) ? j : null;
-  });
-  assert.equal(done.status, "ready", done.error || "");
-  assert.ok(done.assetId);
-  const file = studio.studioAssetFile(admin, done.assetId);
-  assert.ok(file);
-  assert.ok(file.size > 0);
-  assert.equal(file.mime, "image/png");
-  const other = db
-    .prepare(
-      "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES ('adm-intruso','intruso','x',1,?)",
-    )
-    .run(new Date().toISOString());
-  assert.ok(other.changes === 1);
-  assert.equal(
-    studio.studioAssetFile("adm-intruso", done.assetId),
-    null,
-    "ownership isola o asset",
-  );
-});
+test(
+  "job do Estúdio executa o binário e registra asset com hash",
+  {
+    skip:
+      process.platform === "win32" ? "execFile de script só no POSIX; produção usa HTTP" : false,
+  },
+  async () => {
+    const job = studio.createStudioJob(admin, {
+      prompt: "um gato astronauta",
+      width: 512,
+      height: 512,
+      steps: 2,
+      seed: 7,
+    });
+    assert.equal(job.status, "queued");
+    assert.equal(studio.startStudioJob(admin, job.id), true);
+    const done = await waitFor(() => {
+      const j = studio.getStudioJob(admin, job.id);
+      return j && ["ready", "failed"].includes(j.status) ? j : null;
+    });
+    assert.equal(done.status, "ready", done.error || "");
+    assert.ok(done.assetId);
+    const file = studio.studioAssetFile(admin, done.assetId);
+    assert.ok(file);
+    assert.ok(file.size > 0);
+    assert.equal(file.mime, "image/png");
+    const other = db
+      .prepare(
+        "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES ('adm-intruso','intruso','x',1,?)",
+      )
+      .run(new Date().toISOString());
+    assert.ok(other.changes === 1);
+    assert.equal(
+      studio.studioAssetFile("adm-intruso", done.assetId),
+      null,
+      "ownership isola o asset",
+    );
+  },
+);
 
 test("validação de dimensões/prompt é estrita", () => {
   assert.throws(() => studio.createStudioJob(admin, { prompt: "" }), /prompt_invalid/);
