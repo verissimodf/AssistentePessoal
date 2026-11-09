@@ -59,6 +59,12 @@ export const MPT_FILE_TIMEOUT = positiveNumber(process.env.MPT_FILE_TIMEOUT, 120
 export const MPT_MAX_BYTES = positiveNumber(process.env.MPT_MAX_BYTES, 200 * 1024 * 1024);
 const MPT_TASK_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const MPT_FILE_PART = "([A-Za-z0-9._-]{1,128})";
+const MPT_ALLOWED_HOSTS = new Set(
+  String(process.env.MPT_ALLOWED_HOSTS || "moneyprinter-turbo,mpt")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean),
+);
 
 /**
  * Resolve o caminho de um arquivo do MPT para uma URL na origem configurada.
@@ -95,6 +101,9 @@ export function resolveMoneyPrinterFileUrl(
     throw new Error("invalid base url");
   }
   if (base.pathname !== "/" && base.pathname !== "") throw new Error("base url must be an origin");
+  if (!MPT_ALLOWED_HOSTS.has(base.hostname.toLowerCase())) {
+    throw new Error("base host not allowed");
+  }
 
   const path = asTaskFile ? `/${clean}` : `${MPT_API_PREFIX}/${kind}/${clean}`;
   return `${base.origin}${path}`;

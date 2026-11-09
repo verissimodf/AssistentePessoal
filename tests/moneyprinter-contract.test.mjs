@@ -321,6 +321,14 @@ test("proxy recusa base com caminho ou esquema não HTTP", async () => {
       }),
     /invalid base/,
   );
+  await assert.rejects(
+    () =>
+      fetchMoneyPrinterFile("/tasks/t1/final-1.mp4", {
+        taskId: "t1",
+        baseUrl: "https://evil.example",
+      }),
+    /host not allowed/,
+  );
 });
 
 test("URLs de download/stream respeitam o formato devolvido por task.videos", async () => {
