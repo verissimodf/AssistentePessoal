@@ -4,7 +4,7 @@
 // Nenhum token sai deste módulo; erros do provedor são normalizados em códigos.
 import { createHash, createHmac } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { DATA_DIR, db, now, uid, audit } from "./db.js";
+import { db, now, uid, audit } from "./db.js";
 import { assignNew, ownerOf } from "./ownership.js";
 import { deriveKey } from "./secret-crypto.js";
 import {

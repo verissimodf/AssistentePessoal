@@ -55,7 +55,6 @@ import {
   createStudioJob,
   getStudioJob,
   listStudioJobs,
-  cancelStudioJob,
   startStudioJob,
   studioStatus,
   StudioError,
