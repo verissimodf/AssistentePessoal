@@ -25,8 +25,10 @@ docker compose -f deploy/services/chatwoot.compose.yml logs -f chatwoot
 ```
 
 - Imagem oficial `chatwoot/chatwoot` (fixe a versão com `CHATWOOT_IMAGE` em produção).
-- Postgres 16 + Redis 7 com volumes próprios; uploads em `ACTIVE_STORAGE_SERVICE=local`.
-- A primeira subida executa as migrações do Rails; o healthcheck tem `start_period` de 120s.
+- Postgres **pgvector** + Redis 7 + `sidekiq`, com volumes próprios; uploads em
+  `ACTIVE_STORAGE_SERVICE=local`.
+- O serviço `chatwoot-init` roda `rails db:chatwoot_prepare` uma vez por subida; a UI só
+  inicia depois de `service_completed_successfully`.
 
 ## Cal.diy — http://127.0.0.1:3200
 
@@ -55,7 +57,23 @@ Serviços: nginx, postgres+pgvector, redis, minio, gotrue, appflowy_cloud, appfl
 appflowy_search, appflowy_web e admin_frontend. O `nginx` é HTTP (sem TLS) e o AI externo
 está desligado (`AI_ENABLED=false`). `GOTRUE_MAILER_AUTOCONFIRM=true` evita SMTP local.
 
-- O primeiro usuário é o `GOTRUE_ADMIN_EMAIL` gerado no `.env`.
+- MinIO saiu do Docker Hub em 2025: a stack usa o espelho comunitário `pgsty/minio`
+  (`MINIO_VERSION` para fixar).
+- O admin do GoTrue **não** é criado automaticamente (o entrypoint tenta a cada start e
+  falha sem `search_path=auth`). Crie uma única vez:
+
+```bash
+PW="$(grep '^POSTGRES_PASSWORD=' deploy/services/appflowy/.env | cut -d= -f2)"
+docker compose -f deploy/services/appflowy.compose.yml \
+  --env-file deploy/services/appflowy/.env run --rm --no-deps --entrypoint sh gotrue \
+  -c './auth admin createuser --admin --confirm "$GOTRUE_ADMIN_EMAIL" "$GOTRUE_ADMIN_PASSWORD"'
+```
+
+  Use as credenciais do `.env` (as mesmas variáveis existem lá) ou exporte-as no comando
+  com a URL de conexão contendo `?search_path=auth`.
+- O `appflowy_cloud` aplica as migrações SQL no primeiro start (por isso o healthcheck tem
+  tolerância maior); `appflowy_search` depende da função `af_search_tasks_enabled()` criada
+  por elas.
 - Versões das imagens vêm de `*_VERSION` (padrão `latest`); fixe-as após validar.
 - Recursos: ~4–6 GB de RAM em operação normal; o stack do JARVIS tem prioridade.
 
