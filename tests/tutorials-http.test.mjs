@@ -3,6 +3,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -121,4 +122,43 @@ test("tutorial exige sessão e não vaza para anônimo", async () => {
   const list = await fetch(`${base}/api/tutorials`, { headers: { origin: ORIGIN } });
   assert.equal(list.status, 401);
   assert.equal((await get("/api/tutorials/nao-existe")).status, 404);
+});
+
+test("/tutorial no chat respeita media:generate (token só com chat é negado)", async () => {
+  const reauth = await fetch(`${base}/api/auth/reauth`, {
+    method: "POST",
+    headers: {
+      origin: ORIGIN,
+      cookie: session.cookie,
+      "x-jarvis-csrf": session.csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ password: PW }),
+  });
+  assert.equal(reauth.status, 200);
+  const created = await fetch(`${base}/api/auth/tokens`, {
+    method: "POST",
+    headers: {
+      origin: ORIGIN,
+      cookie: session.cookie,
+      "x-jarvis-csrf": session.csrf,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ name: "chat-only", scopes: ["chat"] }),
+  });
+  assert.equal(created.status, 200);
+  const { token } = await created.json();
+  const chat = await fetch(`${base}/api/chat`, {
+    method: "POST",
+    headers: {
+      origin: ORIGIN,
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ message: "/tutorial aula.mp4", clientMsgId: randomUUID() }),
+  });
+  assert.equal(chat.status, 200);
+  const body = await chat.json();
+  assert.match(body.reply, /Permissão negada/);
+  assert.match(body.reply, /media:generate/);
 });

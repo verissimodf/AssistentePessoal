@@ -26,6 +26,8 @@ services:
       JARVIS_COOKIE_SECURE: ""
       JARVIS_MAX_UPLOAD: "52428800"
       TUTORIAL_FIXTURE: "1"
+      TUTORIAL_LANGUAGE: "en"
+      JARVIS_STT_URL: "http://stt:8080"
       # Sem MPT nesta homologação; a integração fica desabilitada e o tutorial usa ffmpeg local.
       MPT_API_URL: "http://127.0.0.1:9"
     ports:
@@ -49,6 +51,34 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+
+  # Whisper.cpp local, CPU, sem porta de host. Modelo é montado read-only do host.
+  stt:
+    profiles: ["stt"]
+    build:
+      context: .
+      dockerfile: Dockerfile.stt
+    image: assistente-pessoal-stt:whisper-cpu-staging
+    container_name: assistente-pessoal-stt-staging
+    restart: "no"
+    cpus: 4.0
+    mem_limit: 6g
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,noexec,nosuid,nodev
+    environment:
+      WHISPER_MODEL: /models/ggml-small.bin
+      WHISPER_THREADS: "4"
+    volumes:
+      - /opt/laytech-ai/AssistentePessoal/data/whisper-models:/models:ro
+    networks:
+      staging-internal:
+        aliases: [stt]
 
 volumes:
   staging-data:

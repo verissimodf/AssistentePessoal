@@ -51,8 +51,12 @@ export function getTaskOwnership(taskId) {
  */
 // Prefixo real da API do MoneyPrinterTurbo (app/controllers/v1/base.py).
 const MPT_API_PREFIX = "/api/v1";
-export const MPT_FILE_TIMEOUT = Number(process.env.MPT_FILE_TIMEOUT || 30000);
-export const MPT_MAX_BYTES = Number(process.env.MPT_MAX_BYTES || 200 * 1024 * 1024);
+const positiveNumber = (value, fallback) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+export const MPT_FILE_TIMEOUT = positiveNumber(process.env.MPT_FILE_TIMEOUT, 120_000);
+export const MPT_MAX_BYTES = positiveNumber(process.env.MPT_MAX_BYTES, 200 * 1024 * 1024);
 const MPT_TASK_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const MPT_FILE_PART = "([A-Za-z0-9._-]{1,128})";
 
@@ -110,32 +114,26 @@ export async function fetchMoneyPrinterFile(
   if (range) headers.Range = String(range);
   if (process.env.MPT_API_KEY) headers["x-api-key"] = process.env.MPT_API_KEY;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), MPT_FILE_TIMEOUT);
-  const onAbort = () => controller.abort();
-  if (signal) signal.addEventListener("abort", onAbort, { once: true });
-  try {
-    const response = await fetch(url, {
-      headers,
-      redirect: "manual",
-      signal: controller.signal,
-    });
-    if (response.status >= 300 && response.status < 400) {
-      throw new Error("redirect not allowed");
-    }
-    const length = Number(response.headers?.get?.("content-length"));
-    if (Number.isFinite(length) && length > MPT_MAX_BYTES) {
-      throw new Error("file too large");
-    }
-    const type = String(response.headers?.get?.("content-type") || "");
-    if (type && !/^(video\/|audio\/|application\/octet-stream)/i.test(type)) {
-      throw new Error("unsupported media type");
-    }
-    return response;
-  } finally {
-    clearTimeout(timer);
-    if (signal) signal.removeEventListener("abort", onAbort);
+  // O timeout cobre também a leitura do corpo; o sinal do caller (res.close) aborta o stream.
+  const timeout = AbortSignal.timeout(MPT_FILE_TIMEOUT);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const response = await fetch(url, {
+    headers,
+    redirect: "manual",
+    signal: combined,
+  });
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error("redirect not allowed");
   }
+  const length = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(length) && length > MPT_MAX_BYTES) {
+    throw new Error("file too large");
+  }
+  const type = String(response.headers?.get?.("content-type") || "");
+  if (type && !/^(video\/|audio\/|application\/octet-stream)/i.test(type)) {
+    throw new Error("unsupported media type");
+  }
+  return response;
 }
 
 export class MoneyPrinterClient {

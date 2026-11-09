@@ -16,6 +16,7 @@ MP4 → ffprobe (duração/dimensões) → ffmpeg (áudio 16 kHz mono MP3)
 Se o STT local não responder e `TUTORIAL_FIXTURE=1`, o pacote é gerado com uma
 transcrição **fixture** e `engine.transcript = "fixture"`. Isso é explícito no JSON;
 nunca é apresentado como execução real. Para exigir STT real, use `TUTORIAL_FIXTURE=0`.
+O idioma do STT é `TUTORIAL_LANGUAGE` (`pt` por padrão).
 
 ## Interface HTTP
 

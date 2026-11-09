@@ -852,6 +852,22 @@ function runTutorialCommand(cmd, principal) {
   if (!cmd || cmd.action === "help" || cmd.action === "invalid") {
     return { reply: TUTORIAL_USAGE, reasoning: "", tools: [], pending: [] };
   }
+  if (cmd.action === "status" && !can(principal, "media:read")) {
+    return {
+      reply: 'Permissão negada: falta o escopo "media:read".',
+      reasoning: "",
+      tools: [],
+      pending: [],
+    };
+  }
+  if (cmd.action === "create" && !can(principal, "media:generate")) {
+    return {
+      reply: 'Permissão negada: falta o escopo "media:generate".',
+      reasoning: "",
+      tools: [],
+      pending: [],
+    };
+  }
   if (cmd.action === "status") {
     const job = getTutorialJob(adminId, cmd.id);
     if (!job) {

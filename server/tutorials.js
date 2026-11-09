@@ -16,7 +16,13 @@ const ROOT = join(DATA_DIR, "tutorials");
 const INBOX = join(ROOT, "inbox");
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
-const MAX_SECONDS = Number(process.env.TUTORIAL_MAX_SECONDS || 600);
+const MAX_SECONDS = (() => {
+  const n = Number(process.env.TUTORIAL_MAX_SECONDS || 600);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 3600) : 600;
+})();
+const TUTORIAL_LANGUAGE = ["pt", "en", "es", "auto"].includes(process.env.TUTORIAL_LANGUAGE)
+  ? process.env.TUTORIAL_LANGUAGE
+  : "pt";
 const FIXTURE = process.env.TUTORIAL_FIXTURE !== "0";
 const running = new Set();
 
@@ -285,7 +291,7 @@ async function transcribe(path, adminId, duration) {
   const buffer = readFileSync(path);
   try {
     const result = await transcribeAudio(adminId, new Blob([buffer], { type: "audio/mpeg" }), {
-      language: "pt",
+      language: TUTORIAL_LANGUAGE,
       verbose: true,
     });
     const segments =
@@ -409,7 +415,7 @@ export function buildTutorialPackage({ segments, duration, source, engine }) {
       text: `${title}\n\n${summary}\n\n${hashtags.join(" ")}`,
       hashtags,
     },
-    transcript: { language: "pt", engine: engine.engine, fixture: !!engine.fixture },
+    transcript: { language: TUTORIAL_LANGUAGE, engine: engine.engine, fixture: !!engine.fixture },
     skills: {
       referenced: TUTORIAL_SKILLS,
       available: availableEditorialSkills(),
