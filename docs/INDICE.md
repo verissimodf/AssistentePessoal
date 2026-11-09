@@ -24,14 +24,14 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 
 ## Operação e segurança
 
-| Documento                                                        | Para quê                                            |
-| ---------------------------------------------------------------- | --------------------------------------------------- |
-| [`SECURITY.md`](../SECURITY.md)                                  | política de segurança e reporte de vulnerabilidades |
-| [`OPERACAO-SLO-E-INCIDENTES.md`](OPERACAO-SLO-E-INCIDENTES.md)   | SLOs propostos, alertas e runbook de incidentes     |
-| [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (schema 32)   |
-| [`deploy/BACKUP-RESTORE.md`](../deploy/BACKUP-RESTORE.md)        | runbook operacional de backup/restore               |
+| Documento                                                        | Para quê                                                                  |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [`SECURITY.md`](../SECURITY.md)                                  | política de segurança e reporte de vulnerabilidades                       |
+| [`OPERACAO-SLO-E-INCIDENTES.md`](OPERACAO-SLO-E-INCIDENTES.md)   | SLOs propostos, alertas e runbook de incidentes                           |
+| [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (schema 32)                         |
+| [`deploy/BACKUP-RESTORE.md`](../deploy/BACKUP-RESTORE.md)        | runbook operacional de backup/restore                                     |
 | [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | runbook vigente 1.11.0/schema 32: requisitos, build, validação e rollback |
-| [`D_REC.md`](D_REC.md)                                           | recuperação de acesso, titularidade e expurgo       |
+| [`D_REC.md`](D_REC.md)                                           | recuperação de acesso, titularidade e expurgo                             |
 
 ## Integrações
 
@@ -70,6 +70,17 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | [`evolution/phase-3/README.md`](evolution/phase-3/README.md) | Fase 3 — Workflow & Behavior Studio: motor durável, aprovações D9, policy engine e studios                                  |
 | [`evolution/phase-4/README.md`](evolution/phase-4/README.md) | Fase 4 — Deep Research & Learning: investigação com evidências verbatim, relatórios e jornadas de aprendizagem              |
 | [`evolution/phase-5/README.md`](evolution/phase-5/README.md) | Fase 5 — Computer Intelligence: sessões de navegador, planos com D9, verificação e memória procedural                       |
+
+## Mídia, Estúdio e serviços externos
+
+| Documento                                      | Para quê                                                                                      |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [`ESTUDIO_E_SOCIAL.md`](ESTUDIO_E_SOCIAL.md)   | Estúdio local (sd-server), publicação D9 YouTube/Instagram, OAuth, métricas e falhas fechadas |
+| [`TUTORIAL_LOCAL.md`](TUTORIAL_LOCAL.md)       | pipeline de tutorial (MP4 → transcrição → pacote editorial → galeria)                         |
+| [`MEDIA_SANDBOX.md`](MEDIA_SANDBOX.md)         | sandbox de mídia (ffmpeg/ffprobe sem egress, token e arquivos read-only)                      |
+| [`SECURITY_MEDIA.md`](SECURITY_MEDIA.md)       | limites de segurança da frente de mídia                                                       |
+| [`CAP_GRAVACAO.md`](CAP_GRAVACAO.md)           | instalação do Cap Desktop e situação real da captura no host                                  |
+| [`SERVICOS_EXTERNOS.md`](SERVICOS_EXTERNOS.md) | stacks isolados de Chatwoot, Cal.diy e AppFlowy (portas, segredos e operação)                 |
 
 ## Histórico
 
