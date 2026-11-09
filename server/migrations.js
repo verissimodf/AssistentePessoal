@@ -2657,6 +2657,234 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       },
     ],
   },
+  {
+    // Fase 2–5: Estúdio de imagem (stable-diffusion.cpp), publicação social com D9
+    // (YouTube/Instagram) e ampliação dos providers OAuth. O CHECK de provider é refeito
+    // preservando as conexões existentes; account_label existe porque YouTube devolve o
+    // nome do canal e Instagram o @usuário — nenhum dos dois expõe e-mail.
+    version: 34,
+    name: "studio + social: youtube/instagram oauth, studio jobs/assets, social posts",
+    sql: (db) => {
+      // SQLite não altera CHECK: reconstruímos as tabelas copiando as linhas.
+      const hasStates = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='oauth_states'")
+        .get();
+      const hasConnections = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='oauth_connections'")
+        .get();
+      const statesCopy = hasStates
+        ? `INSERT INTO oauth_states (state_hash,admin_id,provider,encrypted_verifier,include_send,expires_at,created_at)
+           SELECT state_hash,admin_id,provider,encrypted_verifier,include_send,expires_at,created_at FROM oauth_states_v33;`
+        : "";
+      const connectionsCopy = hasConnections
+        ? `INSERT INTO oauth_connections (id,provider,provider_user_id,email,account_label,encrypted_refresh_token,scopes,status,created_at,updated_at)
+           SELECT id,provider,provider_user_id,email,email,encrypted_refresh_token,scopes,status,created_at,updated_at FROM oauth_connections_v33;`
+        : "";
+      return `
+DROP INDEX IF EXISTS idx_oauth_states_expiry;
+${hasStates ? "ALTER TABLE oauth_states RENAME TO oauth_states_v33;" : ""}
+CREATE TABLE IF NOT EXISTS oauth_states (
+  state_hash TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL REFERENCES admins(id),
+  provider TEXT NOT NULL CHECK (provider IN ('google','microsoft','youtube','instagram')),
+  encrypted_verifier TEXT NOT NULL,
+  include_send INTEGER NOT NULL DEFAULT 0 CHECK (include_send IN (0,1)),
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+${statesCopy}
+${hasStates ? "DROP TABLE oauth_states_v33;" : ""}
+CREATE INDEX IF NOT EXISTS idx_oauth_states_expiry ON oauth_states(expires_at);
+
+${hasConnections ? "ALTER TABLE oauth_connections RENAME TO oauth_connections_v33;" : ""}
+CREATE TABLE IF NOT EXISTS oauth_connections (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL CHECK (provider IN ('google','microsoft','youtube','instagram')),
+  provider_user_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  account_label TEXT NOT NULL DEFAULT '',
+  encrypted_refresh_token TEXT NOT NULL,
+  scopes TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('connected','reconnect')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+${connectionsCopy}
+${hasConnections ? "DROP TABLE oauth_connections_v33;" : ""}
+
+CREATE TABLE IF NOT EXISTS studio_jobs (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  provider TEXT NOT NULL DEFAULT 'sd_cpp' CHECK (provider IN ('sd_cpp')),
+  model TEXT NOT NULL,
+  prompt TEXT NOT NULL,
+  negative_prompt TEXT NOT NULL DEFAULT '',
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  steps INTEGER NOT NULL,
+  seed INTEGER,
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','processing','ready','failed','cancelled')),
+  asset_id TEXT,
+  engine_json TEXT NOT NULL DEFAULT '{}',
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  completed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_studio_jobs_owner ON studio_jobs(owner_admin_id, created_at);
+
+CREATE TABLE IF NOT EXISTS studio_assets (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  job_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('image','video')),
+  name TEXT NOT NULL,
+  path TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  bytes INTEGER NOT NULL DEFAULT 0,
+  width INTEGER,
+  height INTEGER,
+  sha256 TEXT,
+  meta_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_studio_assets_owner ON studio_assets(owner_admin_id, created_at);
+
+CREATE TABLE IF NOT EXISTS social_posts (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  provider TEXT NOT NULL CHECK (provider IN ('youtube','instagram')),
+  format TEXT NOT NULL CHECK (format IN ('video','reel','image')),
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  source_kind TEXT NOT NULL CHECK (source_kind IN ('tutorial','studio_asset','media_task')),
+  source_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','pending_approval','approved','publishing','published','failed','cancelled')),
+  approval_id TEXT,
+  external_id TEXT,
+  external_url TEXT,
+  error TEXT,
+  metrics_json TEXT NOT NULL DEFAULT '{}',
+  published_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_social_posts_owner ON social_posts(owner_admin_id, updated_at);
+
+DROP TRIGGER IF EXISTS trg_ownership_immutable;
+DROP INDEX IF EXISTS idx_ownership_owner;
+ALTER TABLE ownership RENAME TO ownership_v34;
+CREATE TABLE ownership (
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','kh_library','kh_notebook','kh_source','wf_definition','wf_run','wf_policy','research_project','learn_project','ci_session','ci_procedure','mm_session','pr_rule','if_integration','cal_account','media_task','tutorial_job','studio_job','studio_asset','social_post')),
+  resource_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  assigned_at TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
+  PRIMARY KEY (resource_type, resource_id)
+);
+INSERT INTO ownership SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v34;
+DROP TABLE ownership_v34;
+CREATE INDEX idx_ownership_owner ON ownership(owner_admin_id, resource_type);
+CREATE TRIGGER trg_ownership_immutable BEFORE UPDATE ON ownership
+BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
+`;
+    },
+    expect: [
+      {
+        table: "oauth_connections",
+        type: "table",
+        columns: [
+          "id",
+          "provider",
+          "provider_user_id",
+          "email",
+          "account_label",
+          "encrypted_refresh_token",
+          "scopes",
+          "status",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "studio_jobs",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "provider",
+          "model",
+          "prompt",
+          "negative_prompt",
+          "width",
+          "height",
+          "steps",
+          "seed",
+          "status",
+          "asset_id",
+          "engine_json",
+          "error",
+          "created_at",
+          "updated_at",
+          "completed_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "studio_assets",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "job_id",
+          "kind",
+          "name",
+          "path",
+          "mime",
+          "bytes",
+          "width",
+          "height",
+          "sha256",
+          "meta_json",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "social_posts",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "provider",
+          "format",
+          "title",
+          "description",
+          "tags_json",
+          "source_kind",
+          "source_id",
+          "status",
+          "approval_id",
+          "external_id",
+          "external_url",
+          "error",
+          "metrics_json",
+          "published_at",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "ownership",
+        type: "table",
+        columns: ["resource_type", "resource_id", "owner_admin_id", "assigned_at", "origin"],
+        primaryKey: ["resource_type", "resource_id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

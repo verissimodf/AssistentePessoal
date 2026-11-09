@@ -1,0 +1,88 @@
+# Cal.diy (AGPL fork do Cal.com) — build local, rede/volumes/porta próprios.
+#
+# A imagem `calcom/cal.diy` NÃO está publicada em registry público (verificado por
+# `docker manifest inspect` em 2026-11-09). Por isso o serviço usa `build:` a partir do
+# checkout fixado em ./cal.diy (rode `deploy/services/setup.sh`).
+#
+# Uso:
+#   ./deploy/services/setup.sh caldiy
+#   cp deploy/services/.env.services.example deploy/services/.env.services
+#   docker compose -f deploy/services/caldiy.compose.yml --env-file deploy/services/.env.services up -d --build
+# Painel: http://127.0.0.1:3200
+name: jarvis-caldiy
+
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: caldiy
+      POSTGRES_PASSWORD: ${CALDIY_POSTGRES_PASSWORD:?defina CALDIY_POSTGRES_PASSWORD}
+      POSTGRES_DB: caldiy
+    volumes:
+      - caldiy-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U caldiy -d caldiy"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [caldiy-internal]
+    security_opt: [no-new-privileges:true]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - caldiy-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [caldiy-internal]
+    security_opt: [no-new-privileges:true]
+
+  caldiy:
+    build:
+      context: ./cal.diy
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_WEBAPP_URL: ${CALDIY_WEBAPP_URL:-http://127.0.0.1:3200}
+        NEXT_PUBLIC_API_V2_URL: ${CALDIY_WEBAPP_URL:-http://127.0.0.1:3200}/api/v2
+        NEXT_PUBLIC_LICENSE_CONSENT: agree
+    image: jarvis-caldiy:local
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_WEBAPP_URL: ${CALDIY_WEBAPP_URL:-http://127.0.0.1:3200}
+      NEXT_PUBLIC_API_V2_URL: ${CALDIY_WEBAPP_URL:-http://127.0.0.1:3200}/api/v2
+      DATABASE_URL: postgresql://caldiy:${CALDIY_POSTGRES_PASSWORD:?defina CALDIY_POSTGRES_PASSWORD}@database:5432/caldiy
+      DATABASE_DIRECT_URL: postgresql://caldiy:${CALDIY_POSTGRES_PASSWORD:?defina CALDIY_POSTGRES_PASSWORD}@database:5432/caldiy
+      REDIS_URL: redis://redis:6379
+      NEXTAUTH_SECRET: ${CALDIY_NEXTAUTH_SECRET:?defina CALDIY_NEXTAUTH_SECRET}
+      CALENDSO_ENCRYPTION_KEY: ${CALDIY_ENCRYPTION_KEY:?defina CALDIY_ENCRYPTION_KEY}
+      NEXT_PUBLIC_LICENSE_CONSENT: agree
+      CALCOM_TELEMETRY_DISABLED: "1"
+    ports:
+      - "127.0.0.1:${CALDIY_PORT:-3200}:3000"
+    networks: [caldiy-internal]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 15
+      start_period: 180s
+
+networks:
+  caldiy-internal:
+    driver: bridge
+
+volumes:
+  caldiy-postgres:
+  caldiy-redis:

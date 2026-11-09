@@ -156,6 +156,29 @@
 @utility text-glow {
   text-shadow: 0 0 18px var(--glow);
 }
+/* Moldura holográfica do Estúdio: varredura sutil (scanlines) + halo. Puramente decorativa;
+   sem animação sob prefers-reduced-motion. */
+@utility holo-frame {
+  box-shadow:
+    inset 0 0 0 1px oklch(0.82 0.14 205 / 18%),
+    inset 0 0 48px -18px var(--glow),
+    0 0 32px -18px var(--glow);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      oklch(0.82 0.14 205 / 6%) 0px,
+      oklch(0.82 0.14 205 / 6%) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+    opacity: 0.55;
+  }
+}
 
 /* Multimodal Studio avatar (Fase 6): animações puras em CSS para os estados do avatar.
    Sob prefers-reduced-motion as animações param e o fallback estático (cor/forma

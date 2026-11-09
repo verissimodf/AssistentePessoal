@@ -51,6 +51,26 @@ import {
   getMediaTaskByExternalId,
   mediaTaskOwnedBy,
 } from "./media-tasks.js";
+import {
+  createStudioJob,
+  getStudioJob,
+  listStudioJobs,
+  cancelStudioJob,
+  startStudioJob,
+  studioStatus,
+  StudioError,
+} from "./studio.js";
+import {
+  createSocialPost,
+  getSocialPost,
+  listSocialPosts,
+  socialFingerprint,
+  markPostPending,
+  cancelPendingPost,
+  publishSocialPost,
+  refreshSocialMetrics,
+  SocialError,
+} from "./social.js";
 
 export const TOOL_DEFS = {
   web_search: {
@@ -232,6 +252,52 @@ export const TOOL_DEFS = {
     description:
       "Obtém a URL autenticada de preview/stream do JARVIS para o vídeo. O JARVIS valida ownership e faz proxy com Range requests.",
     params: { task_id: "string", file_index: "number" },
+  },
+  studio_generate: {
+    description:
+      "Gera uma imagem de forma local (stable-diffusion.cpp) no Estúdio. Retorna o id do job; nada é enviado para fora da máquina.",
+    params: {
+      prompt: "string",
+      negative_prompt: "string",
+      model: "string",
+      width: "number",
+      height: "number",
+      steps: "number",
+      seed: "number",
+    },
+  },
+  studio_status: {
+    description:
+      "Lista os jobs do Estúdio (ou detalha um job_id). Mostra status, modelo e asset gerado — sem expor caminchos internos.",
+    params: { job_id: "string" },
+  },
+  social_create_post: {
+    description:
+      "Cria um rascunho de publicação social a partir de um tutorial ou imagem do Estúdio. Não publica: o envio exige social_publish + aprovação humana (D9).",
+    params: {
+      provider: "string",
+      format: "string",
+      title: "string",
+      description: "string",
+      tags: "string[]",
+      source_kind: "string",
+      source_id: "string",
+    },
+  },
+  social_publish: {
+    description:
+      "Enfileira APROVAÇÃO HUMANA (D9) para publicar um post no YouTube ou Instagram. A ferramenta nunca publica diretamente; a publicação real acontece só depois da aprovação, com revalidação de conexão e conteúdo.",
+    params: { post_id: "string" },
+  },
+  social_status: {
+    description:
+      "Lista os posts sociais (ou detalha um post_id) com status, link externo e métricas.",
+    params: { post_id: "string" },
+  },
+  social_metrics: {
+    description:
+      "Atualiza as métricas oficiais de um post já publicado (YouTube Data API / Instagram Insights).",
+    params: { post_id: "string" },
   },
 };
 // Alias exposed in the panel
@@ -1109,6 +1175,16 @@ export function classifyOutcome(kind, result) {
       return /cancelad|não habilitada|Sem proprietário|inválido/i.test(o) ? "denied" : "failed";
     return "unknown";
   }
+  if (kind === "social_publish") {
+    if (structured) {
+      if (structured.state === "completed") return "confirmed";
+      if (structured.state === "failed" || structured.state === "error") return "failed";
+      return "unknown";
+    }
+    if (/^Publicado no /m.test(o)) return "confirmed";
+    if (/reconect|não configurad|permiss|inválid|não encontrad/i.test(o)) return "denied";
+    return "unknown";
+  }
   return "confirmed";
 }
 
@@ -1948,6 +2024,88 @@ export async function callTool(name, input, ctx) {
         return `Erro ao obter preview: ${e.message}`;
       }
     }
+    case "studio_generate": {
+      try {
+        const job = createStudioJob(adminId, input);
+        startStudioJob(adminId, job.id);
+        return `Job do Estúdio criado: ${job.id} (${job.width}x${job.height}, modelo ${job.model}). Acompanhe com studio_status.`;
+      } catch (e) {
+        if (e instanceof StudioError) return `Estúdio: ${e.code}.`;
+        return "Estúdio: falha ao criar o job.";
+      }
+    }
+    case "studio_status": {
+      if (input.job_id) {
+        const job = getStudioJob(adminId, input.job_id);
+        if (!job) return "Job não encontrado.";
+        return `Job ${job.id}: ${job.status}${job.error ? ` (${job.error})` : ""}${job.assetId ? ` | asset ${job.assetId}` : ""}`;
+      }
+      const jobs = listStudioJobs(adminId, { limit: 10 });
+      if (!jobs.length) return "Nenhum job no Estúdio.";
+      const status = studioStatus();
+      const lines = jobs.map((j) => `- ${j.id}: ${j.status} (${j.width}x${j.height}, ${j.model})`);
+      return `${status.configured ? "Motor configurado." : "Motor NÃO configurado (falha fechada)."}\n${lines.join("\n")}`;
+    }
+    case "social_create_post": {
+      try {
+        const post = createSocialPost(adminId, input);
+        return `Rascunho social criado: ${post.id} (${post.provider}/${post.format}). Publicar exige aprovação humana: use social_publish.`;
+      } catch (e) {
+        if (e instanceof SocialError) return `Publicação social: ${e.code}.`;
+        return "Publicação social: falha ao criar o rascunho.";
+      }
+    }
+    case "social_publish": {
+      const post = getSocialPost(adminId, input.post_id);
+      if (!post) return "Post não encontrado.";
+      if (!["draft", "failed"].includes(post.status))
+        return `Post não publicável no estado atual (${post.status}).`;
+      let fingerprint;
+      try {
+        fingerprint = socialFingerprint(adminId, post);
+      } catch (e) {
+        return `Publicação social: ${e instanceof SocialError ? e.code : "source_invalid"}.`;
+      }
+      const approvalId = queueApproval(
+        {
+          command: `publicar ${post.provider} "${post.title || post.id}"`,
+          action: {
+            kind: "social_publish",
+            postId: post.id,
+            provider: post.provider,
+            fingerprint,
+          },
+        },
+        adminId,
+        ctxCorrelation(ctx),
+      );
+      markPostPending(adminId, post.id, approvalId, fingerprint);
+      return `Publicação de ${post.provider} aguardando APROVAÇÃO HUMANA (approval ${approvalId}). Nada foi enviado ainda.`;
+    }
+    case "social_status": {
+      if (input.post_id) {
+        const post = getSocialPost(adminId, input.post_id);
+        if (!post) return "Post não encontrado.";
+        return `Post ${post.id}: ${post.status} em ${post.provider}${post.externalUrl ? ` — ${post.externalUrl}` : ""}${post.error ? ` (erro: ${post.error})` : ""}`;
+      }
+      const posts = listSocialPosts(adminId, { limit: 10 });
+      if (!posts.length) return "Nenhum post social.";
+      return posts
+        .map(
+          (p) =>
+            `- ${p.id}: ${p.provider}/${p.format} ${p.status}${p.externalUrl ? ` ${p.externalUrl}` : ""}`,
+        )
+        .join("\n");
+    }
+    case "social_metrics": {
+      try {
+        const metrics = await refreshSocialMetrics(adminId, input.post_id);
+        return `Métricas atualizadas: ${JSON.stringify(metrics)}`;
+      } catch (e) {
+        if (e instanceof SocialError) return `Métricas: ${e.code}.`;
+        return "Métricas: falha ao consultar o provedor.";
+      }
+    }
     default:
       return `Ferramenta desconhecida: ${name}`;
   }
@@ -1981,6 +2139,38 @@ export function evidenceFor(kind, result, outcome) {
   const structured = result && typeof result === "object" && "state" in result ? result : null;
   const map = { confirmed: "completed", failed: "failed", denied: "denied", unknown: "unknown" };
   const base = { state: map[outcome] || "unknown", exitCode: null };
+
+  // Publicação social: o provedor devolve o id externo do objeto criado — é a pós-condição
+  // observada (não é exit code nem texto de contrato).
+  if (kind === "social_publish") {
+    if (outcome === "confirmed")
+      return {
+        state: "completed",
+        exitCode: null,
+        verification: "verified",
+        verifiedBy: "provider_api",
+      };
+    if (outcome === "failed")
+      return {
+        state: "failed",
+        exitCode: null,
+        verification: "failed",
+        verifiedBy: "provider_api",
+      };
+    if (outcome === "denied")
+      return {
+        state: "denied",
+        exitCode: null,
+        verification: "unknown",
+        verifiedBy: "not_executed",
+      };
+    return {
+      state: "unknown",
+      exitCode: null,
+      verification: "unknown",
+      verifiedBy: "provider_api",
+    };
+  }
 
   // 1) O executor declarou a pós-condição OBSERVADA (verificador específico por operação).
   if (probe && !structured) {
@@ -2093,14 +2283,18 @@ export async function resolveApproval(id, approve, principal, review = {}) {
                     ))
                   ? null
                   : "integration_disabled"
-                : "unknown_action";
-
+                : kind === "social_publish"
+                  ? // A conexão/estado do post é revalidada dentro de publishSocialPost; aqui
+                    // não há configuração local que possa "abrir" a publicação.
+                    null
+                  : "unknown_action";
   const next = !approve || gate ? "denied" : "running";
   const claimed = db
     .prepare("UPDATE approvals SET status = ? WHERE id = ? AND status = 'pending'")
     .run(next, id).changes;
   if (!claimed) throw new AuthError(409, "already_resolved"); // consumida uma única vez
   if (!approve) {
+    if (kind === "social_publish") cancelPendingPost(adminId, action.postId, id);
     audit(`${kind}(denied)`, {
       approvalId: id,
       kind,
@@ -2157,6 +2351,19 @@ export async function resolveApproval(id, approve, principal, review = {}) {
     else if (kind === "browser_action") {
       const executable = unprotectBrowserAction(action);
       result = await runBrowserAction(adminId, executable.params || {});
+    } else if (kind === "social_publish") {
+      try {
+        const r = await publishSocialPost(adminId, action);
+        result = {
+          output: `Publicado no ${r.provider === "youtube" ? "YouTube" : "Instagram"}: ${r.externalUrl}`,
+          state: "completed",
+        };
+      } catch (e) {
+        result = {
+          output: `Publicação não concluída: ${e instanceof SocialError ? e.code : "erro"}.`,
+          state: "failed",
+        };
+      }
     } else result = await runShell(action?.command || row.command);
     const text = resultText(result);
     db.prepare("UPDATE approvals SET status = 'done', output = ? WHERE id = ?").run(text, id);

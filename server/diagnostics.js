@@ -234,6 +234,65 @@ export const TOOL_META = {
     ],
     testes: ["tests/moneyprinter-contract.test.mjs"],
   },
+  studio_generate: {
+    nome: "Gerar imagem (Estúdio local)",
+    portao:
+      "Escopo media:generate. Motor local stable-diffusion.cpp; sem binário/modelo a ferramenta falha fechada (studio_not_configured).",
+    deps: "STUDIO_SD_BIN + modelo (.gguf/.safetensors) acessível no host. Nenhuma chamada externa.",
+    limites: [
+      "Uma geração por vez (GPU compartilhada); timeout configurável.",
+      "Dimensões 256–1024 e múltiplas de 64; prompt até 2000 caracteres.",
+      "Assets são servidos só por rota autenticada com ownership.",
+    ],
+    testes: ["tests/studio-social.test.mjs"],
+  },
+  studio_status: {
+    nome: "Status do Estúdio",
+    portao: "Escopo media:read.",
+    deps: "Nenhuma: reporta configuração e jobs do próprio administrador.",
+    limites: ["Não executa o motor; apenas lê o ledger e o estado da configuração."],
+    testes: ["tests/studio-social.test.mjs"],
+  },
+  social_create_post: {
+    nome: "Rascunho de publicação social",
+    portao:
+      "Escopo media:generate + ownership da origem (tutorial ou asset do Estúdio). Não publica nada.",
+    deps: "Nenhuma chamada externa; apenas valida origem e conteúdo.",
+    limites: [
+      "YouTube exige vídeo de tutorial; Instagram aceita tutorial (Reel) ou imagem do Estúdio.",
+      "Título/caption e tags têm limites por provedor.",
+    ],
+    testes: ["tests/studio-social.test.mjs"],
+  },
+  social_publish: {
+    nome: "Publicar no YouTube/Instagram (D9)",
+    portao:
+      "Escopo media:publish + APROVAÇÃO HUMANA SEMPRE. A ferramenta só enfileira; o envio real ocorre em resolveApproval com revalidação de conexão e impressão digital.",
+    deps: "Conexão OAuth do provedor (YOUTUBE_OAUTH_* / META_OAUTH_*). Instagram exige SOCIAL_PUBLIC_MEDIA_BASE_URL para o provedor baixar a mídia.",
+    limites: [
+      "YouTube sobe como `private` por padrão (SOCIAL_YOUTUBE_PRIVACY).",
+      "Instagram usa URL assinada de 15 minutos; sem base pública a publicação falha fechada.",
+      "Conteúdo alterado desde a aprovação nunca é publicado.",
+    ],
+    testes: ["tests/studio-social.test.mjs"],
+  },
+  social_status: {
+    nome: "Status de publicações sociais",
+    portao: "Escopo media:read + ownership do post.",
+    deps: "Nenhuma chamada externa.",
+    limites: ["Métricas só aparecem depois de atualizadas por social_metrics."],
+    testes: ["tests/studio-social.test.mjs"],
+  },
+  social_metrics: {
+    nome: "Métricas sociais",
+    portao: "Escopo media:read + post publicado + conexão OAuth ativa.",
+    deps: "YouTube Data API (videos.statistics) / Instagram Insights.",
+    limites: [
+      "Somente leitura; falha do provedor é reportada, nunca inventada.",
+      "Disponibilidade das métricas depende das permissões aprovadas no app.",
+    ],
+    testes: ["tests/studio-social.test.mjs"],
+  },
   read_calendar: {
     nome: "Ler agenda",
     portao: "Escopo comms:read.",

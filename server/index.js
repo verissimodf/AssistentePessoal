@@ -100,6 +100,29 @@ import {
   recoverTutorialJobs,
 } from "./tutorials.js";
 import { remember, recall, updateMemory, resolveApproval } from "./tools.js";
+import {
+  listStudioJobs,
+  getStudioJob,
+  createStudioJob,
+  startStudioJob,
+  cancelStudioJob,
+  listStudioAssets,
+  studioAssetFile,
+  studioStatus,
+  StudioError,
+  recoverStudioJobs,
+} from "./studio.js";
+import {
+  listSocialCatalog,
+  listSocialPosts,
+  getSocialPost,
+  createSocialPost,
+  updateSocialPost,
+  deleteSocialPost,
+  refreshSocialMetrics,
+  verifySocialMediaToken,
+  SocialError,
+} from "./social.js";
 import { browserActionReview } from "./browser-approval.js";
 import {
   listDocuments,
@@ -331,6 +354,8 @@ const VERSION = APP_VERSION;
 const BUILD_COMMIT = GIT_COMMIT;
 // Jobs de tutorial interrompidos por restart não ficam "processing" para sempre.
 recoverTutorialJobs();
+// Jobs do Estúdio seguem a mesma regra: nenhum "processing" eterno e fila retomada.
+recoverStudioJobs();
 const COOKIE = "jarvis_sid";
 const SECURE_COOKIE = process.env.JARVIS_COOKIE_SECURE === "1";
 // F-004: teto de ingress por credencial. Fica aqui (e não em cada rota) para que uma rota nova
@@ -694,6 +719,145 @@ route("GET", "/api/tutorials/:id/thumbnail", "media:read", ({ params, principal,
     .pipe(res);
   return { __stream: true };
 });
+// ---------------------------------------------------------------------------
+// Estúdio de imagem (local) e publicação social com D9.
+// ---------------------------------------------------------------------------
+const studioErr = (e) => (e instanceof StudioError ? new AuthError(e.status, e.code) : e);
+const socialErr = (e) => (e instanceof SocialError ? new AuthError(e.status, e.code) : e);
+
+/** Serve arquivo local com Range (vídeos precisam de seek; o provedor pode pedir ranges). */
+function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" } = {}) {
+  const size = file.size;
+  let start = 0;
+  let end = size - 1;
+  let status = 200;
+  const range = String(req.headers.range || "");
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (!match) {
+      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.end();
+      return;
+    }
+    if (match[1] === "") start = Math.max(0, size - Number(match[2] || 0));
+    else {
+      start = Number(match[1]);
+      if (match[2]) end = Math.min(size - 1, Number(match[2]));
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
+      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.end();
+      return;
+    }
+    status = 206;
+  }
+  res.writeHead(status, {
+    "content-type": file.mime,
+    "content-length": String(end - start + 1),
+    "accept-ranges": "bytes",
+    ...(status === 206 ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+    "cache-control": cacheControl,
+    "x-content-type-options": "nosniff",
+  });
+  createReadStream(file.path, { start, end })
+    .on("error", () => res.destroy())
+    .pipe(res);
+}
+
+route("GET", "/api/studio/status", "media:read", () => ({ studio: studioStatus() }));
+route("GET", "/api/studio/jobs", "media:read", ({ principal }) => ({
+  jobs: listStudioJobs(me(principal)),
+}));
+route("POST", "/api/studio/jobs", "media:generate", ({ principal, body }) => {
+  const adminId = me(principal);
+  try {
+    const job = createStudioJob(adminId, body || {});
+    startStudioJob(adminId, job.id);
+    return { job };
+  } catch (e) {
+    throw studioErr(e);
+  }
+});
+route("GET", "/api/studio/jobs/:id", "media:read", ({ params, principal }) => {
+  const job = getStudioJob(me(principal), params.id);
+  if (!job) notFound();
+  return { job };
+});
+route("POST", "/api/studio/jobs/:id/cancel", "media:generate", ({ params, principal }) => {
+  const job = cancelStudioJob(me(principal), params.id);
+  if (!job) notFound();
+  return { job };
+});
+route("GET", "/api/studio/assets", "media:read", ({ principal }) => ({
+  assets: listStudioAssets(me(principal)),
+}));
+route("GET", "/api/studio/assets/:id", "media:read", ({ params, principal, req, res }) => {
+  const file = studioAssetFile(me(principal), params.id);
+  if (!file) notFound();
+  streamLocalMedia(req, res, file);
+  return { __stream: true };
+});
+
+route("GET", "/api/social/catalog", "media:read", ({ principal }) => ({
+  providers: listSocialCatalog(me(principal)),
+}));
+route("GET", "/api/social/posts", "media:read", ({ principal }) => ({
+  posts: listSocialPosts(me(principal)),
+}));
+route("POST", "/api/social/posts", "media:generate", ({ principal, body }) => {
+  try {
+    return { post: createSocialPost(me(principal), body || {}) };
+  } catch (e) {
+    throw socialErr(e);
+  }
+});
+route("GET", "/api/social/posts/:id", "media:read", ({ params, principal }) => {
+  const post = getSocialPost(me(principal), params.id);
+  if (!post) notFound();
+  return { post };
+});
+route("POST", "/api/social/posts/:id/update", "media:generate", ({ params, principal, body }) => {
+  try {
+    const post = updateSocialPost(me(principal), params.id, body || {});
+    if (!post) notFound();
+    return { post };
+  } catch (e) {
+    throw socialErr(e);
+  }
+});
+route("DELETE", "/api/social/posts/:id", "media:generate", ({ params, principal }) => {
+  try {
+    if (!deleteSocialPost(me(principal), params.id)) notFound();
+    return { ok: true };
+  } catch (e) {
+    throw socialErr(e);
+  }
+});
+// Só ENFILEIRA aprovação humana: o executor comum (callTool) aplica escopo e D9.
+route("POST", "/api/social/posts/:id/publish", "media:publish", async ({ params, principal }) => {
+  const message = await callTool(
+    "social_publish",
+    { post_id: params.id },
+    { principal, autonomy: "confirm", pending: [] },
+  );
+  return { message };
+});
+route("POST", "/api/social/posts/:id/metrics", "media:read", async ({ params, principal }) => {
+  try {
+    return { metrics: await refreshSocialMetrics(me(principal), params.id) };
+  } catch (e) {
+    throw socialErr(e);
+  }
+});
+// URL pública efêmera e assinada (o Instagram precisa baixar a mídia). O token é a
+// autenticação: HMAC do master key local, validade de 15 min e um único post.
+route("GET", "/api/social/media/:token", "public", ({ params, req, res }) => {
+  const verified = verifySocialMediaToken(params.token);
+  if (!verified) notFound();
+  streamLocalMedia(req, res, verified.file, { cacheControl: "no-store" });
+  return { __stream: true };
+});
+
 route("POST", "/api/auth/setup", "public", ({ body }) => auth.setupFirstAdmin(body));
 route("POST", "/api/auth/login", "public", ({ body, req, res }) => {
   const r = auth.login({

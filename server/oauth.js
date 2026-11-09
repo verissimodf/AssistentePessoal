@@ -15,6 +15,24 @@ const SCOPE = {
     read: ["openid", "profile", "email", "offline_access", "User.Read", "Mail.Read"],
     send: "Mail.Send",
   },
+  // YouTube usa o mesmo provedor de identidade do Google, mas app/credenciais e escopos
+  // próprios: o canal é o "destinatário", não a caixa de e-mail.
+  youtube: {
+    read: ["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly"],
+    send: "https://www.googleapis.com/auth/youtube.upload",
+  },
+  // Instagram API with Instagram Login (Meta). Publicar Reels exige uma URL pública do
+  // vídeo — o JARVIS assina uma URL efêmera; sem ela o publish falha fechado.
+  instagram: {
+    read: ["instagram_business_basic", "instagram_business_manage_insights"],
+    send: "instagram_business_content_publish",
+  },
+};
+const PROVIDER_PREFIX = {
+  google: "GOOGLE",
+  microsoft: "MICROSOFT",
+  youtube: "YOUTUBE",
+  instagram: "META",
 };
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const random = (bytes = 32) => randomBytes(bytes).toString("base64url");
@@ -33,16 +51,36 @@ export class OAuthError extends Error {
 
 export function oauthConfig(provider, env = process.env) {
   if (!Object.hasOwn(SCOPE, provider)) throw new OAuthError(400, "oauth_provider_invalid");
-  const prefix = provider === "google" ? "GOOGLE" : "MICROSOFT";
-  const clientId = env[`${prefix}_OAUTH_CLIENT_ID`];
-  const clientSecret = env[`${prefix}_OAUTH_CLIENT_SECRET`];
+  const prefix = PROVIDER_PREFIX[provider];
+  // Instagram é um app Meta: aceitamos META_OAUTH_* (oficial) e INSTAGRAM_OAUTH_* como alias,
+  // para não quebrar instalações que já usem o nome do produto.
+  const alias = provider === "instagram" ? "INSTAGRAM" : null;
+  const read = (suffix) =>
+    env[`${prefix}_OAUTH_${suffix}`] || (alias ? env[`${alias}_OAUTH_${suffix}`] : undefined);
+  const clientId = read("CLIENT_ID");
+  const clientSecret = read("CLIENT_SECRET");
   const redirectUri =
-    env[`${prefix}_OAUTH_REDIRECT_URI`] ||
+    read("REDIRECT_URI") ||
     (env.JARVIS_PUBLIC_BASE_URL &&
       `${env.JARVIS_PUBLIC_BASE_URL.replace(/\/$/, "")}/api/oauth/callback`);
   if (!clientId || !clientSecret || !redirectUri) throw new OAuthError(503, "oauth_not_configured");
   return { clientId, clientSecret, redirectUri, tenant: env.MICROSOFT_OAUTH_TENANT || "common" };
 }
+
+const authorizeUrlFor = (provider, cfg) => {
+  if (provider === "google" || provider === "youtube")
+    return new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  if (provider === "instagram") return new URL("https://www.instagram.com/oauth/authorize");
+  return new URL(
+    `https://login.microsoftonline.com/${encodeURIComponent(cfg.tenant)}/oauth2/v2.0/authorize`,
+  );
+};
+
+export const tokenUrlFor = (provider, cfg) => {
+  if (provider === "google" || provider === "youtube") return "https://oauth2.googleapis.com/token";
+  if (provider === "instagram") return "https://api.instagram.com/oauth/access_token";
+  return `https://login.microsoftonline.com/${encodeURIComponent(cfg.tenant)}/oauth2/v2.0/token`;
+};
 
 export function beginOAuth(
   adminId,
@@ -55,22 +93,19 @@ export function beginOAuth(
   const verifier = random(48);
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const scopes = [...SCOPE[provider].read, ...(includeSend ? [SCOPE[provider].send] : [])];
-  const url =
-    provider === "google"
-      ? new URL("https://accounts.google.com/o/oauth2/v2/auth")
-      : new URL(
-          `https://login.microsoftonline.com/${encodeURIComponent(cfg.tenant)}/oauth2/v2.0/authorize`,
-        );
+  const url = authorizeUrlFor(provider, cfg);
+  const pkce = provider !== "instagram"; // Instagram Login não documenta PKCE
   url.search = new URLSearchParams({
     client_id: cfg.clientId,
     response_type: "code",
     redirect_uri: cfg.redirectUri,
-    response_mode: "query",
-    scope: scopes.join(" "),
+    ...(provider === "microsoft" ? { response_mode: "query" } : {}),
+    scope: provider === "instagram" ? scopes.join(",") : scopes.join(" "),
     state,
-    code_challenge: challenge,
-    code_challenge_method: "S256",
-    ...(provider === "google" ? { access_type: "offline", include_granted_scopes: "true" } : {}),
+    ...(pkce ? { code_challenge: challenge, code_challenge_method: "S256" } : {}),
+    ...(provider === "google" || provider === "youtube"
+      ? { access_type: "offline", include_granted_scopes: "true" }
+      : {}),
   }).toString();
   const createdAt = at.toISOString();
   db.prepare(
@@ -88,20 +123,53 @@ export function beginOAuth(
 }
 
 const profileFor = async (provider, accessToken, fetchFn) => {
-  const endpoint =
-    provider === "google"
-      ? "https://www.googleapis.com/oauth2/v2/userinfo"
-      : "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName";
-  const r = await fetchFn(endpoint, {
-    headers: { authorization: `Bearer ${accessToken}` },
-    signal: AbortSignal.timeout(10_000),
-  });
-  const profile = await asJson(r);
-  const id = provider === "google" ? profile.id : profile.id;
-  const email = provider === "google" ? profile.email : profile.mail || profile.userPrincipalName;
-  if (!id || !email) throw new OAuthError(502, "oauth_profile_invalid");
-  return { id: String(id), email: String(email) };
+  const auth = { authorization: `Bearer ${accessToken}` };
+  const getJson = async (url) => {
+    const r = await fetchFn(url, { headers: auth, signal: AbortSignal.timeout(10_000) });
+    return asJson(r);
+  };
+  if (provider === "google" || provider === "microsoft") {
+    const endpoint =
+      provider === "google"
+        ? "https://www.googleapis.com/oauth2/v2/userinfo"
+        : "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName";
+    const profile = await getJson(endpoint);
+    const email = provider === "google" ? profile.email : profile.mail || profile.userPrincipalName;
+    if (!profile.id || !email) throw new OAuthError(502, "oauth_profile_invalid");
+    return { id: String(profile.id), email: String(email), label: String(email) };
+  }
+  if (provider === "youtube") {
+    const profile = await getJson(
+      "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
+    );
+    const channel = profile.items?.[0];
+    if (!channel?.id) throw new OAuthError(502, "oauth_profile_invalid");
+    const title = channel.snippet?.title || channel.id;
+    return { id: String(channel.id), email: "", label: String(title) };
+  }
+  // Instagram Login: /me devolve id + username (não há e-mail).
+  const profile = await getJson("https://graph.instagram.com/v23.0/me?fields=id,username");
+  if (!profile.id) throw new OAuthError(502, "oauth_profile_invalid");
+  const username = String(profile.username || profile.id);
+  return { id: String(profile.id), email: "", label: `@${username}` };
 };
+
+/** Troca o token curto do Instagram Login pelo token longo (60 dias). */
+async function instagramLongLived(token, cfg, fetchFn) {
+  if (!token.access_token) return token;
+  const url = new URL("https://graph.instagram.com/access_token");
+  url.searchParams.set("grant_type", "ig_exchange_token");
+  url.searchParams.set("client_secret", cfg.clientSecret);
+  url.searchParams.set("access_token", token.access_token);
+  try {
+    const r = await fetchFn(url, { signal: AbortSignal.timeout(10_000) });
+    const long = await asJson(r);
+    return long.access_token ? { ...token, access_token: long.access_token } : token;
+  } catch {
+    // Falha na troca não inventa token: mantém o curto e o usuário reconecta se expirar.
+    return token;
+  }
+}
 
 export async function completeOAuth({
   state,
@@ -119,25 +187,24 @@ export async function completeOAuth({
     .get(stateHash, at.toISOString());
   if (!pending) throw new OAuthError(400, "oauth_state_invalid");
   const cfg = oauthConfig(pending.provider, env);
-  const tokenUrl =
-    pending.provider === "google"
-      ? "https://oauth2.googleapis.com/token"
-      : `https://login.microsoftonline.com/${encodeURIComponent(cfg.tenant)}/oauth2/v2.0/token`;
-  const tokenResponse = await fetchFn(tokenUrl, {
+  const tokenResponse = await fetchFn(tokenUrlFor(pending.provider, cfg), {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       client_id: cfg.clientId,
       client_secret: cfg.clientSecret,
       code,
-      code_verifier: decrypt(pending.encrypted_verifier),
+      ...(pending.provider === "instagram"
+        ? {}
+        : { code_verifier: decrypt(pending.encrypted_verifier) }),
       grant_type: "authorization_code",
       redirect_uri: cfg.redirectUri,
     }),
     signal: AbortSignal.timeout(10_000),
   });
-  const token = await asJson(tokenResponse);
+  let token = await asJson(tokenResponse);
   if (!token.access_token) throw new OAuthError(502, "oauth_token_invalid");
+  if (pending.provider === "instagram") token = await instagramLongLived(token, cfg, fetchFn);
   const profile = await profileFor(pending.provider, token.access_token, fetchFn);
   const existing = db
     .prepare(
@@ -147,7 +214,9 @@ export async function completeOAuth({
     )
     .get(pending.admin_id, pending.provider);
   const refreshToken =
-    token.refresh_token || (existing && decrypt(existing.encrypted_refresh_token));
+    pending.provider === "instagram"
+      ? token.access_token // Instagram Login não emite refresh token: o token longo é a credencial
+      : token.refresh_token || (existing && decrypt(existing.encrypted_refresh_token));
   if (!refreshToken) throw new OAuthError(502, "oauth_refresh_token_missing");
   const id = existing?.id || randomUUID();
   const scopes = String(token.scope || "")
@@ -161,14 +230,15 @@ export async function completeOAuth({
   const ts = at.toISOString();
   tx(() => {
     db.prepare(
-      `INSERT INTO oauth_connections(id,provider,provider_user_id,email,encrypted_refresh_token,scopes,status,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,'connected',?,?) ON CONFLICT(id) DO UPDATE SET provider_user_id=excluded.provider_user_id,
-      email=excluded.email,encrypted_refresh_token=excluded.encrypted_refresh_token,scopes=excluded.scopes,status='connected',updated_at=excluded.updated_at`,
+      `INSERT INTO oauth_connections(id,provider,provider_user_id,email,account_label,encrypted_refresh_token,scopes,status,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,'connected',?,?) ON CONFLICT(id) DO UPDATE SET provider_user_id=excluded.provider_user_id,
+      email=excluded.email,account_label=excluded.account_label,encrypted_refresh_token=excluded.encrypted_refresh_token,scopes=excluded.scopes,status='connected',updated_at=excluded.updated_at`,
     ).run(
       id,
       pending.provider,
       profile.id,
       profile.email,
+      profile.label || profile.email,
       encrypt(refreshToken),
       JSON.stringify(scopes),
       existing?.created_at || ts,
@@ -193,12 +263,24 @@ export function listOAuthConnections(adminId) {
   if (!adminId) return [];
   return db
     .prepare(
-      `SELECT c.id,c.provider,c.email,c.scopes,c.status,c.updated_at AS updatedAt FROM oauth_connections c
+      `SELECT c.id,c.provider,c.email,c.account_label AS label,c.scopes,c.status,c.updated_at AS updatedAt FROM oauth_connections c
     JOIN ownership o ON o.resource_type='integration_connection' AND o.resource_id=c.id AND o.owner_admin_id=?
     ORDER BY c.provider`,
     )
     .all(adminId)
-    .map((c) => ({ ...c, scopes: JSON.parse(c.scopes) }));
+    .map((c) => ({ ...c, label: c.label || c.email, scopes: JSON.parse(c.scopes) }));
+}
+
+/** Marca a conexão como pendente de reconexão depois de um 401 do provedor. */
+export function markOAuthReconnect(adminId, provider) {
+  const c = ownedConnection(adminId, provider);
+  if (!c) return false;
+  db.prepare("UPDATE oauth_connections SET status='reconnect',updated_at=? WHERE id=?").run(
+    now(),
+    c.id,
+  );
+  audit("oauth.reconnect_required", { admin: adminId, account: provider });
+  return true;
 }
 
 export function disconnectOAuth(adminId, provider) {
@@ -223,12 +305,12 @@ export async function getOAuthAccessToken(
     throw new MailError(404, "account_not_found");
   if (refreshLocks.has(connection.id)) return refreshLocks.get(connection.id);
   const work = (async () => {
+    // Instagram Login guarda o token longo (60 dias) na mesma coluna; não há endpoint de
+    // refresh separado e a renovação só é válida após 24h — devolvemos o token atual e a
+    // publicação marca `reconnect` num 401.
+    if (provider === "instagram") return decrypt(connection.encrypted_refresh_token);
     const cfg = oauthConfig(provider, env);
-    const tokenUrl =
-      provider === "google"
-        ? "https://oauth2.googleapis.com/token"
-        : `https://login.microsoftonline.com/${encodeURIComponent(cfg.tenant)}/oauth2/v2.0/token`;
-    const r = await fetchFn(tokenUrl, {
+    const r = await fetchFn(tokenUrlFor(provider, cfg), {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -312,6 +394,8 @@ export function createOAuthMailTransport({
   fetchFn = (...args) => fetch(...args),
 } = {}) {
   const load = async (account, { limit = 20, offset = 0 } = {}, query = "", criteria = {}) => {
+    if (!["google", "microsoft"].includes(account.provider))
+      throw new MailError(400, "account_not_supported");
     const token = await tokenFor(account.adminId, account.provider);
     if (account.provider === "google") {
       const url = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");

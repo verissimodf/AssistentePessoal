@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repo": "Jakeschincariol/replica-skill",
+    "commit": "77c9436fb3d18c3d58169efb8caf4fe906b0dc51",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "author": "Jake Schincariol"
+  },
+  "skills": [
+    {
+      "id": "replica-architect",
+      "name": "Replica Architect",
+      "path": "replica-architect/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "architect"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-backend",
+      "name": "Replica Backend",
+      "path": "replica-backend/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "backend"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-brand",
+      "name": "Replica Brand",
+      "path": "replica-brand/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "brand"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-build",
+      "name": "Replica Build",
+      "path": "replica-build/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "build"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-deploy",
+      "name": "Replica Deploy",
+      "path": "replica-deploy/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "deploy"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-design",
+      "name": "Replica Design",
+      "path": "replica-design/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "design"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-diff",
+      "name": "Replica Diff",
+      "path": "replica-diff/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "diff"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-entrepreneur",
+      "name": "Replica Entrepreneur",
+      "path": "replica-entrepreneur/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "entrepreneur"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-launch",
+      "name": "Replica Launch",
+      "path": "replica-launch/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "launch"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-recon",
+      "name": "Replica Recon",
+      "path": "replica-recon/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "recon"
+      ],
+      "category": "replica"
+    },
+    {
+      "id": "replica-test",
+      "name": "Replica Test",
+      "path": "replica-test/SKILL.md",
+      "tags": [
+        "replica",
+        "clone",
+        "test"
+      ],
+      "category": "replica"
+    }
+  ]
+}

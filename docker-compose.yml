@@ -39,6 +39,19 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    healthcheck:
+      # A API escuta no IP fixo do host (JARVIS_BIND_IP); 127.0.0.1 não responde.
+      # Sem interpolação de `${...}` aqui: o Compose engoliria a variável do template.
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const ip=process.env.JARVIS_BIND_IP||"127.0.0.1";const port=process.env.JARVIS_PORT||"7777";fetch("http://"+ip+":"+port+"/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
     environment:
       NODE_ENV: production
       JARVIS_DATA_DIR: "/app/data"

@@ -3,17 +3,37 @@ import { toast } from "sonner";
 import { api, ping } from "@/lib/bridge";
 import { Button } from "@/components/ui/button";
 
+type Provider = "google" | "microsoft" | "youtube" | "instagram";
 type Connection = {
   id: string;
-  provider: "google" | "microsoft";
+  provider: Provider;
   email: string;
+  label?: string;
   scopes: string[];
   status: string;
   updatedAt: string;
 };
-const PROVIDERS = [
-  { id: "google", label: "Google / Gmail" },
-  { id: "microsoft", label: "Microsoft / Outlook" },
+const MAIL_PROVIDERS = [
+  {
+    id: "google",
+    label: "Google / Gmail",
+    sendScope: "https://www.googleapis.com/auth/gmail.send",
+  },
+  { id: "microsoft", label: "Microsoft / Outlook", sendScope: "Mail.Send" },
+] as const;
+const SOCIAL_PROVIDERS = [
+  {
+    id: "youtube",
+    label: "YouTube",
+    sendScope: "https://www.googleapis.com/auth/youtube.upload",
+    hint: "Upload de vídeos; privacidade padrão `private`.",
+  },
+  {
+    id: "instagram",
+    label: "Instagram",
+    sendScope: "instagram_business_content_publish",
+    hint: "Reels e imagens; exige SOCIAL_PUBLIC_MEDIA_BASE_URL para o provedor baixar a mídia.",
+  },
 ] as const;
 
 export function OAuthConnectionsPanel() {
@@ -43,7 +63,7 @@ export function OAuthConnectionsPanel() {
   };
 
   const disconnect = async (provider: string) => {
-    if (!window.confirm("Desconectar esta conta e remover o refresh token local?")) return;
+    if (!window.confirm("Desconectar esta conta e remover o token local?")) return;
     if (!(await reauthenticate())) return;
     await api(`/api/oauth/${provider}/disconnect`, {
       method: "POST",
@@ -53,63 +73,83 @@ export function OAuthConnectionsPanel() {
     toast.success("Conta desconectada e token local removido.");
   };
 
+  const card = (
+    id: Provider,
+    label: string,
+    sendScope: string,
+    sendLabel: string,
+    hint?: string,
+  ) => {
+    const connection = connections.find((c) => c.provider === id);
+    const hasSend = connection?.scopes.includes(sendScope);
+    return (
+      <div key={id} className="rounded-md border border-border p-3">
+        <div className="font-medium">{label}</div>
+        {connection ? (
+          <>
+            <p className="mt-1 text-sm">
+              {connection.label || connection.email} · {connection.status}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {hasSend ? sendLabel : "somente leitura"}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-3"
+              onClick={() => disconnect(id).catch((e) => toast.error(String(e)))}
+            >
+              Desconectar
+            </Button>
+          </>
+        ) : (
+          <>
+            {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+            <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={!!includeSend[id]}
+                onChange={(e) => setIncludeSend({ ...includeSend, [id]: e.target.checked })}
+              />
+              {sendLabel} (aprovação humana D9 continua ativa)
+            </label>
+            <Button
+              size="sm"
+              className="mt-3"
+              onClick={() => connect(id).catch((e) => toast.error(String(e)))}
+            >
+              Conectar conta
+            </Button>
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="hud-panel space-y-3 p-4 md:col-span-2">
+    <div className="hud-panel space-y-5 p-4 md:col-span-2">
       <div>
-        <div className="font-display">Contas de e-mail OAuth</div>
+        <div className="font-display">Contas OAuth</div>
         <p className="text-sm text-muted-foreground">
-          Tokens ficam cifrados no banco local. Leitura é autorizada ao conectar; envio requer
-          consentimento separado e continua sujeito à confirmação D9.
+          Tokens ficam cifrados no banco local. Leitura é autorizada ao conectar; envio/publicação
+          requer consentimento separado e continua sujeito à confirmação D9.
         </p>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        {PROVIDERS.map(({ id, label }) => {
-          const connection = connections.find((c) => c.provider === id);
-          const hasSend = connection?.scopes.some(
-            (s) => s === "https://www.googleapis.com/auth/gmail.send" || s === "Mail.Send",
-          );
-          return (
-            <div key={id} className="rounded-md border border-border p-3">
-              <div className="font-medium">{label}</div>
-              {connection ? (
-                <>
-                  <p className="mt-1 text-sm">
-                    {connection.email} · {connection.status}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Acesso: leitura{hasSend ? " e envio (D9)" : ""}
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="mt-3"
-                    onClick={() => disconnect(id).catch((e) => toast.error(String(e)))}
-                  >
-                    Desconectar
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={!!includeSend[id]}
-                      onChange={(e) => setIncludeSend({ ...includeSend, [id]: e.target.checked })}
-                    />
-                    Solicitar também permissão para enviar (D9 continua ativo)
-                  </label>
-                  <Button
-                    size="sm"
-                    className="mt-3"
-                    onClick={() => connect(id).catch((e) => toast.error(String(e)))}
-                  >
-                    Conectar conta
-                  </Button>
-                </>
-              )}
-            </div>
-          );
-        })}
+      <div className="space-y-2">
+        <div className="hud-label">E-mail</div>
+        <div className="grid gap-3 md:grid-cols-2">
+          {MAIL_PROVIDERS.map(({ id, label, sendScope }) =>
+            card(id, label, sendScope, "Solicitar também permissão para enviar"),
+          )}
+        </div>
+      </div>
+      <div className="space-y-2">
+        <div className="hud-label">Publicação social</div>
+        <div className="grid gap-3 md:grid-cols-2">
+          {SOCIAL_PROVIDERS.map(({ id, label, sendScope, hint }) =>
+            card(id, label, sendScope, "Publicar conteúdo", hint),
+          )}
+        </div>
       </div>
     </div>
   );

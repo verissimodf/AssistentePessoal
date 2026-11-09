@@ -1,0 +1,235 @@
+# AppFlowy Cloud isolado (stack oficial adaptado). Porta apenas em loopback.
+#
+# Uso:
+#   ./deploy/services/setup.sh appflowy          # escreve deploy/services/appflowy/.env e nginx/nginx.conf
+#   docker compose -f deploy/services/appflowy.compose.yml --env-file deploy/services/appflowy/.env up -d
+# Painel: http://127.0.0.1:3300
+#
+# Simplificações deliberadas desta instalação local:
+#  - HTTP (sem TLS) no nginx; o acesso é loopback/tailnet.
+#  - IA externa desligada (AI_ENABLED=false) — nada é enviado a OpenAI.
+#  - SMTP vazio + GOTRUE_MAILER_AUTOCONFIRM=true para uso local (sem envio de e-mail).
+name: jarvis-appflowy
+
+services:
+  nginx:
+    restart: unless-stopped
+    image: nginx:1.27-alpine
+    ports:
+      - "127.0.0.1:${APPFLOWY_PORT:-3300}:80"
+    volumes:
+      - ./appflowy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      appflowy_web:
+        condition: service_started
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+  postgres:
+    restart: unless-stopped
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - appflowy-postgres:/var/lib/postgresql/data
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+  redis:
+    restart: unless-stopped
+    image: redis:7-alpine
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+  minio:
+    restart: unless-stopped
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    environment:
+      MINIO_BROWSER_REDIRECT_URL: ${APPFLOWY_BASE_URL}/minio
+      MINIO_ROOT_USER: ${APPFLOWY_S3_ACCESS_KEY:?defina APPFLOWY_S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${APPFLOWY_S3_SECRET_KEY:?defina APPFLOWY_S3_SECRET_KEY}
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    volumes:
+      - appflowy-minio:/data
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+  gotrue:
+    restart: unless-stopped
+    image: appflowyinc/gotrue:${GOTRUE_VERSION:-latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://127.0.0.1:9999/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    environment:
+      GOTRUE_ADMIN_EMAIL: ${GOTRUE_ADMIN_EMAIL:?defina GOTRUE_ADMIN_EMAIL}
+      GOTRUE_ADMIN_PASSWORD: ${GOTRUE_ADMIN_PASSWORD:?defina GOTRUE_ADMIN_PASSWORD}
+      GOTRUE_DISABLE_SIGNUP: ${GOTRUE_DISABLE_SIGNUP:-false}
+      GOTRUE_SITE_URL: appflowy-flutter://
+      GOTRUE_URI_ALLOW_LIST: "**"
+      GOTRUE_JWT_SECRET: ${GOTRUE_JWT_SECRET:?defina GOTRUE_JWT_SECRET}
+      GOTRUE_JWT_EXP: ${GOTRUE_JWT_EXP:-7200}
+      GOTRUE_JWT_ADMIN_GROUP_NAME: supabase_admin
+      GOTRUE_DB_DRIVER: postgres
+      API_EXTERNAL_URL: ${APPFLOWY_BASE_URL}/gotrue
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-postgres}
+      PORT: "9999"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_SMTP_MAX_FREQUENCY: 1ns
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+  appflowy_cloud:
+    restart: unless-stopped
+    image: appflowyinc/appflowy_cloud:${APPFLOWY_CLOUD_VERSION:-latest}
+    depends_on:
+      gotrue:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://127.0.0.1:8000/api/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+      APPFLOWY_ENVIRONMENT: production
+      APPFLOWY_DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-postgres}
+      APPFLOWY_REDIS_URI: redis://redis:6379
+      APPFLOWY_GOTRUE_JWT_SECRET: ${GOTRUE_JWT_SECRET}
+      APPFLOWY_GOTRUE_BASE_URL: http://gotrue:9999
+      APPFLOWY_S3_CREATE_BUCKET: "true"
+      APPFLOWY_S3_USE_MINIO: "true"
+      APPFLOWY_S3_MINIO_URL: http://minio:9000
+      APPFLOWY_S3_ACCESS_KEY: ${APPFLOWY_S3_ACCESS_KEY}
+      APPFLOWY_S3_SECRET_KEY: ${APPFLOWY_S3_SECRET_KEY}
+      APPFLOWY_S3_BUCKET: ${APPFLOWY_S3_BUCKET:-appflowy}
+      APPFLOWY_S3_REGION: ${APPFLOWY_S3_REGION:-us-east-1}
+      APPFLOWY_S3_PRESIGNED_URL_ENDPOINT: ${APPFLOWY_BASE_URL}/minio-api
+      APPFLOWY_ACCESS_CONTROL: "true"
+      APPFLOWY_DATABASE_MAX_CONNECTIONS: "20"
+      APPFLOWY_WEB_URL: ${APPFLOWY_BASE_URL}
+      APPFLOWY_BASE_URL: ${APPFLOWY_BASE_URL}
+      APPFLOWY_SEARCH_SERVICE_URL: http://appflowy_search:4002
+      AI_ENABLED: "false"
+      SIGNUP_WHITELIST_ENABLED: "false"
+      GUEST_INVITES_REQUIRE_ADMIN_APPROVAL: "false"
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+  appflowy_search:
+    restart: unless-stopped
+    image: appflowyinc/appflowy_search:${APPFLOWY_SEARCH_VERSION:-latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+      APPFLOWY_SEARCH_HOST: "[::]"
+      APPFLOWY_SEARCH_PORT: "4002"
+      APPFLOWY_SEARCH_DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-postgres}
+      APPFLOWY_SEARCH_REDIS_URL: redis://redis:6379
+      APPFLOWY_S3_USE_MINIO: "true"
+      APPFLOWY_S3_MINIO_URL: http://minio:9000
+      APPFLOWY_S3_ACCESS_KEY: ${APPFLOWY_S3_ACCESS_KEY}
+      APPFLOWY_S3_SECRET_KEY: ${APPFLOWY_S3_SECRET_KEY}
+      APPFLOWY_S3_BUCKET: ${APPFLOWY_S3_BUCKET:-appflowy}
+      APPFLOWY_S3_REGION: ${APPFLOWY_S3_REGION:-us-east-1}
+      APPFLOWY_BACKGROUND_INDEXER_ENABLED: "true"
+      APPFLOWY_KEYWORD_SEARCH_ENABLED: "true"
+      APPFLOWY_KEYWORD_WORKER_ENABLED: "true"
+      APPFLOWY_KEYWORD_INDEX_DIR: /var/lib/appflowy/keyword_index
+      APPFLOWY_GOTRUE_JWT_SECRET: ${GOTRUE_JWT_SECRET}
+    volumes:
+      - appflowy-keyword-index:/var/lib/appflowy/keyword_index
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/4002
+          printf 'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r _ status _ <&3
+          [ "$$status" = 200 ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+  appflowy_worker:
+    restart: unless-stopped
+    image: appflowyinc/appflowy_worker:${APPFLOWY_WORKER_VERSION:-latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+      APPFLOWY_ENVIRONMENT: production
+      APPFLOWY_WORKER_REDIS_URL: redis://redis:6379
+      APPFLOWY_WORKER_ENVIRONMENT: production
+      APPFLOWY_WORKER_DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-postgres}
+      APPFLOWY_WORKER_DATABASE_NAME: ${POSTGRES_DB:-postgres}
+      APPFLOWY_WORKER_IMPORT_TICK_INTERVAL: "30"
+      APPFLOWY_S3_USE_MINIO: "true"
+      APPFLOWY_S3_MINIO_URL: http://minio:9000
+      APPFLOWY_S3_ACCESS_KEY: ${APPFLOWY_S3_ACCESS_KEY}
+      APPFLOWY_S3_SECRET_KEY: ${APPFLOWY_S3_SECRET_KEY}
+      APPFLOWY_S3_BUCKET: ${APPFLOWY_S3_BUCKET:-appflowy}
+      APPFLOWY_S3_REGION: ${APPFLOWY_S3_REGION:-us-east-1}
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+  appflowy_web:
+    restart: unless-stopped
+    image: appflowyinc/appflowy_web:${APPFLOWY_WEB_VERSION:-latest}
+    depends_on:
+      appflowy_cloud:
+        condition: service_healthy
+    environment:
+      APPFLOWY_BASE_URL: ${APPFLOWY_BASE_URL}
+      APPFLOWY_GOTRUE_BASE_URL: ${APPFLOWY_BASE_URL}/gotrue
+      APPFLOWY_WS_BASE_URL: ${APPFLOWY_BASE_URL}
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+  admin_frontend:
+    restart: unless-stopped
+    image: appflowyinc/admin_frontend:${APPFLOWY_ADMIN_FRONTEND_VERSION:-latest}
+    depends_on:
+      appflowy_cloud:
+        condition: service_healthy
+    environment:
+      APPFLOWY_GOTRUE_BASE_URL: http://gotrue:9999
+      APPFLOWY_BASE_URL: http://appflowy_cloud:8000
+    networks: [appflowy-internal]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  appflowy-internal:
+    driver: bridge
+
+volumes:
+  appflowy-postgres:
+  appflowy-minio:
+  appflowy-keyword-index:

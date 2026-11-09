@@ -360,6 +360,16 @@ export const BUNDLED_SKILL_SOURCES = [
     ),
     sourcePrefix: "Jakeschincariol/instagram-agent-skill@",
   },
+  {
+    sourceDir: join(
+      dirname(fileURLToPath(import.meta.url)),
+      "..",
+      "skills",
+      "vendor",
+      "jakeschincariol-replica",
+    ),
+    sourcePrefix: "Jakeschincariol/replica-skill@",
+  },
 ];
 
 function insideRoot(root, target) {

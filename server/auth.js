@@ -123,6 +123,14 @@ export const TOOL_SCOPES = {
   moneyprinter_status: "media:read",
   moneyprinter_download: "media:read",
   moneyprinter_preview: "media:read",
+  // Estúdio local + publicação social (D9): geração é media:generate; enfileirar
+  // aprovação de publicação é media:publish; leitura é media:read.
+  studio_generate: "media:generate",
+  studio_status: "media:read",
+  social_create_post: "media:generate",
+  social_publish: "media:publish",
+  social_status: "media:read",
+  social_metrics: "media:read",
   // Workforce (evolução Fase 1): delegação a especialistas. O escopo precisa estar no conjunto
   // EFETIVO calculado pelo backend para o run (delegação nunca amplia privilégio); os limites
   // (profundidade, filhos, orçamento) são verificados em server/workforce.js.
