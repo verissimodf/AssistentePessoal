@@ -58,6 +58,9 @@ export function TutorialsPage() {
     try {
       const data = await api<{ tutorials: Tutorial[] }>("/api/tutorials");
       setItems(data.tutorials || []);
+      setSelected((prev) =>
+        prev ? (data.tutorials || []).find((t) => t.id === prev.id) || prev : prev,
+      );
       setError("");
     } catch (e) {
       setError(String(e));
