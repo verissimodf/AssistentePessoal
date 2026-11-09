@@ -73,7 +73,8 @@ services:
     networks: [caldiy-internal]
     security_opt: [no-new-privileges:true]
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1"]
+      # /api/health não existe neste build; a página de setup responde 200 sem redirects.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/auth/setup?step=1 || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 15
