@@ -4,7 +4,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { DATA_DIR, db, now, uid, audit } from "./db.js";
 import { assignNew, ownerOf } from "./ownership.js";
 
@@ -431,7 +431,8 @@ export function studioAssetFile(adminId, id) {
   const row = db.prepare("SELECT * FROM studio_assets WHERE id = ?").get(String(id));
   if (!row || ownerOf("studio_asset", row.id) !== adminId) return null;
   const path = resolve(row.path);
-  if (!path.startsWith(resolve(ROOT) + "/") || !existsSync(path)) return null;
+  const rel = relative(resolve(ROOT), path);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel) || !existsSync(path)) return null;
   return {
     path,
     size: statSync(path).size,
