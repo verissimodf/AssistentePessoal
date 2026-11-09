@@ -118,6 +118,25 @@ test("fonte de footage só é enviada quando explícita (sem default pexels esco
   );
 });
 
+test("custom_params só aceita campos seguros (sem SSRF de mídia)", () => {
+  const client = new MoneyPrinterClient("http://mpt:8080");
+  const payload = client.buildVideoPayload({
+    topic: "t",
+    customParams: {
+      video_materials: [{ provider: "pexels", url: "http://169.254.169.254/latest" }],
+      custom_audio_file: "http://evil.example/a.mp3",
+      bgm_file: "/etc/passwd",
+      video_clip_duration: 5,
+      subtitle_enabled: false,
+    },
+  });
+  assert.ok(!("video_materials" in payload));
+  assert.ok(!("custom_audio_file" in payload));
+  assert.ok(!("bgm_file" in payload));
+  assert.equal(payload.video_clip_duration, 5);
+  assert.equal(payload.subtitle_enabled, false);
+});
+
 test("generateVideoWithMPT recusa tópico vazio antes de chamar a API", async () => {
   await assert.rejects(
     () => generateVideoWithMPT({ principal: { adminId: 1 }, topic: "   " }),

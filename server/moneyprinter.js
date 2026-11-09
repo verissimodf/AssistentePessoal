@@ -66,6 +66,56 @@ const MPT_ALLOWED_HOSTS = new Set(
     .filter(Boolean),
 );
 
+// Campos escalares/lista seguros do TaskVideoRequest. Campos de arquivo/URL
+// (video_materials, custom_audio_file, bgm_file) são deliberadamente excluídos:
+// o MPT os baixaria, virando SSRF a partir do container do renderizador.
+const ALLOWED_CUSTOM_PARAMS = new Set([
+  "video_terms",
+  "video_aspect",
+  "video_source",
+  "video_concat_mode",
+  "video_transition_mode",
+  "video_clip_duration",
+  "video_clip_speed",
+  "match_materials_to_script",
+  "voice_volume",
+  "voice_rate",
+  "bgm_type",
+  "bgm_volume",
+  "video_music_prompt",
+  "subtitle_enabled",
+  "subtitle_position",
+  "subtitle_display_mode",
+  "subtitle_animation",
+  "custom_position",
+  "font_name",
+  "text_fore_color",
+  "text_background_color",
+  "rounded_subtitle_background",
+  "font_size",
+  "stroke_color",
+  "stroke_width",
+  "n_threads",
+  "paragraph_number",
+  "video_script_prompt",
+  "custom_system_prompt",
+]);
+
+export function sanitizeVideoCustomParams(params) {
+  if (!params || typeof params !== "object" || Array.isArray(params)) return {};
+  const out = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (!ALLOWED_CUSTOM_PARAMS.has(key)) continue;
+    if (value === null) continue;
+    if (["string", "number", "boolean"].includes(typeof value)) {
+      out[key] = typeof value === "string" ? value.slice(0, 2000) : value;
+    } else if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
+      out[key] = value.slice(0, 20).map((v) => v.slice(0, 200));
+    }
+  }
+  return out;
+}
+
 /**
  * Resolve o caminho de um arquivo do MPT para uma URL na origem configurada.
  * Fecha o proxy contra SSRF: nunca aceita URL absoluta, path de outra task,
@@ -394,8 +444,8 @@ export class MoneyPrinterClient {
     if (String(footageSource || "").trim()) {
       payload.video_source = String(footageSource).trim();
     }
-    // Parâmetros customizados têm a palavra final (inclusive video_source).
-    return { ...payload, ...customParams };
+    // Parâmetros customizados têm a palavra final, mas somente em campos seguros.
+    return { ...payload, ...sanitizeVideoCustomParams(customParams) };
   }
 }
 
