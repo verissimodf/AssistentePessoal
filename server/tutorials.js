@@ -20,11 +20,20 @@ const MAX_SECONDS = (() => {
   const n = Number(process.env.TUTORIAL_MAX_SECONDS || 600);
   return Number.isFinite(n) && n > 0 ? Math.min(n, 3600) : 600;
 })();
+export const TUTORIAL_MAX_UPLOAD_BYTES = (() => {
+  const n = Number(process.env.JARVIS_MAX_UPLOAD || 25_000_000);
+  return Number.isFinite(n) && n > 0 ? n : 25_000_000;
+})();
 const TUTORIAL_LANGUAGE = ["pt", "en", "es", "auto"].includes(process.env.TUTORIAL_LANGUAGE)
   ? process.env.TUTORIAL_LANGUAGE
   : "pt";
 const FIXTURE = process.env.TUTORIAL_FIXTURE !== "0";
+const MAX_CONCURRENT = (() => {
+  const n = Number(process.env.TUTORIAL_CONCURRENCY || 1);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), 4) : 1;
+})();
 const running = new Set();
+const queue = [];
 
 export const TUTORIAL_SKILLS = [
   "yt-script",
@@ -209,6 +218,9 @@ export function saveTutorialUpload(adminId, { buffer, name, type }) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 1024) {
     throw new TutorialError(400, "video_invalid");
   }
+  if (buffer.length > TUTORIAL_MAX_UPLOAD_BYTES) {
+    throw new TutorialError(413, "video_too_large");
+  }
   if (type && type !== "video/mp4" && type !== "application/octet-stream") {
     throw new TutorialError(400, "video_type_unsupported");
   }
@@ -221,14 +233,19 @@ export function saveTutorialUpload(adminId, { buffer, name, type }) {
   const path = join(dir, "source.mp4");
   writeFileSync(path, buffer, { mode: 0o600 });
   const sha256 = createHash("sha256").update(buffer).digest("hex");
-  return createTutorialJob({
-    id,
-    adminId,
-    sourcePath: path,
-    sourceName: safeSourceName(name),
-    sourceBytes: buffer.length,
-    sourceSha256: sha256,
-  });
+  try {
+    return createTutorialJob({
+      id,
+      adminId,
+      sourcePath: path,
+      sourceName: safeSourceName(name),
+      sourceBytes: buffer.length,
+      sourceSha256: sha256,
+    });
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 async function probeVideo(path) {
@@ -512,29 +529,47 @@ export async function runTutorialPipeline(adminId, id) {
   }
 }
 
-/** Agenda o pipeline sem bloquear o request; uma execução por job nesta instância. */
+/** Agenda o pipeline sem bloquear o request; concorrência limitada e fila em memória. */
 export function startTutorialPipeline(adminId, id) {
-  if (running.has(id)) return false;
-  running.add(id);
-  setImmediate(async () => {
-    try {
-      await runTutorialPipeline(adminId, id);
-    } catch {
-      /* status failed já persistido */
-    } finally {
-      running.delete(id);
-    }
-  });
+  if (!adminId || !id) return false;
+  if (running.has(id) || queue.some((item) => item.id === id)) return false;
+  queue.push({ adminId, id });
+  drainTutorialQueue();
   return true;
 }
 
-/** No arranque, execuções interrompidas não ficam "processing" para sempre. */
+function drainTutorialQueue() {
+  while (running.size < MAX_CONCURRENT) {
+    const next = queue.shift();
+    if (!next) return;
+    if (running.has(next.id)) continue;
+    running.add(next.id);
+    setImmediate(async () => {
+      try {
+        await runTutorialPipeline(next.adminId, next.id);
+      } catch {
+        /* status failed já persistido */
+      } finally {
+        running.delete(next.id);
+        drainTutorialQueue();
+      }
+    });
+  }
+}
+
+/** No arranque, execuções interrompidas não ficam "processing" para sempre e a fila é retomada. */
 export function recoverTutorialJobs() {
-  return db
+  const changed = db
     .prepare(
       "UPDATE tutorial_jobs SET status = 'failed', error = 'interrupted', updated_at = ? WHERE status = 'processing'",
     )
     .run(now()).changes;
+  for (const row of db
+    .prepare("SELECT id, owner_admin_id AS adminId FROM tutorial_jobs WHERE status = 'queued'")
+    .all()) {
+    startTutorialPipeline(row.adminId, row.id);
+  }
+  return changed;
 }
 
 export function tutorialSlashCommand(text) {

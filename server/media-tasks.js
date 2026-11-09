@@ -35,8 +35,13 @@ const cleanVideos = (videos) =>
   Array.isArray(videos)
     ? videos.filter((v) => typeof v === "string" && v.length > 0 && v.length <= 2048).slice(0, 20)
     : [];
-const cleanParams = (params) =>
-  params && typeof params === "object" && !Array.isArray(params) ? params : {};
+const cleanParams = (params) => {
+  if (!params || typeof params !== "object" || Array.isArray(params)) return {};
+  if (JSON.stringify(params).length > 65_536) {
+    throw new MediaTaskError(413, "params_too_large");
+  }
+  return params;
+};
 
 const rowToTask = (row) =>
   row

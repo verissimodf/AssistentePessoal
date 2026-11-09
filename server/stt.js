@@ -105,7 +105,9 @@ export async function transcribeAudio(
           .map((s) => ({
             start: Math.max(0, Number(s?.start) || 0),
             end: Math.max(0, Number(s?.end) || 0),
-            text: String(s?.text || "").trim(),
+            text: String(s?.text || "")
+              .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+              .trim(),
           }))
           .filter((s) => s.text)
           .slice(0, 1000)

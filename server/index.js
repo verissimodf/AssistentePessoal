@@ -7,7 +7,7 @@
 import { initTelemetry, shutdownTelemetry } from "./telemetry.js";
 import { createServer } from "node:http";
 import { Readable, Transform } from "node:stream";
-import { createReadStream, existsSync, readFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
 import { promises as dnsPromises } from "node:dns";
 import { networkInterfaces } from "node:os";
@@ -95,6 +95,7 @@ import {
   tutorialSourceFile,
   tutorialSlashCommand,
   tutorialInbox,
+  TUTORIAL_MAX_UPLOAD_BYTES,
   recoverTutorialJobs,
 } from "./tutorials.js";
 import { remember, recall, updateMemory, resolveApproval } from "./tools.js";
@@ -899,6 +900,14 @@ function runTutorialCommand(cmd, principal) {
   if (!path.startsWith(inbox + sep) || !existsSync(path)) {
     return {
       reply: `Arquivo não encontrado em data/tutorials/inbox: ${name}`,
+      reasoning: "",
+      tools: [],
+      pending: [],
+    };
+  }
+  if (statSync(path).size > TUTORIAL_MAX_UPLOAD_BYTES) {
+    return {
+      reply: `Arquivo excede o limite de ${TUTORIAL_MAX_UPLOAD_BYTES} bytes.`,
       reasoning: "",
       tools: [],
       pending: [],

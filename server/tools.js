@@ -1167,7 +1167,8 @@ export function rememberMptTask(taskId, adminId, patch = {}) {
     if (e?.code === "task_id_conflict") return; // nunca sobrescreve dono de outra task
     try {
       const previous = readMptRecord(taskId) || {};
-      kvSet(mptOwnerKey(taskId), JSON.stringify({ ...previous, adminId, at: now(), ...patch }));
+      const payload = JSON.stringify({ ...previous, adminId, at: now(), ...patch });
+      if (payload.length <= 65_536) kvSet(mptOwnerKey(taskId), payload);
     } catch {
       /* best-effort: memória continua válida nesta execução */
     }
