@@ -44,6 +44,7 @@ services:
       JARVIS_DATA_DIR: "/app/data"
       JARVIS_PORT: "7777"
       PANEL_PORT: "8090"
+      JARVIS_BIND_IP: "192.168.2.40"
       # `Secure` no cookie de sessão. Ative com JARVIS_COOKIE_SECURE=1 no .env quando o
       # acesso autenticado for todo HTTPS (template TLS do deploy). Sem a variável, o
       # cookie funciona no hop HTTP da LAN/tailnet, mas não vai marcado como Secure.
