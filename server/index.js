@@ -752,7 +752,7 @@ function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" }
     status = 206;
   }
   res.writeHead(status, {
-    "content-type": file.mime,
+    "content-type": file.mime || "application/octet-stream",
     "content-length": String(end - start + 1),
     "accept-ranges": "bytes",
     ...(status === 206 ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),

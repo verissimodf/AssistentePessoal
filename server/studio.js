@@ -82,9 +82,15 @@ export function listStudioModels() {
 
 export function studioStatus() {
   const binOk = !!BIN && existsSync(BIN);
-  const models = listStudioModels();
-  const usable = models.filter((m) => m.available);
   const remote = !!SD_URL;
+  let models = listStudioModels();
+  // No modo HTTP o modelo vive no sd-server; sem arquivos locais, expomos o modelo padrão
+  // configurado para a UI não ficar sem opção (o servidor ignora `model` e usa o carregado).
+  if (remote && !models.length)
+    models = [
+      { id: DEFAULT_MODEL || "sd-turbo", file: null, configured: true, available: true },
+    ];
+  const usable = models.filter((m) => m.available);
   return {
     configured: remote ? true : binOk && usable.length > 0,
     engine: remote ? "stable-diffusion.cpp (http)" : "stable-diffusion.cpp",

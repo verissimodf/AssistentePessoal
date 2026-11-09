@@ -168,6 +168,7 @@ test("post social: origem obrigatória, impressão digital e URL assinada", asyn
   const verified = social.verifySocialMediaToken(token);
   assert.ok(verified);
   assert.equal(verified.post.id, post.id);
+  assert.equal(verified.file.mime, "video/mp4");
   assert.equal(social.verifySocialMediaToken(`${token}x`), null);
   assert.match(
     social.publicMediaUrl(post.id),

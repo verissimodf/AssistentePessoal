@@ -230,7 +230,10 @@ export function deleteSocialPost(adminId, id) {
 
 /** Resolve o arquivo de origem e prova que ele ainda é o mesmo aprovado. */
 export function socialSourceForPost(adminId, post) {
-  if (post.sourceKind === "tutorial") return tutorialSourceFile(adminId, post.sourceId);
+  if (post.sourceKind === "tutorial") {
+    const file = tutorialSourceFile(adminId, post.sourceId);
+    return file ? { ...file, mime: "video/mp4" } : null;
+  }
   if (post.sourceKind === "studio_asset") return studioAssetFile(adminId, post.sourceId);
   return null;
 }
