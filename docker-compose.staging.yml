@@ -26,16 +26,18 @@ services:
       JARVIS_COOKIE_SECURE: ""
       JARVIS_MAX_UPLOAD: "52428800"
       TUTORIAL_FIXTURE: "1"
-      TUTORIAL_LANGUAGE: "en"
       JARVIS_STT_URL: "http://stt:8080"
-      # Sem MPT nesta homologação; a integração fica desabilitada e o tutorial usa ffmpeg local.
+      MEDIA_WORKER_URL: "http://media-worker:8090"
+      MEDIA_WORKER_TOKEN: "${MEDIA_WORKER_TOKEN:-staging-media-token}"
       MPT_API_URL: "http://127.0.0.1:9"
     ports:
       - "127.0.0.1:7800:7790"
     volumes:
       - staging-data:/app/data
+      - /opt/laytech-ai/AssistentePessoal-staging/data/tutorials:/app/data/tutorials
     networks:
       - staging-internal
+      - media-internal
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -52,7 +54,43 @@ services:
       retries: 12
       start_period: 20s
 
-  # Whisper.cpp local, CPU, sem porta de host. Modelo é montado read-only do host.
+  media-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.media
+    image: assistente-pessoal-media-worker:staging
+    container_name: assistente-pessoal-media-worker-staging
+    restart: "no"
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    pids_limit: 128
+    mem_limit: 2g
+    cpus: 2.0
+    environment:
+      MEDIA_WORKER_TOKEN: "${MEDIA_WORKER_TOKEN:-staging-media-token}"
+      WORK_DIR: /work
+      PORT: "8090"
+    volumes:
+      - /opt/laytech-ai/AssistentePessoal-staging/data/tutorials:/work
+    networks:
+      - media-internal
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          fetch("http://127.0.0.1:8090/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   stt:
     profiles: ["stt"]
     build:
@@ -87,3 +125,7 @@ networks:
   staging-internal:
     name: assistente-pessoal-staging-net
     driver: bridge
+  media-internal:
+    name: assistente-pessoal-staging-media
+    driver: bridge
+    internal: true
