@@ -564,8 +564,13 @@ export function recoverTutorialJobs() {
       "UPDATE tutorial_jobs SET status = 'failed', error = 'interrupted', updated_at = ? WHERE status = 'processing'",
     )
     .run(now()).changes;
+  db.prepare(
+    "UPDATE tutorial_jobs SET status = 'failed', error = 'owner_inactive', updated_at = ? WHERE status = 'queued' AND owner_admin_id NOT IN (SELECT id FROM admins WHERE active = 1)",
+  ).run(now());
   for (const row of db
-    .prepare("SELECT id, owner_admin_id AS adminId FROM tutorial_jobs WHERE status = 'queued'")
+    .prepare(
+      "SELECT t.id, t.owner_admin_id AS adminId FROM tutorial_jobs t JOIN admins a ON a.id = t.owner_admin_id WHERE t.status = 'queued' AND a.active = 1",
+    )
     .all()) {
     startTutorialPipeline(row.adminId, row.id);
   }
