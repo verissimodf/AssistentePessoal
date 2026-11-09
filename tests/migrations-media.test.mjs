@@ -23,8 +23,8 @@ test("v32 → v33 preserva ownership e cria media_tasks/tutorial_jobs", () => {
     ).run(at);
 
     const result = migrate(db, dir);
-    assert.equal(result.to, 33);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 33);
+    assert.equal(result.to, 34);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 34);
     assert.equal(
       db
         .prepare(

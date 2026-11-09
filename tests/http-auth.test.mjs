@@ -83,6 +83,7 @@ test("every non-public route rejects anonymous callers with 401", async () => {
   assert.deepEqual(publicOnes.sort(), [
     "GET /api/health",
     "GET /api/oauth/callback",
+    "GET /api/social/media/:token",
     "POST /api/auth/login",
     "POST /api/auth/setup",
     "POST /api/if/webhooks/:producerId",

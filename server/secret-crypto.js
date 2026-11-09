@@ -36,6 +36,11 @@ export function ensureMasterKey(options = {}) {
   masterKey(options);
 }
 
+/** Deriva uma chave de 32 bytes para um uso específico (HMAC de URLs efêmeras, etc.). */
+export function deriveKey(label) {
+  return createHash("sha256").update(masterKey()).update(String(label)).digest();
+}
+
 export function encrypt(text, options = {}) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", masterKey(options), iv);

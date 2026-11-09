@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { api, bridgeUrl } from "@/lib/bridge";
+import { SocialPublishPanel } from "@/components/SocialPublishPanel";
 
 export const Route = createFileRoute("/tutoriais")({
   head: () => ({
@@ -272,6 +273,16 @@ export function TutorialsPage() {
                     )}
                   </div>
                 </div>
+              )}
+              {selected.status === "ready" && (
+                <SocialPublishPanel
+                  sourceKind="tutorial"
+                  sourceId={selected.id}
+                  defaultTitle={selected.package?.title || selected.source.name}
+                  defaultDescription={
+                    selected.package?.caption?.text || selected.package?.summary || ""
+                  }
+                />
               )}
             </>
           )}

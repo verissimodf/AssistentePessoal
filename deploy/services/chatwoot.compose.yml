@@ -1,0 +1,110 @@
+# Chatwoot isolado — projeto, rede, volumes e portas próprios.
+# Uso:
+#   cp .env.services.example .env.services   # preencha SECRET_KEY_BASE e POSTGRES_PASSWORD
+#   docker compose -f deploy/services/chatwoot.compose.yml --env-file deploy/services/.env.services up -d
+# Painel: http://127.0.0.1:3100 (apenas loopback).
+name: jarvis-chatwoot
+
+x-chatwoot-env: &chatwoot-env
+  RAILS_ENV: production
+  INSTALLATION_ENV: docker
+  SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE:?defina CHATWOOT_SECRET_KEY_BASE}
+  FRONTEND_URL: ${CHATWOOT_FRONTEND_URL:-http://127.0.0.1:3100}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DATABASE: chatwoot
+  POSTGRES_USERNAME: chatwoot
+  POSTGRES_PASSWORD: ${CHATWOOT_POSTGRES_PASSWORD:?defina CHATWOOT_POSTGRES_PASSWORD}
+  REDIS_URL: redis://redis:6379
+  # Uploads locais (disco), sem S3 — o dado não sai da máquina.
+  ACTIVE_STORAGE_SERVICE: local
+  RAILS_MAX_THREADS: "5"
+  NODE_ENV: production
+
+x-chatwoot-service: &chatwoot-service
+  image: ${CHATWOOT_IMAGE:-chatwoot/chatwoot:latest}
+  environment: *chatwoot-env
+  volumes:
+    - chatwoot-storage:/app/storage
+  networks: [chatwoot-internal]
+  security_opt: [no-new-privileges:true]
+
+services:
+  postgres:
+    # Chatwoot usa pgvector para busca semântica/KB.
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chatwoot
+      POSTGRES_USER: chatwoot
+      POSTGRES_PASSWORD: ${CHATWOOT_POSTGRES_PASSWORD:?defina CHATWOOT_POSTGRES_PASSWORD}
+    volumes:
+      - chatwoot-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatwoot -d chatwoot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [chatwoot-internal]
+    security_opt: [no-new-privileges:true]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - chatwoot-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [chatwoot-internal]
+    security_opt: [no-new-privileges:true]
+
+  # Prepara o banco (migrações + seeds do Chatwoot) uma única vez por subida.
+  chatwoot-init:
+    <<: *chatwoot-service
+    restart: "no"
+    entrypoint: docker/entrypoints/rails.sh
+    command: bundle exec rails db:chatwoot_prepare
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  chatwoot:
+    <<: *chatwoot-service
+    restart: unless-stopped
+    entrypoint: docker/entrypoints/rails.sh
+    command: bundle exec rails s -p 3000 -b 0.0.0.0
+    depends_on:
+      chatwoot-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${CHATWOOT_PORT:-3100}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+  sidekiq:
+    <<: *chatwoot-service
+    restart: unless-stopped
+    entrypoint: docker/entrypoints/rails.sh
+    command: bundle exec sidekiq -C config/sidekiq.yml
+    depends_on:
+      chatwoot-init:
+        condition: service_completed_successfully
+
+networks:
+  chatwoot-internal:
+    driver: bridge
+
+volumes:
+  chatwoot-postgres:
+  chatwoot-redis:
+  chatwoot-storage:

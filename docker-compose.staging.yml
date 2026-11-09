@@ -11,7 +11,7 @@ services:
         BUILD_VERSION: ${BUILD_VERSION:-staging-editorial}
         BUILD_COMMIT: ${BUILD_COMMIT:-unknown}
         BUILD_COMMIT_STATUS: "Não registrado (local)"
-        SCHEMA_VERSION: "33"
+        SCHEMA_VERSION: "34"
         BUILD_TIME: ${BUILD_TIME:-unknown}
     image: assistente-pessoal:staging-editorial
     container_name: assistente-pessoal-staging

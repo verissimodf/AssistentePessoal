@@ -30,7 +30,7 @@ services:
     # Tag dirigida pela release (P0.3.1): um deploy exporta `IMAGE_TAG` (ex.: 1.0.0) para a nova
     # imagem NÃO sobrescrever a tag da versão em produção — que fica disponível como rollback.
     # Por omissão mantém a tag atual para não partir fluxos que correm `compose up --build` sem env.
-    image: assistente-pessoal:${IMAGE_TAG:-1.11.0}
+    image: assistente-pessoal:${IMAGE_TAG:-1.12.0}
     container_name: assistente-pessoal
     restart: always
     # Não-root vem da própria imagem (`USER 1000:1000`), não duplicado aqui.
@@ -39,6 +39,19 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    healthcheck:
+      # A API escuta no IP fixo do host (JARVIS_BIND_IP); 127.0.0.1 não responde.
+      # Sem interpolação de `${...}` aqui: o Compose engoliria a variável do template.
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const ip=process.env.JARVIS_BIND_IP||"127.0.0.1";const port=process.env.JARVIS_PORT||"7777";fetch("http://"+ip+":"+port+"/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
     environment:
       NODE_ENV: production
       JARVIS_DATA_DIR: "/app/data"
@@ -83,6 +96,25 @@ services:
       MPT_ALLOWED_HOSTS: ${MPT_ALLOWED_HOSTS:-moneyprinter-turbo}
       MEDIA_WORKER_URL: http://media-worker:8090
       MEDIA_WORKER_TOKEN: ${MEDIA_WORKER_TOKEN:-}
+      # Estúdio local: sd-server persistente no container `studio-sd` (rede studio_internal,
+      # modelo carregado uma vez). Fallback por binário local não é usado em produção.
+      STUDIO_SD_URL: ${STUDIO_SD_URL:-http://studio-sd:7870}
+      STUDIO_SD_BIN: ${STUDIO_SD_BIN:-}
+      STUDIO_SD_MODEL: ${STUDIO_SD_MODEL:-}
+      STUDIO_DEFAULT_MODEL: ${STUDIO_DEFAULT_MODEL:-sd-turbo}
+      STUDIO_TIMEOUT_MS: ${STUDIO_TIMEOUT_MS:-300000}
+      # Publicação social (D9). Sem base pública, Instagram falha fechado.
+      SOCIAL_PUBLIC_MEDIA_BASE_URL: ${SOCIAL_PUBLIC_MEDIA_BASE_URL:-}
+      SOCIAL_YOUTUBE_PRIVACY: ${SOCIAL_YOUTUBE_PRIVACY:-private}
+      YOUTUBE_OAUTH_CLIENT_ID: ${YOUTUBE_OAUTH_CLIENT_ID:-}
+      YOUTUBE_OAUTH_CLIENT_SECRET: ${YOUTUBE_OAUTH_CLIENT_SECRET:-}
+      YOUTUBE_OAUTH_REDIRECT_URI: ${YOUTUBE_OAUTH_REDIRECT_URI:-}
+      META_OAUTH_CLIENT_ID: ${META_OAUTH_CLIENT_ID:-}
+      META_OAUTH_CLIENT_SECRET: ${META_OAUTH_CLIENT_SECRET:-}
+      META_OAUTH_REDIRECT_URI: ${META_OAUTH_REDIRECT_URI:-}
+      INSTAGRAM_OAUTH_CLIENT_ID: ${INSTAGRAM_OAUTH_CLIENT_ID:-}
+      INSTAGRAM_OAUTH_CLIENT_SECRET: ${INSTAGRAM_OAUTH_CLIENT_SECRET:-}
+      INSTAGRAM_OAUTH_REDIRECT_URI: ${INSTAGRAM_OAUTH_REDIRECT_URI:-}
       HEADROOM_PROXY_TOKEN: ${HEADROOM_PROXY_TOKEN:-}
       OPENAI_BASE_URL: http://headroom:8787/v1
       OPENAI_API_KEY: ${HEADROOM_PROXY_TOKEN:-}
@@ -116,6 +148,40 @@ services:
       CNC_APP_PROD_01:
         ipv4_address: 192.168.2.40
       media_internal:
+      studio_internal:
+
+  studio-sd:
+    # Estúdio local (stable-diffusion.cpp). GPU via CDI quando disponível; sem GPU cai para
+    # CPU (o motor reporta o backend usado no log). Modelo montado somente-leitura.
+    build:
+      context: ./deploy/studio-sd
+      dockerfile: Dockerfile
+    image: assistente-pessoal-studio-sd:${BUILD_VERSION:-1.12.0}
+    container_name: assistente-pessoal-studio-sd
+    restart: always
+    devices:
+      - "nvidia.com/gpu=all"
+    volumes:
+      - /opt/laytech-ai/models/studio:/models:ro
+      - /usr/share/vulkan/icd.d/nvidia_icd.json:/usr/share/vulkan/icd.d/nvidia_icd.json:ro
+    environment:
+      STUDIO_MODEL_FILE: /models/sd-turbo.safetensors
+    networks:
+      - studio_internal
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 8g
+    cpus: 4.0
+    healthcheck:
+      test:
+        [
+          CMD-SHELL,
+          "curl -fsS http://127.0.0.1:7870/sdapi/v1/sd-models >/dev/null || exit 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
 
   media-worker:
     build:
@@ -401,6 +467,12 @@ services:
 networks:
   CNC_APP_PROD_01:
     external: true
+  studio_internal:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
   media_internal:
     driver: bridge
     internal: true

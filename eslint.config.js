@@ -18,6 +18,10 @@ export default tseslint.config(
       "**/venv/**",
       "**/__pycache__/**",
       "server/node_modules/**",
+      // Checkouts e binários de terceiros das stacks externas (não são código do painel).
+      "deploy/services/cal.diy/**",
+      "deploy/services/appflowy/**",
+      "deploy/studio-sd/runtime/**",
     ],
   },
   {

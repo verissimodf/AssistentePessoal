@@ -24,6 +24,7 @@ import {
   Users,
   Search,
   Target,
+  Wand2,
 } from "lucide-react";
 import { logout, useAuthState, useBridgeStatus } from "@/lib/bridge";
 import { AuthGate, useAuthText } from "@/components/AuthGate";
@@ -51,6 +52,7 @@ export function AppShell() {
     { to: "/integrations", label: t("nav_integrations"), icon: Cable },
     { to: "/computer", label: t("nav_computer"), icon: Monitor },
     { to: "/tutoriais", label: "Tutoriais", icon: Clapperboard },
+    { to: "/estudio", label: "Estúdio", icon: Wand2 },
     { to: "/multimodal", label: t("nav_multimodal"), icon: AudioLines },
     { to: "/proactive", label: t("nav_proactive"), icon: Sparkles },
     { to: "/policies", label: t("nav_policies"), icon: ShieldCheck },

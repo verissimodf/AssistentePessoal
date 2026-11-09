@@ -121,7 +121,7 @@ const clonaItem = (id) => JSON.parse(JSON.stringify(porId(buildInventory(mkCtx()
 
 test("registro de diagnóstico cobre exatamente as ferramentas reais de server/tools.js", () => {
   assert.deepEqual(Object.keys(TOOL_META).sort(), Object.keys(TOOL_DEFS).sort());
-  assert.equal(Object.keys(TOOL_DEFS).length, 35); // + browser_action, agentmail_*, delegate_agent, notebook_*, computer_*, moneyprinter_* (Fases 1-5 e mídia)
+  assert.equal(Object.keys(TOOL_DEFS).length, 41); // + estúdio/social (Fase 2–5) além das fases 1–5 e mídia
 });
 
 test("permissões: TOOL_SCOPES coerente com TOOL_DEFS e nunca admin-only", () => {

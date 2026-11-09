@@ -123,6 +123,6 @@ USER 1000:1000
 EXPOSE 7777 8090
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 CMD \
-  node -e 'const os=require("os");const ip=Object.values(os.networkInterfaces()).flat().find(i=>i&&i.family==="IPv4"&&!i.internal)?.address||"127.0.0.1";fetch(`http://${ip}:7777/api/health`).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'
+  node -e 'const ip=process.env.JARVIS_BIND_IP||"127.0.0.1";const port=process.env.JARVIS_PORT||"7777";fetch("http://"+ip+":"+port+"/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/app/scripts/container-entrypoint.sh"]

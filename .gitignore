@@ -37,6 +37,10 @@ __pycache__/
 # Jarvis local data (never commit)
 data/
 .env
+# Stacks externas: segredos gerados localmente e checkout do Cal.diy.
+deploy/services/.env.services
+deploy/services/appflowy/.env
+deploy/services/cal.diy/
 server/node_modules/
 scripts/voz/.venv/
 
@@ -51,3 +55,4 @@ graphify-out/
 # Commit e versão entram por `--build-arg`, nunca por arquivo versionado.
 server/build-info.json
 .app-version
+deploy/studio-sd/runtime/

@@ -15,4 +15,4 @@ useDefault = true
 # gitleaks 8.24 (versão usada pela action) usa a chave global `allowlist` no singular.
 [allowlist]
 description = "Fixtures dummy de teste (valores exatos; segredo real continua detectado)"
-regexes = ['''senha-nova-muito-forte-2''', '''chave-do-proprio-admin''', '''token-de-implantacao-para-teste''']
+regexes = ['''senha-nova-muito-forte-2''', '''chave-do-proprio-admin''', '''token-de-implantacao-para-teste''', '''senha-muito-forte-2''', '''senha-muito-forte-3''']

@@ -1,0 +1,19 @@
+[Unit]
+Description=JARVIS Studio — stable-diffusion.cpp (sd-server, Vulkan)
+Documentation=file:///opt/laytech-ai/AssistentePessoal/docs/ESTUDIO_E_SOCIAL.md
+After=network.target
+
+[Service]
+Type=simple
+# 172.30.0.1 (rede studio_internal) alcança só os containers; não expõe a porta à LAN.
+ExecStart=/opt/laytech-ai/bin/stable-diffusion/sd-server --listen-ip 172.30.0.1 --listen-port 7870 -m /opt/laytech-ai/models/studio/sd-turbo.safetensors
+Restart=on-failure
+RestartSec=5
+Nice=5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+# O modelo é carregado uma única vez (mantém a GPU aquecida).
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

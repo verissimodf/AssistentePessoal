@@ -18,6 +18,9 @@ export const TYPES = {
   agent_run: "agent_runs",
   media_task: "media_tasks",
   tutorial_job: "tutorial_jobs",
+  studio_job: "studio_jobs",
+  studio_asset: "studio_assets",
+  social_post: "social_posts",
 };
 const DATE_COL = {
   memory: "created_at",
@@ -29,6 +32,9 @@ const DATE_COL = {
   agent_run: "created_at",
   media_task: "updated_at",
   tutorial_job: "updated_at",
+  studio_job: "updated_at",
+  studio_asset: "created_at",
+  social_post: "updated_at",
 };
 
 export const ownerOf = (type, id) =>
