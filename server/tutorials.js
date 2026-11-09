@@ -27,6 +27,10 @@ export const TUTORIAL_MAX_UPLOAD_BYTES = (() => {
 const TUTORIAL_LANGUAGE = ["pt", "en", "es", "auto"].includes(process.env.TUTORIAL_LANGUAGE)
   ? process.env.TUTORIAL_LANGUAGE
   : "pt";
+const TUTORIAL_STT_TIMEOUT = (() => {
+  const n = Number(process.env.TUTORIAL_STT_TIMEOUT || 300_000);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 600_000) : 300_000;
+})();
 const FIXTURE = process.env.TUTORIAL_FIXTURE !== "0";
 const MAX_CONCURRENT = (() => {
   const n = Number(process.env.TUTORIAL_CONCURRENCY || 1);
@@ -310,6 +314,7 @@ async function transcribe(path, adminId, duration) {
     const result = await transcribeAudio(adminId, new Blob([buffer], { type: "audio/mpeg" }), {
       language: TUTORIAL_LANGUAGE,
       verbose: true,
+      timeoutMs: TUTORIAL_STT_TIMEOUT,
     });
     const segments =
       Array.isArray(result.segments) && result.segments.length

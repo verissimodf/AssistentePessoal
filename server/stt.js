@@ -69,6 +69,7 @@ export async function transcribeAudio(
     fetchFn = (...args) => fetch(...args),
     language = "pt",
     verbose = false,
+    timeoutMs = 45_000,
   } = {},
 ) {
   if (!adminId) throw new SttError(403, "admin_session_required");
@@ -91,7 +92,7 @@ export async function transcribeAudio(
     const response = await fetchFn(`${serviceUrl}/inference`, {
       method: "POST",
       body,
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) throw new SttError(503, "stt_unavailable");
     const result = await response.json().catch(() => null);
