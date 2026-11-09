@@ -55,3 +55,4 @@ graphify-out/
 # Commit e versão entram por `--build-arg`, nunca por arquivo versionado.
 server/build-info.json
 .app-version
+deploy/studio-sd/runtime/

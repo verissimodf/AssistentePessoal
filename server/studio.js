@@ -3,7 +3,7 @@
 // servidos por rota autenticada com ownership.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { DATA_DIR, db, now, uid, audit } from "./db.js";
 import { assignNew, ownerOf } from "./ownership.js";
@@ -12,6 +12,18 @@ const ROOT = join(DATA_DIR, "studio");
 const BIN = String(process.env.STUDIO_SD_BIN || "").trim();
 const MODEL = String(process.env.STUDIO_SD_MODEL || "").trim();
 const DEFAULT_MODEL = String(process.env.STUDIO_DEFAULT_MODEL || "").trim();
+/** Servidor persistente (sd-server) — mantém o modelo carregado e usa a GPU do host. */
+const SD_URL = (() => {
+  const raw = String(process.env.STUDIO_SD_URL || "").trim();
+  if (!raw) return "";
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "http:" || u.username || u.password || u.pathname !== "/") return "";
+    return u.origin;
+  } catch {
+    return "";
+  }
+})();
 const TIMEOUT_MS = (() => {
   const n = Number(process.env.STUDIO_TIMEOUT_MS || 300_000);
   return Number.isFinite(n) && n >= 10_000 ? Math.min(n, 900_000) : 300_000;
@@ -72,15 +84,19 @@ export function studioStatus() {
   const binOk = !!BIN && existsSync(BIN);
   const models = listStudioModels();
   const usable = models.filter((m) => m.available);
+  const remote = !!SD_URL;
   return {
-    configured: binOk && usable.length > 0,
-    engine: "stable-diffusion.cpp",
+    configured: remote ? true : binOk && usable.length > 0,
+    engine: remote ? "stable-diffusion.cpp (http)" : "stable-diffusion.cpp",
+    transport: remote ? "http" : "spawn",
     bin: BIN ? basename(BIN) : null,
     binOk,
     modelDir: MODEL ? basename(resolve(MODEL, "..")) : null,
     models,
     defaultModel:
-      (DEFAULT_MODEL && usable.find((m) => m.id === DEFAULT_MODEL)?.id) || usable[0]?.id || null,
+      (DEFAULT_MODEL && (usable.find((m) => m.id === DEFAULT_MODEL)?.id || DEFAULT_MODEL)) ||
+      usable[0]?.id ||
+      (remote ? "sd-turbo" : null),
     limits: {
       minSide: MIN_SIDE,
       maxSide: MAX_SIDE,
@@ -158,7 +174,12 @@ export function createStudioJob(adminId, input = {}) {
   const negative = String(input.negativePrompt ?? input.negative_prompt ?? "").trim();
   if (negative.length > MAX_NEGATIVE) throw new StudioError(400, "negative_prompt_invalid");
   const model = String(input.model ?? status.defaultModel ?? "").trim();
-  if (!model || !modelPath(model)) throw new StudioError(400, "model_invalid");
+  if (!model) throw new StudioError(400, "model_invalid");
+  if (SD_URL) {
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(model)) throw new StudioError(400, "model_invalid");
+  } else if (!modelPath(model)) {
+    throw new StudioError(400, "model_invalid");
+  }
   const width = intIn(input.width ?? 512, MIN_SIDE, MAX_SIDE, "width_invalid");
   const height = intIn(input.height ?? 512, MIN_SIDE, MAX_SIDE, "height_invalid");
   if (width % 64 || height % 64) throw new StudioError(400, "dimensions_must_be_multiple_of_64");
@@ -233,8 +254,8 @@ const setStatus = (id, status, extra = {}) => {
 async function runJob(adminId, id) {
   const row = db.prepare("SELECT * FROM studio_jobs WHERE id = ?").get(id);
   if (!row || row.status !== "queued") return;
-  const path = modelPath(row.model);
-  if (!BIN || !existsSync(BIN) || !path || !existsSync(path)) {
+  const path = SD_URL ? null : modelPath(row.model);
+  if (!SD_URL && (!BIN || !existsSync(BIN) || !path || !existsSync(path))) {
     setStatus(id, "failed", {
       error: "studio_engine_unavailable",
       completed_at: now(),
@@ -246,45 +267,9 @@ async function runJob(adminId, id) {
   const out = join(dir, `${id}.png`);
   setStatus(id, "processing");
   const started = Date.now();
-  const args = [
-    "-M",
-    "img_gen",
-    "-m",
-    path,
-    "-p",
-    row.prompt,
-    "-o",
-    out,
-    "--width",
-    String(row.width),
-    "--height",
-    String(row.height),
-    "--steps",
-    String(row.steps),
-  ];
-  if (row.negative_prompt) args.push("-n", row.negative_prompt);
-  if (row.seed !== null && row.seed !== undefined) args.push("--seed", String(row.seed));
-  try {
-    const result = await new Promise((resolvePromise) => {
-      const child = execFile(
-        BIN,
-        args,
-        { timeout: TIMEOUT_MS, maxBuffer: 2_000_000, cwd: dir },
-        (error, stdout, stderr) => {
-          timers.delete(id);
-          resolvePromise({ error, stdout: String(stdout || ""), stderr: String(stderr || "") });
-        },
-      );
-      timers.set(id, child);
-    });
-    const engine = {
-      bin: basename(BIN),
-      model: row.model,
-      durationMs: Date.now() - started,
-      exitCode: result.error?.code ?? 0,
-      stdout: result.stdout.slice(-4000),
-      stderr: result.stderr.slice(-4000),
-    };
+
+  /** Grava o asset e fecha o job — caminho comum a spawn e HTTP. */
+  const finishReady = (engine) => {
     if (db.prepare("SELECT status FROM studio_jobs WHERE id = ?").get(id)?.status === "cancelled") {
       setStatus(id, "cancelled", {
         engine_json: JSON.stringify(engine),
@@ -292,9 +277,9 @@ async function runJob(adminId, id) {
       });
       return;
     }
-    if (result.error || !existsSync(out) || statSync(out).size === 0) {
+    if (!existsSync(out) || statSync(out).size === 0) {
       setStatus(id, "failed", {
-        error: result.error?.killed ? "timeout" : "engine_failed",
+        error: "engine_failed",
         engine_json: JSON.stringify(engine),
         completed_at: now(),
       });
@@ -326,6 +311,96 @@ async function runJob(adminId, id) {
       "UPDATE studio_jobs SET status='ready', asset_id=?, engine_json=?, completed_at=?, updated_at=? WHERE id=?",
     ).run(assetId, JSON.stringify(engine), at, at, id);
     audit("studio.job_ready", { admin: adminId, job: id, asset: assetId, bytes });
+  };
+
+  try {
+    if (SD_URL) {
+      const r = await fetch(`${SD_URL}/sdapi/v1/txt2img`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          prompt: row.prompt,
+          negative_prompt: row.negative_prompt || "",
+          width: row.width,
+          height: row.height,
+          steps: row.steps,
+          seed: row.seed === null || row.seed === undefined ? -1 : row.seed,
+          cfg_scale: /turbo/i.test(row.model) ? 1.0 : 7.0,
+          sampler_name: "Euler a",
+        }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || !Array.isArray(body.images) || !body.images[0]) {
+        setStatus(id, "failed", {
+          error: "engine_failed",
+          engine_json: JSON.stringify({
+            transport: "http",
+            status: r.status,
+            message: String(body.error || "").slice(0, 300),
+          }),
+          completed_at: now(),
+        });
+        audit("studio.job_failed", { admin: adminId, job: id, transport: "http" });
+        return;
+      }
+      writeFileSync(out, Buffer.from(String(body.images[0]), "base64"), { mode: 0o600 });
+      finishReady({
+        transport: "http",
+        model: row.model,
+        durationMs: Date.now() - started,
+      });
+      return;
+    }
+    const args = [
+      "-M",
+      "img_gen",
+      "-m",
+      path,
+      "-p",
+      row.prompt,
+      "-o",
+      out,
+      "--width",
+      String(row.width),
+      "--height",
+      String(row.height),
+      "--steps",
+      String(row.steps),
+    ];
+    if (row.negative_prompt) args.push("-n", row.negative_prompt);
+    if (row.seed !== null && row.seed !== undefined) args.push("--seed", String(row.seed));
+    const result = await new Promise((resolvePromise) => {
+      const child = execFile(
+        BIN,
+        args,
+        { timeout: TIMEOUT_MS, maxBuffer: 2_000_000, cwd: dir },
+        (error, stdout, stderr) => {
+          timers.delete(id);
+          resolvePromise({ error, stdout: String(stdout || ""), stderr: String(stderr || "") });
+        },
+      );
+      timers.set(id, child);
+    });
+    const engine = {
+      transport: "spawn",
+      bin: basename(BIN),
+      model: row.model,
+      durationMs: Date.now() - started,
+      exitCode: result.error?.code ?? 0,
+      stdout: result.stdout.slice(-4000),
+      stderr: result.stderr.slice(-4000),
+    };
+    if (result.error) {
+      setStatus(id, "failed", {
+        error: result.error?.killed ? "timeout" : "engine_failed",
+        engine_json: JSON.stringify(engine),
+        completed_at: now(),
+      });
+      audit("studio.job_failed", { admin: adminId, job: id, transport: "spawn" });
+      return;
+    }
+    finishReady(engine);
   } catch (e) {
     setStatus(id, "failed", {
       error: "engine_error",

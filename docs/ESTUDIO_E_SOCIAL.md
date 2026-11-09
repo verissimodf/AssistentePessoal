@@ -26,26 +26,37 @@ Limites: lado 256–1024 (múltiplo de 64), passos 1–50, prompt ≤ 2000, nega
 Uma geração por vez (GPU compartilhada); `STUDIO_TIMEOUT_MS` limita a execução.
 Jobs interrompidos por restart viram `failed: interrupted`; a fila é retomada no boot.
 
-### Instalação do motor (build Vulkan)
+### Instalação do motor (sd-server persistente)
+
+Produção usa o serviço `studio-sd` do `docker-compose.yml` (rede `studio_internal`, modelo
+carregado uma vez, GPU via CDI quando o backend Vulkan aparece; sem GPU ele cai para CPU):
 
 ```bash
-# Binário oficial (Ubuntu 26.04 x86_64, Vulkan) — verifique o release antes de baixar.
-gh release download --repo leejet/stable-diffusion.cpp \
-  --pattern 'sd-*-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip' -D /tmp/sd
-unzip -o /tmp/sd/*.zip -d /opt/laytech-ai/bin/stable-diffusion
-# Modelo (exemplo): sd-turbo (~1.5 GB)
-# Coloque em /opt/laytech-ai/models/studio/sd-turbo.gguf (ou .safetensors)
+# 1) Binário Vulkan (Ubuntu 26.04) para a imagem do Estúdio
+./deploy/studio-sd/prepare.sh        # baixa para deploy/studio-sd/runtime/ (ignorado no Git)
+# 2) Modelo (exemplo: sd-turbo, ~4.9 GB)
+mkdir -p /opt/laytech-ai/models/studio
+curl -L -o /opt/laytech-ai/models/studio/sd-turbo.safetensors \
+  https://huggingface.co/stabilityai/sd-turbo/resolve/main/sd_turbo.safetensors
+# 3) Suba o serviço
+docker compose up -d --build studio-sd
 ```
 
 No `.env`:
 
 ```env
-STUDIO_SD_BIN=/opt/laytech-ai/bin/stable-diffusion/sd
-STUDIO_SD_MODEL=/opt/laytech-ai/models/studio/sd-turbo.gguf
+STUDIO_SD_URL=http://studio-sd:7870
 STUDIO_DEFAULT_MODEL=sd-turbo
+STUDIO_TIMEOUT_MS=300000
 ```
 
-Modelos irmãos do arquivo configurado aparecem automaticamente no catálogo.
+Alternativa sem container (host Linux com Vulkan): `deploy/systemd/jarvis-studio.service`
+(escuta em `172.30.0.1:7870`, gateway da rede `studio_internal`) e `STUDIO_SD_URL`
+apontando para esse endereço. Não rode os dois ao mesmo tempo.
+
+No host de referência (RTX 3050, 4 vCPU no container) uma imagem 512×512/4 passos leva
+~20 s; o modelo permanece carregado entre jobs. Modelos irmãos do arquivo configurado
+aparecem automaticamente no catálogo.
 
 ## Publicação social (`/tutoriais` → painel)
 
