@@ -93,6 +93,7 @@ import {
   saveTutorialUpload,
   startTutorialPipeline,
   tutorialSourceFile,
+  tutorialThumbnailFile,
   tutorialSlashCommand,
   tutorialInbox,
   TUTORIAL_MAX_UPLOAD_BYTES,
@@ -674,6 +675,21 @@ route("GET", "/api/tutorials/:id/video", "media:read", ({ params, principal, req
     "x-content-type-options": "nosniff",
   });
   createReadStream(file.path, { start, end })
+    .on("error", () => res.destroy())
+    .pipe(res);
+  return { __stream: true };
+});
+
+route("GET", "/api/tutorials/:id/thumbnail", "media:read", ({ params, principal, res }) => {
+  const file = tutorialThumbnailFile(me(principal), params.id);
+  if (!file) throw new AuthError(404, "not_found");
+  res.writeHead(200, {
+    "content-type": "image/jpeg",
+    "content-length": String(file.size),
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+  });
+  createReadStream(file.path)
     .on("error", () => res.destroy())
     .pipe(res);
   return { __stream: true };

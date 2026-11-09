@@ -31,6 +31,18 @@ const TUTORIAL_STT_TIMEOUT = (() => {
   const n = Number(process.env.TUTORIAL_STT_TIMEOUT || 300_000);
   return Number.isFinite(n) && n > 0 ? Math.min(n, 600_000) : 300_000;
 })();
+const MEDIA_WORKER_URL = (() => {
+  const raw = String(process.env.MEDIA_WORKER_URL || "").trim();
+  if (!raw) return "";
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "http:" || u.username || u.password) return "";
+    return u.origin;
+  } catch {
+    return "";
+  }
+})();
+const MEDIA_WORKER_TOKEN = String(process.env.MEDIA_WORKER_TOKEN || "");
 const FIXTURE = process.env.TUTORIAL_FIXTURE !== "0";
 const MAX_CONCURRENT = (() => {
   const n = Number(process.env.TUTORIAL_CONCURRENCY || 1);
@@ -207,6 +219,16 @@ export function tutorialSourceFile(adminId, id) {
   return { path, size: statSync(path).size, name: row.source_name };
 }
 
+/** Thumbnail gerada pelo sandbox (quando disponível). */
+export function tutorialThumbnailFile(adminId, id) {
+  const job = getTutorialJob(adminId, id, { includePackage: false });
+  if (!job) return null;
+  const path = resolve(join(ROOT, String(id), "thumbnail.jpg"));
+  const root = resolve(ROOT) + sep;
+  if (!path.startsWith(root) || !existsSync(path)) return null;
+  return { path, size: statSync(path).size };
+}
+
 function safeSourceName(name) {
   const base = String(name || "source.mp4")
     .replace(/[\\/]/g, "_")
@@ -252,7 +274,42 @@ export function saveTutorialUpload(adminId, { buffer, name, type }) {
   }
 }
 
-async function probeVideo(path) {
+async function mediaWorker(path, payload) {
+  if (!MEDIA_WORKER_URL || !MEDIA_WORKER_TOKEN)
+    throw new TutorialError(503, "media_worker_missing");
+  let response;
+  try {
+    response = await fetch(`${MEDIA_WORKER_URL}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-media-token": MEDIA_WORKER_TOKEN,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(180_000),
+    });
+  } catch {
+    throw new TutorialError(503, "media_worker_unavailable");
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new TutorialError(422, body?.error || "media_worker_failed");
+  return body;
+}
+
+async function probeVideo(jobId, path) {
+  if (MEDIA_WORKER_URL) {
+    const meta = await mediaWorker("/probe", { jobId });
+    const duration = Number(meta?.duration);
+    if (!Number.isFinite(duration) || duration <= 0)
+      throw new TutorialError(422, "video_duration_invalid");
+    if (duration > MAX_SECONDS) throw new TutorialError(422, "video_too_long");
+    return {
+      duration,
+      width: Number(meta.width) || 0,
+      height: Number(meta.height) || 0,
+      codec: meta.codec || null,
+    };
+  }
   let out;
   try {
     const result = await run(
@@ -278,7 +335,13 @@ async function probeVideo(path) {
   };
 }
 
-async function extractAudio(source, target) {
+async function extractAudio(jobId, source, target) {
+  if (MEDIA_WORKER_URL) {
+    await mediaWorker("/audio", { jobId });
+    const size = statSync(target).size;
+    if (size < 1024 || size > 15 * 1024 * 1024) throw new TutorialError(422, "audio_size_invalid");
+    return size;
+  }
   try {
     await run(
       FFMPEG,
@@ -480,10 +543,10 @@ export async function runTutorialPipeline(adminId, id) {
     updateTutorialJob(id, adminId, { status: "processing", error: null });
     const source = tutorialSourceFile(adminId, id);
     if (!source) throw new TutorialError(404, "source_missing");
-    const meta = await probeVideo(source.path);
+    const meta = await probeVideo(id, source.path);
     const dir = jobDir(id);
     const audioPath = join(dir, "audio.mp3");
-    await extractAudio(source.path, audioPath);
+    await extractAudio(id, source.path, audioPath);
     const tr = await transcribe(audioPath, adminId, meta.duration);
     const engine = {
       probe: "ffprobe",
@@ -506,6 +569,18 @@ export async function runTutorialPipeline(adminId, id) {
       },
       engine,
     });
+    if (MEDIA_WORKER_URL) {
+      try {
+        await mediaWorker("/thumbnail", {
+          jobId: id,
+          atSeconds: pkg.thumbnail.atSeconds,
+        });
+        pkg.thumbnail.file = "thumbnail.jpg";
+      } catch {
+        pkg.thumbnail.file = null;
+        pkg.thumbnail.warning = "thumbnail_failed";
+      }
+    }
     writeFileSync(join(dir, "transcript.json"), JSON.stringify(tr.segments, null, 2), {
       mode: 0o600,
     });

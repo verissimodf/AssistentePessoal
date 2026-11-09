@@ -27,6 +27,7 @@ import { Route as ProactiveRouteImport } from './routes/proactive'
 import { Route as ProjetoRouteImport } from './routes/projeto'
 import { Route as RascunhosRouteImport } from './routes/rascunhos'
 import { Route as ResearchRouteImport } from './routes/research'
+import { Route as TutoriaisRouteImport } from './routes/tutoriais'
 import { Route as VisaoGeralRouteImport } from './routes/visao-geral'
 import { Route as WorkflowsRouteImport } from './routes/workflows'
 import { Route as WorkforceRouteImport } from './routes/workforce'
@@ -121,6 +122,11 @@ const ResearchRoute = ResearchRouteImport.update({
   path: '/research',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TutoriaisRoute = TutoriaisRouteImport.update({
+  id: '/tutoriais',
+  path: '/tutoriais',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VisaoGeralRoute = VisaoGeralRouteImport.update({
   id: '/visao-geral',
   path: '/visao-geral',
@@ -156,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/projeto': typeof ProjetoRoute
   '/rascunhos': typeof RascunhosRoute
   '/research': typeof ResearchRoute
+  '/tutoriais': typeof TutoriaisRoute
   '/visao-geral': typeof VisaoGeralRoute
   '/workflows': typeof WorkflowsRoute
   '/workforce': typeof WorkforceRoute
@@ -179,6 +186,7 @@ export interface FileRoutesByTo {
   '/projeto': typeof ProjetoRoute
   '/rascunhos': typeof RascunhosRoute
   '/research': typeof ResearchRoute
+  '/tutoriais': typeof TutoriaisRoute
   '/visao-geral': typeof VisaoGeralRoute
   '/workflows': typeof WorkflowsRoute
   '/workforce': typeof WorkforceRoute
@@ -203,6 +211,7 @@ export interface FileRoutesById {
   '/projeto': typeof ProjetoRoute
   '/rascunhos': typeof RascunhosRoute
   '/research': typeof ResearchRoute
+  '/tutoriais': typeof TutoriaisRoute
   '/visao-geral': typeof VisaoGeralRoute
   '/workflows': typeof WorkflowsRoute
   '/workforce': typeof WorkforceRoute
@@ -228,6 +237,7 @@ export interface FileRouteTypes {
     | '/projeto'
     | '/rascunhos'
     | '/research'
+    | '/tutoriais'
     | '/visao-geral'
     | '/workflows'
     | '/workforce'
@@ -251,6 +261,7 @@ export interface FileRouteTypes {
     | '/projeto'
     | '/rascunhos'
     | '/research'
+    | '/tutoriais'
     | '/visao-geral'
     | '/workflows'
     | '/workforce'
@@ -274,6 +285,7 @@ export interface FileRouteTypes {
     | '/projeto'
     | '/rascunhos'
     | '/research'
+    | '/tutoriais'
     | '/visao-geral'
     | '/workflows'
     | '/workforce'
@@ -298,6 +310,7 @@ export interface RootRouteChildren {
   ProjetoRoute: typeof ProjetoRoute
   RascunhosRoute: typeof RascunhosRoute
   ResearchRoute: typeof ResearchRoute
+  TutoriaisRoute: typeof TutoriaisRoute
   VisaoGeralRoute: typeof VisaoGeralRoute
   WorkflowsRoute: typeof WorkflowsRoute
   WorkforceRoute: typeof WorkforceRoute
@@ -431,6 +444,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResearchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tutoriais': {
+      id: '/tutoriais'
+      path: '/tutoriais'
+      fullPath: '/tutoriais'
+      preLoaderRoute: typeof TutoriaisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/visao-geral': {
       id: '/visao-geral'
       path: '/visao-geral'
@@ -474,6 +494,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjetoRoute: ProjetoRoute,
   RascunhosRoute: RascunhosRoute,
   ResearchRoute: ResearchRoute,
+  TutoriaisRoute: TutoriaisRoute,
   VisaoGeralRoute: VisaoGeralRoute,
   WorkflowsRoute: WorkflowsRoute,
   WorkforceRoute: WorkforceRoute,

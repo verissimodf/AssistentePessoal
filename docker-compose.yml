@@ -80,6 +80,8 @@ services:
       MPT_API_TIMEOUT: ${MPT_API_TIMEOUT:-300000}
       MPT_API_KEY: ${MPT_API_KEY:-}
       MPT_ALLOWED_HOSTS: ${MPT_ALLOWED_HOSTS:-moneyprinter-turbo}
+      MEDIA_WORKER_URL: http://media-worker:8090
+      MEDIA_WORKER_TOKEN: ${MEDIA_WORKER_TOKEN:-}
       HEADROOM_PROXY_TOKEN: ${HEADROOM_PROXY_TOKEN:-}
       OPENAI_BASE_URL: http://headroom:8787/v1
       OPENAI_API_KEY: ${HEADROOM_PROXY_TOKEN:-}
@@ -112,6 +114,44 @@ services:
     networks:
       CNC_APP_PROD_01:
         ipv4_address: 192.168.2.40
+      media_internal:
+
+  media-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.media
+    image: assistente-pessoal-media-worker:1.11.0
+    container_name: assistente-pessoal-media-worker
+    restart: always
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    pids_limit: 128
+    mem_limit: 2g
+    cpus: 2.0
+    environment:
+      MEDIA_WORKER_TOKEN: ${MEDIA_WORKER_TOKEN:-}
+      WORK_DIR: /work
+      PORT: "8090"
+    volumes:
+      - /opt/laytech-ai/AssistentePessoal/data/tutorials:/work:rw
+    networks:
+      - media_internal
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          fetch("http://127.0.0.1:8090/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   stt:
     profiles: ["stt"]
@@ -360,6 +400,9 @@ services:
 networks:
   CNC_APP_PROD_01:
     external: true
+  media_internal:
+    driver: bridge
+    internal: true
   browser-egress:
     driver: bridge
 
