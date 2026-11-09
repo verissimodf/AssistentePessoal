@@ -50,13 +50,27 @@ const env = (name, fallback) => {
   return clean && !SENTINELS.has(clean.toLowerCase()) ? clean : fallback;
 };
 
+/** Mesma normalização de `scripts/write-build-info.mjs`: evita que o ENV cru ("local")
+ *  divirja do JSON já normalizado ("Não registrado (local)") no /api/health. */
+const normalizeCommitStatus = (value) => {
+  const clean = typeof value === "string" ? value.trim() : "";
+  if (!clean) return UNKNOWN;
+  const v = clean.toLowerCase();
+  if (["registrado", "registered", "official"].includes(v)) return "Registrado";
+  if (["local", "não registrado (local)", "nao registrado (local)", "unregistered"].includes(v))
+    return "Não registrado (local)";
+  return clean;
+};
+
 // As variáveis de build ganham quando presentes; o ficheiro fica como base (build sem ENV).
 export const APP_VERSION = env("APP_VERSION", FILE.appVersion);
 export const GIT_COMMIT = env("GIT_SHA", FILE.commit);
 export const BUILD_TIME = env("BUILD_TIME", FILE.buildTime);
 export const BUILD_MODE = env("NODE_ENV", FILE.mode);
 export const SCHEMA_VERSION = env("SCHEMA_VERSION", FILE.schemaVersion);
-export const BUILD_COMMIT_STATUS = env("BUILD_COMMIT_STATUS", FILE.commitStatus);
+export const BUILD_COMMIT_STATUS = normalizeCommitStatus(
+  env("BUILD_COMMIT_STATUS", FILE.commitStatus),
+);
 
 const SHA = /^[0-9a-f]{7,40}$/i;
 export const isKnownCommit = (sha) => typeof sha === "string" && SHA.test(sha);

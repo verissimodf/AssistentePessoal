@@ -66,6 +66,48 @@
       "sourceType": "github",
       "skillPath": "email-for-ai-agents/SKILL.md",
       "computedHash": "09d505c81ce60c0ff69fb71ac83845f059c5677ab3b0234eabe2086c4447b69d"
+    },
+    "yt-script": {
+      "source": "Jakeschincariol/youtube-agent-skill",
+      "sourceType": "github",
+      "commit": "a2feb2104981a375ffd4f87ee04f4f5344ac43c6",
+      "skillPath": "yt-script/SKILL.md",
+      "computedHash": "f8065e4197b569bb75d70c8cfb33bccf80a26648b300b1dd20540a1dec068879"
+    },
+    "yt-package": {
+      "source": "Jakeschincariol/youtube-agent-skill",
+      "sourceType": "github",
+      "commit": "a2feb2104981a375ffd4f87ee04f4f5344ac43c6",
+      "skillPath": "yt-package/SKILL.md",
+      "computedHash": "7f6bfcc8e86fcdeb17ac75c83e8fc25be3bd705e246d48b5e3f15d509e702e76"
+    },
+    "yt-chapters": {
+      "source": "Jakeschincariol/youtube-agent-skill",
+      "sourceType": "github",
+      "commit": "a2feb2104981a375ffd4f87ee04f4f5344ac43c6",
+      "skillPath": "yt-chapters/SKILL.md",
+      "computedHash": "fd89afa3e30f1112d640ca5255374c8c6e33382c939d8f75d256ef17b6858420"
+    },
+    "yt-shorts": {
+      "source": "Jakeschincariol/youtube-agent-skill",
+      "sourceType": "github",
+      "commit": "a2feb2104981a375ffd4f87ee04f4f5344ac43c6",
+      "skillPath": "yt-shorts/SKILL.md",
+      "computedHash": "ea3081701b67e32aa5d88b2ce4488566916514cdd809a4507f820ac5854e3cad"
+    },
+    "ig-reel": {
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github",
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "skillPath": "ig-reel/SKILL.md",
+      "computedHash": "f9fa26a8ebe75774ab703462fa080355e9aa40a04e5f4e62391656e1cc1f4c10"
+    },
+    "ig-caption": {
+      "source": "Jakeschincariol/instagram-agent-skill",
+      "sourceType": "github",
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "skillPath": "ig-caption/SKILL.md",
+      "computedHash": "59668696a88413322c819900ea2b77f19fcf8f962e51a1d01381f47a94b04d7b"
     }
   }
 }

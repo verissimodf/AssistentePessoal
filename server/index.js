@@ -6,11 +6,13 @@
 // CORS/Origin checks are kept as defense in depth, never as authentication.
 import { initTelemetry, shutdownTelemetry } from "./telemetry.js";
 import { createServer } from "node:http";
+import { Readable, Transform } from "node:stream";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
 import { promises as dnsPromises } from "node:dns";
 import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import {
   db,
   agents,
@@ -72,7 +74,30 @@ import {
 } from "./llm.js";
 import { getCatalog, listSkills, matchSkillsForPrompt, loadSkill } from "./skills.js";
 import { collectDiagnostics } from "./diagnostics.js";
-import { callTool, reaSlashCommand } from "./tools.js";
+import {
+  callTool,
+  reaSlashCommand,
+  mptTaskOwnedBy,
+  mptTaskSnapshot,
+  rememberMptTask,
+} from "./tools.js";
+import {
+  getMoneyPrinterClient,
+  fetchMoneyPrinterFile,
+  videoSlashCommand,
+  MPT_MAX_BYTES,
+} from "./moneyprinter.js";
+import {
+  listTutorialJobs,
+  getTutorialJob,
+  saveTutorialUpload,
+  startTutorialPipeline,
+  tutorialSourceFile,
+  tutorialSlashCommand,
+  tutorialInbox,
+  TUTORIAL_MAX_UPLOAD_BYTES,
+  recoverTutorialJobs,
+} from "./tutorials.js";
 import { remember, recall, updateMemory, resolveApproval } from "./tools.js";
 import { browserActionReview } from "./browser-approval.js";
 import {
@@ -303,6 +328,8 @@ import {
 // ser `unknown` — nunca é inferido do branch atual, que não corresponde necessariamente à imagem.
 const VERSION = APP_VERSION;
 const BUILD_COMMIT = GIT_COMMIT;
+// Jobs de tutorial interrompidos por restart não ficam "processing" para sempre.
+recoverTutorialJobs();
 const COOKIE = "jarvis_sid";
 const SECURE_COOKIE = process.env.JARVIS_COOKIE_SECURE === "1";
 // F-004: teto de ingress por credencial. Fica aqui (e não em cada rota) para que uma rota nova
@@ -482,6 +509,175 @@ route("GET", "/api/diagnostics", "session", ({ principal }) =>
     buildTime: BUILD_TIME,
   }),
 );
+
+// Mídia do MoneyPrinterTurbo servida pelo JARVIS: ownership + Range, sem expor a API do MPT
+// ao navegador. O arquivo é lido do MPT no servidor (com x-api-key, se configurado).
+route(
+  "GET",
+  "/api/moneyprinter/:taskId/:index",
+  "media:read",
+  async ({ params, principal, req, res }) => {
+    const taskId = String(params.taskId || "");
+    const index = Number(params.index);
+    if (!/^[A-Za-z0-9._-]{1,128}$/.test(taskId) || !Number.isInteger(index) || index < 0) {
+      throw new AuthError(400, "invalid_request");
+    }
+    const adminId = me(principal);
+    if (!mptTaskOwnedBy(taskId, adminId)) throw new AuthError(404, "not_found");
+
+    const cfg = getSettings(adminId)?.integrations?.moneyprinter;
+    if (!cfg?.enabled) throw new AuthError(404, "not_found");
+
+    let filePath = mptTaskSnapshot(taskId)?.videos?.[index];
+    if (!filePath) {
+      // Snapshot ausente (task antiga ou criada antes do registro): consulta o MPT uma vez.
+      const client = getMoneyPrinterClient(String(cfg.command || ""));
+      let task;
+      try {
+        task = await client.getTaskStatus(taskId);
+      } catch {
+        throw new AuthError(404, "not_found");
+      }
+      filePath = task?.videos?.[index];
+      if (!filePath) throw new AuthError(404, "not_found");
+      rememberMptTask(taskId, adminId, { state: "completed", videos: task.videos });
+    }
+
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    res.once("close", abort);
+    let upstream;
+    try {
+      upstream = await fetchMoneyPrinterFile(filePath, {
+        range: req.headers.range,
+        baseUrl: String(cfg.command || ""),
+        taskId,
+        kind: "download",
+        signal: controller.signal,
+      });
+    } catch {
+      throw new AuthError(502, "upstream_unavailable");
+    }
+    if (!upstream.ok || !upstream.body) {
+      throw new AuthError(upstream.status === 404 ? 404 : 502, "upstream_error");
+    }
+    const contentType = String(upstream.headers.get("content-type") || "");
+    if (contentType && !/^(video\/|audio\/|application\/octet-stream)/i.test(contentType)) {
+      throw new AuthError(502, "unsupported_media_type");
+    }
+    const declared = Number(upstream.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > MPT_MAX_BYTES) {
+      throw new AuthError(502, "media_too_large");
+    }
+
+    const pass = {};
+    for (const name of [
+      "content-type",
+      "content-length",
+      "content-range",
+      "accept-ranges",
+      "etag",
+      "last-modified",
+    ]) {
+      const value = upstream.headers.get(name);
+      if (value) pass[name] = value;
+    }
+    res.writeHead(upstream.status, {
+      ...pass,
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+    });
+
+    let sent = 0;
+    const limiter = new Transform({
+      transform(chunk, _encoding, callback) {
+        sent += chunk.length;
+        if (sent > MPT_MAX_BYTES) return callback(new Error("media_too_large"));
+        callback(null, chunk);
+      },
+    });
+    const source = Readable.fromWeb(upstream.body);
+    source.on("error", () => res.destroy());
+    limiter.on("error", () => res.destroy());
+    source.pipe(limiter).pipe(res);
+    return { __stream: true };
+  },
+);
+
+// Tutoriais locais: upload de MP4, pipeline em background e prévia autenticada com Range.
+route("POST", "/api/tutorials", "media:generate", async ({ form, principal }) => {
+  const adminId = me(principal);
+  const file = form?.get?.("file");
+  if (!file || typeof file.arrayBuffer !== "function") {
+    throw new AuthError(400, "file_required");
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const job = saveTutorialUpload(adminId, {
+    buffer,
+    name: file.name,
+    type: file.type,
+  });
+  startTutorialPipeline(adminId, job.id);
+  return { tutorial: job };
+});
+
+route("GET", "/api/tutorials", "media:read", ({ principal }) => ({
+  tutorials: listTutorialJobs(me(principal)),
+}));
+
+route("GET", "/api/tutorials/:id", "media:read", ({ params, principal }) => {
+  const tutorial = getTutorialJob(me(principal), params.id);
+  if (!tutorial) throw new AuthError(404, "not_found");
+  return { tutorial };
+});
+
+route("GET", "/api/tutorials/:id/transcript", "media:read", ({ params, principal }) => {
+  const tutorial = getTutorialJob(me(principal), params.id);
+  if (!tutorial) throw new AuthError(404, "not_found");
+  return { segments: tutorial.transcript, package: tutorial.package, engine: tutorial.engine };
+});
+
+route("GET", "/api/tutorials/:id/video", "media:read", ({ params, principal, req, res }) => {
+  const file = tutorialSourceFile(me(principal), params.id);
+  if (!file) throw new AuthError(404, "not_found");
+  const size = file.size;
+  let start = 0;
+  let end = size - 1;
+  let status = 200;
+  const range = String(req.headers.range || "");
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (!match) {
+      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.end();
+      return { __stream: true };
+    }
+    if (match[1] === "") {
+      start = Math.max(0, size - Number(match[2] || 0));
+    } else {
+      start = Number(match[1]);
+      if (match[2]) end = Math.min(size - 1, Number(match[2]));
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
+      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.end();
+      return { __stream: true };
+    }
+    status = 206;
+  }
+  res.writeHead(status, {
+    "content-type": "video/mp4",
+    "content-length": String(end - start + 1),
+    "accept-ranges": "bytes",
+    ...(status === 206 ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+  });
+  createReadStream(file.path, { start, end })
+    .on("error", () => res.destroy())
+    .pipe(res);
+  return { __stream: true };
+});
 route("POST", "/api/auth/setup", "public", ({ body }) => auth.setupFirstAdmin(body));
 route("POST", "/api/auth/login", "public", ({ body, req, res }) => {
   const r = auth.login({
@@ -614,6 +810,131 @@ route("GET", "/api/audit", "audit:read", () =>
 
 // ---------- Phase 2: every resource is scoped to principal.adminId (no owner → invisible) ----------
 const me = (p) => p?.adminId || null;
+
+const VIDEO_USAGE =
+  "Uso: /video <tema> [:: roteiro] · /video status <task_id> · /video baixar <task_id> [índice]";
+
+/** Comando /video: caminho determinístico chat → ferramenta, sem depender de tool-calling do LLM. */
+async function runVideoCommand(cmd, principal) {
+  if (!cmd || cmd.action === "help") {
+    return { reply: VIDEO_USAGE, reasoning: "", tools: [], pending: [] };
+  }
+  const ctx = { autonomy: "confirm", pending: [], principal, correlation: uid() };
+  let name = "";
+  let input = {};
+  if (cmd.action === "generate") {
+    if (!cmd.topic) return { reply: VIDEO_USAGE, reasoning: "", tools: [], pending: [] };
+    name = "moneyprinter_generate";
+    input = { topic: cmd.topic, video_script: cmd.script || "" };
+  } else if (cmd.action === "status") {
+    name = "moneyprinter_status";
+    input = { task_id: cmd.taskId };
+  } else if (cmd.action === "download") {
+    name = "moneyprinter_download";
+    input = { task_id: cmd.taskId, file_index: cmd.fileIndex || 0 };
+  } else {
+    return { reply: VIDEO_USAGE, reasoning: "", tools: [], pending: [] };
+  }
+  const output = await callTool(name, input, ctx);
+  return {
+    reply: output,
+    reasoning: "",
+    tools: [{ name, input, output }],
+    pending: ctx.pending,
+  };
+}
+
+const TUTORIAL_USAGE =
+  "Uso: /tutorial <arquivo.mp4 já presente em data/tutorials/inbox> · /tutorial status <id>";
+
+/** /tutorial: cria/consulta o pacote local sem depender do LLM. */
+function runTutorialCommand(cmd, principal) {
+  const adminId = me(principal);
+  if (!cmd || cmd.action === "help" || cmd.action === "invalid") {
+    return { reply: TUTORIAL_USAGE, reasoning: "", tools: [], pending: [] };
+  }
+  if (cmd.action === "status" && !can(principal, "media:read")) {
+    return {
+      reply: 'Permissão negada: falta o escopo "media:read".',
+      reasoning: "",
+      tools: [],
+      pending: [],
+    };
+  }
+  if (cmd.action === "create" && !can(principal, "media:generate")) {
+    return {
+      reply: 'Permissão negada: falta o escopo "media:generate".',
+      reasoning: "",
+      tools: [],
+      pending: [],
+    };
+  }
+  if (cmd.action === "status") {
+    const job = getTutorialJob(adminId, cmd.id);
+    if (!job) {
+      return {
+        reply: "Tutorial não encontrado para este administrador.",
+        reasoning: "",
+        tools: [],
+        pending: [],
+      };
+    }
+    const detail = [
+      `Tutorial ${job.id}: ${job.status}`,
+      job.package?.title ? `Título: ${job.package.title}` : null,
+      job.package?.chapters ? `Capítulos: ${job.package.chapters.length}` : null,
+      job.engine?.transcript ? `Transcrição: ${job.engine.transcript}` : null,
+      job.error ? `Erro: ${job.error}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return { reply: detail, reasoning: "", tools: [], pending: [] };
+  }
+
+  const name = String(cmd.name || "");
+  if (!/^[\w.\- ]+\.mp4$/i.test(name) || name.includes("..")) {
+    return { reply: TUTORIAL_USAGE, reasoning: "", tools: [], pending: [] };
+  }
+  const inbox = resolve(tutorialInbox());
+  const path = resolve(inbox, name);
+  if (!path.startsWith(inbox + sep) || !existsSync(path)) {
+    return {
+      reply: `Arquivo não encontrado em data/tutorials/inbox: ${name}`,
+      reasoning: "",
+      tools: [],
+      pending: [],
+    };
+  }
+  if (statSync(path).size > TUTORIAL_MAX_UPLOAD_BYTES) {
+    return {
+      reply: `Arquivo excede o limite de ${TUTORIAL_MAX_UPLOAD_BYTES} bytes.`,
+      reasoning: "",
+      tools: [],
+      pending: [],
+    };
+  }
+  try {
+    const job = saveTutorialUpload(adminId, {
+      buffer: readFileSync(path),
+      name,
+      type: "video/mp4",
+    });
+    startTutorialPipeline(adminId, job.id);
+    return {
+      reply: `Tutorial criado: ${job.id}. Acompanhe com /tutorial status ${job.id}.`,
+      reasoning: "",
+      tools: [],
+      pending: [],
+    };
+  } catch (e) {
+    return {
+      reply: `Erro ao criar tutorial: ${e.code || e.message}`,
+      reasoning: "",
+      tools: [],
+      pending: [],
+    };
+  }
+}
 const notFound = () => {
   throw new AuthError(404, "not_found");
 };
@@ -642,6 +963,34 @@ route("POST", "/api/chat", "chat", async ({ body, principal }) => {
   if (persist) {
     if (can(principal, "bots:run"))
       triggerByText("voice", String(body.message || ""), me(principal));
+    // Comando determinístico "/tutorial …": pacote local de tutorial sem depender do LLM.
+    const tutorialCmd = tutorialSlashCommand(body.message);
+    if (tutorialCmd) {
+      return chatExchange(
+        me(principal),
+        {
+          conversationId: body.conversationId ?? null,
+          message: body.message,
+          clientMsgId: body.clientMsgId,
+          agentId: body.agentId,
+        },
+        async () => runTutorialCommand(tutorialCmd, principal),
+      );
+    }
+    // Comando determinístico "/video …": gera/consulta/baixa sem depender do tool-calling do LLM.
+    const videoCmd = videoSlashCommand(body.message);
+    if (videoCmd) {
+      return chatExchange(
+        me(principal),
+        {
+          conversationId: body.conversationId ?? null,
+          message: body.message,
+          clientMsgId: body.clientMsgId,
+          agentId: body.agentId,
+        },
+        async () => runVideoCommand(videoCmd, principal),
+      );
+    }
     // Comando determinístico "/rea <caminho>": enfileira a aprovação direto, sem LLM —
     // modelos locais pequenos não são confiáveis em tool-calling. Mesma regra de segurança:
     // aprovação humana, fingerprint e raízes reavaliadas na resolução.
@@ -686,8 +1035,12 @@ route("POST", "/api/chat", "chat", async ({ body, principal }) => {
       },
     );
   }
-  // Formato legado `messages` (MCP/scripts): também aceita "/rea …" de forma determinística.
+  // Formato legado `messages` (MCP/scripts): também aceita "/tutorial …", "/video …" e "/rea …".
   const lastMsg = body.messages?.at(-1)?.content || "";
+  const legacyTutorial = tutorialSlashCommand(lastMsg);
+  if (legacyTutorial) return runTutorialCommand(legacyTutorial, principal);
+  const legacyVideo = videoSlashCommand(lastMsg);
+  if (legacyVideo) return runVideoCommand(legacyVideo, principal);
   const legacyRea = reaSlashCommand(lastMsg);
   if (legacyRea) {
     const ctx = { autonomy: "confirm", pending: [], principal, correlation: uid() };

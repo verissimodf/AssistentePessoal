@@ -163,6 +163,11 @@ test("env de build vence o ficheiro e o script rejeita SHA malformado", async ()
   assert.equal(withSentinels.buildInfo().version, "1.3.0");
   assert.equal(withSentinels.commitOrUnknown(), SHA);
   assert.equal(withSentinels.buildInfo().commitStatus, "unknown");
+
+  // O ENV cru é normalizado como no script de build ("local" -> "Não registrado (local)").
+  process.env.BUILD_COMMIT_STATUS = "local";
+  const normalized = await import(`../server/build-info.js?status=${Date.now()}`);
+  assert.equal(normalized.buildInfo().commitStatus, "Não registrado (local)");
   delete process.env.APP_VERSION;
   delete process.env.GIT_SHA;
   delete process.env.SCHEMA_VERSION;

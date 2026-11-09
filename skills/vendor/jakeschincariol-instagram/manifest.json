@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repo": "Jakeschincariol/instagram-agent-skill",
+    "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "author": "Jake Schincariol"
+  },
+  "skills": [
+    {
+      "id": "ig-reel",
+      "name": "Instagram Reel",
+      "path": "ig-reel/SKILL.md",
+      "tags": [
+        "instagram",
+        "reel",
+        "short-form",
+        "hook"
+      ],
+      "category": "editorial",
+      "assets": [
+        "ig-reel/hooks.json"
+      ]
+    },
+    {
+      "id": "ig-caption",
+      "name": "Instagram Caption",
+      "path": "ig-caption/SKILL.md",
+      "tags": [
+        "instagram",
+        "caption",
+        "hashtags"
+      ],
+      "category": "editorial"
+    }
+  ]
+}

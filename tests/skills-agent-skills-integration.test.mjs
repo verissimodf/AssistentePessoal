@@ -408,7 +408,7 @@ test("CLI: --sync-bundled funciona isolado e falha com origem inválida", () => 
       stdio: "pipe",
     },
   );
-  assert.equal(getCatalog(hub).totalSkills, 11);
+  assert.equal(getCatalog(hub).totalSkills, 17);
 
   let failed = false;
   const badHub = makeDir("hub-cli-bad");

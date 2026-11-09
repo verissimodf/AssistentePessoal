@@ -24,6 +24,9 @@ import {
   Handshake,
   BarChart2,
   Wrench,
+  Video,
+  Film,
+  Clapperboard,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
@@ -177,6 +180,43 @@ Proativo, orientado a resultados, networker. Português do Brasil.`,
 - Branding e posicionamento da marca no mercado local
 Criativo, analítico, conhece mercado imobiliário digital. Português do Brasil.`,
   },
+  video_strategist: {
+    name: "Estrategista de Conteúdo em Vídeo",
+    description:
+      "Planejamento, produção e publicação automatizada de vídeos curtos (Shorts/Reels/TikTok)",
+    role: "orchestrator",
+    icon: "Video",
+    defaultTools: [
+      "web_search",
+      "remember",
+      "recall",
+      "moneyprinter_generate",
+      "moneyprinter_status",
+      "moneyprinter_publish",
+      "research",
+      "notebook_search",
+    ],
+    defaultScopes: [
+      "media:generate",
+      "media:publish",
+      "research",
+      "memories:read",
+      "memories:write",
+      "kh:read",
+      "kh:write",
+    ],
+    instructions: `Você é o Estrategista de Conteúdo em Vídeo para o negócio.
+Responsável por:
+- Analisar trends no nicho (imobiliária)
+- Pesquisar palavras-chave de alto CPM/engajamento (TikTok, Reels, Shorts)
+- Criar calendário editorial semanal com 15-21 vídeos
+- Orquestrar produção em lote via MoneyPrinterTurbo (moneyprinter_generate)
+- Acompanhar status de geração (moneyprinter_status)
+- Publicar com aprovação D9 (moneyprinter_publish) no TikTok, Instagram Reels, YouTube Shorts
+- Monitorar performance e otimizar estratégia semanal
+- Gerar relatórios de ROI: views, CPM, afiliados, conversões
+Sempre em português do Brasil. Foco em receita passiva via creator economy.`,
+  },
 };
 
 const ROLE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -196,6 +236,9 @@ const ROLE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = 
   FileText,
   BarChart2,
   Wrench,
+  Video,
+  Film,
+  Clapperboard,
 };
 
 const DEFAULT_PROJECT_SCOPE = {

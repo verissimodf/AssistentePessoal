@@ -1,0 +1,115 @@
+# MoneyPrinterTurbo — Integração com JARVIS (AssistentePessoal)
+#
+# Verificado contra a imagem real ghcr.io/harry0703/moneyprinterturbo:latest
+# (MoneyPrinterTurbo v1.3.10):
+#   - a imagem NÃO sobe a API por padrão (CMD = Streamlit); a API precisa do
+#     comando explícito `python3 main.py`  -> por isso dois serviços abaixo;
+#   - config é lida de /MoneyPrinterTurbo/config.toml (WorkingDir da imagem);
+#   - storage fica em /MoneyPrinterTurbo/storage;
+#   - a API escuta em 8080 e o health é GET /ping (não existe /health);
+#   - a imagem não tem curl -> healthcheck usa python3;
+#   - a imagem já traz ffmpeg em /usr/bin/ffmpeg (não montar o do host).
+#
+# Rede: CNC_APP_PROD_01 (mesma do JARVIS). O JARVIS chama
+# http://moneyprinter-turbo:8080 — o container da API mantém esse nome.
+#
+# Uso:
+#   ./moneyprinter-turbo/deploy.sh start
+#   docker compose -f docker-compose.moneyprinter.yml logs -f
+
+name: moneyprinter-jarvis
+
+x-common: &mpt-common
+  image: ghcr.io/harry0703/moneyprinterturbo:latest
+  restart: unless-stopped
+  # A imagem roda como root, mas com cap_drop ALL o root perde
+  # CAP_DAC_OVERRIDE e não consegue escrever nos bind mounts do host
+  # (PermissionError em /MoneyPrinterTurbo/storage/tasks).
+  # Rodar como o dono dos diretórios do host resolve sem afrouxar permissões.
+  user: "1000:1000"
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  environment:
+    # CORS: origens confiáveis do painel JARVIS (lido por app/asgi.py)
+    - CORS_ALLOWED_ORIGINS=http://192.168.2.40:8090,https://jarvis.laytech.com.br,http://100.87.104.126:8090,http://app.tail43f1fb.ts.net:8090
+    - TZ=America/Sao_Paulo
+    # $HOME gravável para caches (edge-tts/whisper) de um usuário não-root
+    - HOME=/tmp
+  volumes:
+    # config única, compartilhada por API e WebUI (o WebUI precisa escrever)
+    - /opt/laytech-ai/MoneyPrinterTurbo/config.toml:/MoneyPrinterTurbo/config.toml
+    # vídeos, áudios e artefatos gerados
+    - /opt/laytech-ai/MoneyPrinterTurbo/data/storage:/MoneyPrinterTurbo/storage
+    # modelos (whisper etc.) persistem entre reinícios
+    - /opt/laytech-ai/MoneyPrinterTurbo/data/models:/MoneyPrinterTurbo/models
+
+services:
+  # API FastAPI — consumida pelo JARVIS via DNS interno moneyprinter-turbo:8080
+  moneyprinter-turbo:
+    <<: *mpt-common
+    container_name: moneyprinter-turbo
+    command: ["python3", "main.py"]
+    ports:
+      - "127.0.0.1:8081:8080"   # host loopback:8081 -> container:8080 (curl/testes locais)
+    networks:
+      CNC_APP_PROD_01:
+        ipv4_address: 192.168.2.41
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - |
+          import sys, urllib.request
+          sys.exit(0 if urllib.request.urlopen("http://127.0.0.1:8080/ping", timeout=5).read() == b'"pong"' else 1)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # a API leva ~20-25s no primeiro start (imports pesados)
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 6G
+        reservations:
+          cpus: '1.0'
+          memory: 2G
+
+  # WebUI (Streamlit) — só para configuração visual e uploads
+  moneyprinter-webui:
+    <<: *mpt-common
+    container_name: moneyprinter-webui
+    # CMD da própria imagem: streamlit run ./webui/Main.py --server.port=8501 ...
+    ports:
+      - "127.0.0.1:8502:8501"   # host loopback:8502 -> container:8501
+    networks:
+      - CNC_APP_PROD_01
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - |
+          import sys, urllib.request
+          sys.exit(0 if urllib.request.urlopen("http://127.0.0.1:8501/_stcore/health", timeout=5).status == 200 else 1)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 3G
+
+networks:
+  CNC_APP_PROD_01:
+    external: true
+
+# Volumes: nenhum volume nomeado. Os dados são bind mounts do host
+# (/opt/laytech-ai/MoneyPrinterTurbo/data), por isso não existe bloco
+# `volumes:` de nível superior — um bloco vazio faz o `docker compose
+# config` falhar com "volumes must be a mapping".

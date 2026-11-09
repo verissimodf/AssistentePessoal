@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repo": "Jakeschincariol/youtube-agent-skill",
+    "commit": "a2feb2104981a375ffd4f87ee04f4f5344ac43c6",
+    "license": "MIT",
+    "licenseFile": "LICENSE",
+    "author": "Jake Schincariol"
+  },
+  "skills": [
+    {
+      "id": "yt-script",
+      "name": "YouTube Script",
+      "path": "yt-script/SKILL.md",
+      "tags": [
+        "youtube",
+        "script",
+        "hook",
+        "roteiro"
+      ],
+      "category": "editorial",
+      "assets": [
+        "yt-script/hooks.json"
+      ]
+    },
+    {
+      "id": "yt-package",
+      "name": "YouTube Packaging",
+      "path": "yt-package/SKILL.md",
+      "tags": [
+        "youtube",
+        "title",
+        "thumbnail",
+        "packaging"
+      ],
+      "category": "editorial"
+    },
+    {
+      "id": "yt-chapters",
+      "name": "YouTube Chapters",
+      "path": "yt-chapters/SKILL.md",
+      "tags": [
+        "youtube",
+        "chapters",
+        "timestamps"
+      ],
+      "category": "editorial"
+    },
+    {
+      "id": "yt-shorts",
+      "name": "YouTube Shorts",
+      "path": "yt-shorts/SKILL.md",
+      "tags": [
+        "youtube",
+        "shorts",
+        "clip",
+        "repurpose"
+      ],
+      "category": "editorial"
+    }
+  ]
+}

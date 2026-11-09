@@ -1,0 +1,89 @@
+# Homologação isolada — NÃO usa rede, volume, portas ou dados de produção.
+# Projeto, container, rede e volume têm nomes próprios; a porta publicada é loopback.
+name: assistente-pessoal-staging
+
+services:
+  assistente-staging:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BUILD_VERSION: ${BUILD_VERSION:-staging-editorial}
+        BUILD_COMMIT: ${BUILD_COMMIT:-unknown}
+        BUILD_COMMIT_STATUS: "Não registrado (local)"
+        SCHEMA_VERSION: "33"
+        BUILD_TIME: ${BUILD_TIME:-unknown}
+    image: assistente-pessoal:staging-editorial
+    container_name: assistente-pessoal-staging
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      JARVIS_DATA_DIR: /app/data
+      JARVIS_PORT: "7790"
+      JARVIS_HOST: "0.0.0.0"
+      PANEL_PORT: "8099"
+      JARVIS_ALLOWED_ORIGINS: "http://127.0.0.1:7800,http://localhost:7800"
+      JARVIS_COOKIE_SECURE: ""
+      JARVIS_MAX_UPLOAD: "52428800"
+      TUTORIAL_FIXTURE: "1"
+      TUTORIAL_LANGUAGE: "en"
+      JARVIS_STT_URL: "http://stt:8080"
+      # Sem MPT nesta homologação; a integração fica desabilitada e o tutorial usa ffmpeg local.
+      MPT_API_URL: "http://127.0.0.1:9"
+    ports:
+      - "127.0.0.1:7800:7790"
+    volumes:
+      - staging-data:/app/data
+    networks:
+      - staging-internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const os=require("os");const ip=Object.values(os.networkInterfaces()).flat().find(i=>i&&i.family==="IPv4"&&!i.internal).address;fetch("http://"+ip+":"+process.env.JARVIS_PORT+"/api/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # Whisper.cpp local, CPU, sem porta de host. Modelo é montado read-only do host.
+  stt:
+    profiles: ["stt"]
+    build:
+      context: .
+      dockerfile: Dockerfile.stt
+    image: assistente-pessoal-stt:whisper-cpu-staging
+    container_name: assistente-pessoal-stt-staging
+    restart: "no"
+    cpus: 4.0
+    mem_limit: 6g
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,noexec,nosuid,nodev
+    environment:
+      WHISPER_MODEL: /models/ggml-small.bin
+      WHISPER_THREADS: "4"
+    volumes:
+      - /opt/laytech-ai/AssistentePessoal/data/whisper-models:/models:ro
+    networks:
+      staging-internal:
+        aliases: [stt]
+
+volumes:
+  staging-data:
+
+networks:
+  staging-internal:
+    name: assistente-pessoal-staging-net
+    driver: bridge
