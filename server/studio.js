@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { DATA_DIR, db, now, uid, audit } from "./db.js";
 import { assignNew, ownerOf } from "./ownership.js";
+import { acquireGpu } from "./gpu-slot.js";
 
 const ROOT = join(DATA_DIR, "studio");
 const BIN = String(process.env.STUDIO_SD_BIN || "").trim();
@@ -234,11 +235,14 @@ function drain() {
   if (!next) return;
   running.add(next.id);
   setImmediate(async () => {
+    let release = () => {};
     try {
+      release = await acquireGpu(`studio_image:${next.id}`);
       await runJob(next.adminId, next.id);
     } catch {
       /* status failed já persistido */
     } finally {
+      release();
       running.delete(next.id);
       drain();
     }
@@ -440,7 +444,7 @@ export function studioAssetFile(adminId, id) {
   return {
     path,
     size: statSync(path).size,
-    mime: row.mime || "image/png",
+    mime: row.mime || (row.kind === "video" ? "video/mp4" : "image/png"),
     name: row.name,
   };
 }
@@ -449,7 +453,7 @@ export function listStudioAssets(adminId, { limit = 60 } = {}) {
   const n = Math.min(Math.max(Number(limit) || 60, 1), 200);
   return db
     .prepare(
-      `SELECT a.id,a.job_id AS jobId,a.kind,a.name,a.mime,a.bytes,a.width,a.height,a.sha256,a.meta_json AS metaJson,a.created_at AS createdAt
+      `SELECT a.id,a.job_id AS jobId,a.video_job_id AS videoJobId,a.kind,a.name,a.mime,a.bytes,a.width,a.height,a.sha256,a.meta_json AS metaJson,a.created_at AS createdAt
        FROM studio_assets a JOIN ownership o
        ON o.resource_type='studio_asset' AND o.resource_id=a.id AND o.owner_admin_id=?
        ORDER BY a.created_at DESC LIMIT ?`,

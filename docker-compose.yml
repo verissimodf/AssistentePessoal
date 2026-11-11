@@ -103,6 +103,10 @@ services:
       STUDIO_SD_MODEL: ${STUDIO_SD_MODEL:-}
       STUDIO_DEFAULT_MODEL: ${STUDIO_DEFAULT_MODEL:-sd-turbo}
       STUDIO_TIMEOUT_MS: ${STUDIO_TIMEOUT_MS:-300000}
+      # Estúdio de vídeo (WanGP): opcional. Sem URL+token o modo vídeo fica desligado (503).
+      WANGP_WORKER_URL: ${WANGP_WORKER_URL:-}
+      WANGP_WORKER_TOKEN: ${WANGP_WORKER_TOKEN:-}
+      WANGP_TIMEOUT_MS: ${WANGP_TIMEOUT_MS:-900000}
       # Publicação social (D9). Sem base pública, Instagram falha fechado.
       SOCIAL_PUBLIC_MEDIA_BASE_URL: ${SOCIAL_PUBLIC_MEDIA_BASE_URL:-}
       SOCIAL_YOUTUBE_PRIVACY: ${SOCIAL_YOUTUBE_PRIVACY:-private}
@@ -203,9 +207,12 @@ services:
     environment:
       MEDIA_WORKER_TOKEN: ${MEDIA_WORKER_TOKEN:-}
       WORK_DIR: /work
+      # Raiz do Estúdio para o corte confinado (/trim). Sem este volume o corte falha fechado.
+      STUDIO_DIR: /studio
       PORT: "8090"
     volumes:
       - /opt/laytech-ai/AssistentePessoal/data/tutorials:/work:rw
+      - /opt/laytech-ai/AssistentePessoal/data/studio:/studio:rw
     networks:
       - media_internal
     healthcheck:
@@ -219,6 +226,48 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  # Estúdio de vídeo local (WanGP). Fica atrás do perfil "wangp": só sobe quando o operador
+  # habilita. Rede interna sem porta publicada; pesos provisionados fora do job.
+  wangp-worker:
+    profiles: ["wangp"]
+    build:
+      context: ./wangp-worker
+      dockerfile: Dockerfile
+    image: assistente-pessoal-wangp-worker:1.0.0
+    container_name: assistente-pessoal-wangp-worker
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      WANGP_TOKEN: ${WANGP_WORKER_TOKEN:-}
+      WANGP_ROOT: /opt/WanGP
+      WANGP_WORK_DIR: /work
+      WANGP_OFFLINE: "1"
+      PORT: "8091"
+    volumes:
+      - ${WANGP_INSTALL_DIR:-/opt/laytech-ai/models/wangp/WanGP}:/opt/WanGP:ro
+      - wangp-work:/work:rw
+    networks:
+      - media_internal
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import urllib.request,sys; sys.exit(0 if urllib.request.urlopen("http://127.0.0.1:8091/health",timeout=3).status==200 else 1)
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
 
   stt:
     profiles: ["stt"]
@@ -487,3 +536,4 @@ volumes:
   redis-data:
   prometheus-data:
   grafana-data:
+  wangp-work:

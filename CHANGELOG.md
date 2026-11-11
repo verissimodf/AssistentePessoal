@@ -2,6 +2,17 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [Não lançado]
+
+### Feature — Estúdio: imagem para vídeo com WanGP (MVP)
+
+- **Provedor local opcional**: worker Python (`wangp-worker/`) com health/readiness, catálogo fechado, submit idempotente, progresso por fase/passo, cancelamento cooperativo e recuperação por recibo.
+- **API e persistência**: migração **v35** (`studio_video_jobs`, `studio_assets.video_job_id` único, CHECK de `ownership` com `studio_video_job`); rotas `media:read`/`media:generate` com ownership, idempotência (409 em conteúdo divergente) e reconciliação no boot sem duplicar job/inferência/ativo.
+- **Importação validada**: MP4 H.264/`yuv420p`/faststart/AAC, FFprobe, SHA-256 e proveniência (preset, modelo, seed, referência); falha fechada fora do envelope.
+- **Estúdio**: modo “Imagem para vídeo”, seleção de imagem própria, preset, prompt, seed, progresso, player autenticado, “Usar na edição” (corte em executor confinado) e download; o fluxo de imagem/publicação D9 permanece.
+- **GPU**: slot único compartilhado entre imagem e vídeo (`server/gpu-slot.js`).
+- **Docs**: `docs/ESTUDIO_E_SOCIAL.md` (habilitar/desabilitar, licença) e `docs/HOMOLOGACAO-WANGP.md` (inventário e pendências reais de GPU/pesos).
+
 ## [1.11.0] — 2026-10-31
 
 ### Segurança — Auditoria Completa e Remediação

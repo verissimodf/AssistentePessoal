@@ -2885,6 +2885,126 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       },
     ],
   },
+  {
+    version: 35,
+    name: "estúdio: jobs de vídeo WanGP e proveniência do clipe em studio_assets",
+    sql: (db) => {
+      // SQLite não altera CHECK: `ownership` é reconstruída copiando as linhas, como na v34.
+      const hasOwnership = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ownership'")
+        .get();
+      const ownershipCopy = hasOwnership
+        ? `INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin)
+           SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v35;`
+        : "";
+      const hasAssets = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='studio_assets'")
+        .get();
+      return `
+CREATE TABLE IF NOT EXISTS studio_video_jobs (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  provider TEXT NOT NULL DEFAULT 'wangp' CHECK (provider IN ('wangp')),
+  preset_id TEXT NOT NULL,
+  prompt TEXT NOT NULL,
+  seed INTEGER,
+  source_asset_id TEXT NOT NULL,
+  reference_sha256 TEXT,
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','validating','cancelling','ready','failed','cancelled','interrupted')),
+  phase TEXT,
+  step INTEGER,
+  total_steps INTEGER,
+  percent INTEGER,
+  attempts INTEGER NOT NULL DEFAULT 1 CHECK (attempts >= 1),
+  idempotency_key TEXT,
+  request_hash TEXT NOT NULL,
+  worker_job_id TEXT,
+  worker_receipt_json TEXT NOT NULL DEFAULT '{}',
+  asset_id TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  started_at TEXT,
+  completed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_video_jobs_idempotency
+  ON studio_video_jobs(owner_admin_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_video_jobs_owner ON studio_video_jobs(owner_admin_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_video_jobs_worker ON studio_video_jobs(worker_job_id)
+  WHERE worker_job_id IS NOT NULL;
+
+${hasAssets ? "ALTER TABLE studio_assets ADD COLUMN video_job_id TEXT;" : ""}
+CREATE UNIQUE INDEX IF NOT EXISTS idx_studio_assets_video_job
+  ON studio_assets(video_job_id) WHERE video_job_id IS NOT NULL;
+
+${hasOwnership ? "DROP TRIGGER IF EXISTS trg_ownership_immutable;" : ""}
+${hasOwnership ? "DROP INDEX IF EXISTS idx_ownership_owner;" : ""}
+${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v35;" : ""}
+CREATE TABLE ownership (
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','kh_library','kh_notebook','kh_source','wf_definition','wf_run','wf_policy','research_project','learn_project','ci_session','ci_procedure','mm_session','pr_rule','if_integration','cal_account','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job')),
+  resource_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  assigned_at TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
+  PRIMARY KEY (resource_type, resource_id)
+);
+${ownershipCopy}
+${hasOwnership ? "DROP TABLE ownership_v35;" : ""}
+CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);
+CREATE TRIGGER trg_ownership_immutable BEFORE UPDATE ON ownership
+BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
+`;
+    },
+    expect: [
+      {
+        table: "studio_video_jobs",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "provider",
+          "preset_id",
+          "prompt",
+          "seed",
+          "source_asset_id",
+          "reference_sha256",
+          "status",
+          "phase",
+          "step",
+          "total_steps",
+          "percent",
+          "attempts",
+          "idempotency_key",
+          "request_hash",
+          "worker_job_id",
+          "worker_receipt_json",
+          "asset_id",
+          "error",
+          "created_at",
+          "updated_at",
+          "started_at",
+          "completed_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_video_jobs_idempotency", type: "index" },
+      { table: "idx_video_jobs_worker", type: "index" },
+      { table: "idx_studio_assets_video_job", type: "index" },
+      {
+        table: "studio_assets",
+        type: "table",
+        columns: ["id", "owner_admin_id", "kind", "path", "mime", "sha256", "video_job_id"],
+        primaryKey: ["id"],
+      },
+      {
+        table: "ownership",
+        type: "table",
+        columns: ["resource_type", "resource_id", "owner_admin_id", "assigned_at", "origin"],
+        primaryKey: ["resource_type", "resource_id"],
+      },
+      { table: "trg_ownership_immutable", type: "trigger" },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

@@ -76,6 +76,7 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | Documento                                      | Para quê                                                                                      |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | [`ESTUDIO_E_SOCIAL.md`](ESTUDIO_E_SOCIAL.md)   | Estúdio local (sd-server), publicação D9 YouTube/Instagram, OAuth, métricas e falhas fechadas |
+| [`HOMOLOGACAO-WANGP.md`](HOMOLOGACAO-WANGP.md) | inventário de GPU, medições de voz e pendências para homologar o vídeo local (WanGP)          |
 | [`TUTORIAL_LOCAL.md`](TUTORIAL_LOCAL.md)       | pipeline de tutorial (MP4 → transcrição → pacote editorial → galeria)                         |
 | [`MEDIA_SANDBOX.md`](MEDIA_SANDBOX.md)         | sandbox de mídia (ffmpeg/ffprobe sem egress, token e arquivos read-only)                      |
 | [`SECURITY_MEDIA.md`](SECURITY_MEDIA.md)       | limites de segurança da frente de mídia                                                       |

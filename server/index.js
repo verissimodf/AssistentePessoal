@@ -113,6 +113,18 @@ import {
   recoverStudioJobs,
 } from "./studio.js";
 import {
+  listVideoJobs,
+  getVideoJob,
+  createVideoJob,
+  startVideoJob,
+  cancelVideoJob,
+  retryVideoJob,
+  trimStudioAsset,
+  videoStatus,
+  recoverVideoJobs,
+  VideoError,
+} from "./studio-video.js";
+import {
   listSocialCatalog,
   listSocialPosts,
   getSocialPost,
@@ -356,6 +368,10 @@ const BUILD_COMMIT = GIT_COMMIT;
 recoverTutorialJobs();
 // Jobs do Estúdio seguem a mesma regra: nenhum "processing" eterno e fila retomada.
 recoverStudioJobs();
+// Vídeo é reconciliado em segundo plano: um worker fora do ar não pode atrasar o boot.
+setImmediate(() => {
+  recoverVideoJobs().catch(() => {});
+});
 const COOKIE = "jarvis_sid";
 const SECURE_COOKIE = process.env.JARVIS_COOKIE_SECURE === "1";
 // F-004: teto de ingress por credencial. Fica aqui (e não em cada rota) para que uma rota nova
@@ -797,6 +813,59 @@ route("GET", "/api/studio/assets/:id", "media:read", ({ params, principal, req, 
   streamLocalMedia(req, res, file);
   return { __stream: true };
 });
+
+// ---------------------------------------------------------------------------
+// Estúdio de vídeo (WanGP local, opcional). Sem worker o provedor fica desligado.
+// ---------------------------------------------------------------------------
+const videoErr = (e) => (e instanceof VideoError ? new AuthError(e.status, e.code) : e);
+
+route("GET", "/api/studio/video/status", "media:read", async () => ({
+  video: await videoStatus(),
+}));
+route("GET", "/api/studio/video/jobs", "media:read", ({ principal }) => ({
+  jobs: listVideoJobs(me(principal)),
+}));
+route("POST", "/api/studio/video/jobs", "media:generate", async ({ principal, body }) => {
+  const adminId = me(principal);
+  try {
+    const job = await createVideoJob(adminId, body || {});
+    if (job.status === "queued" || job.status === "running") startVideoJob(adminId, job.id);
+    return { job };
+  } catch (e) {
+    throw videoErr(e);
+  }
+});
+route("GET", "/api/studio/video/jobs/:id", "media:read", ({ params, principal }) => {
+  const job = getVideoJob(me(principal), params.id);
+  if (!job) notFound();
+  return { job };
+});
+route("POST", "/api/studio/video/jobs/:id/cancel", "media:generate", ({ params, principal }) => {
+  const job = cancelVideoJob(me(principal), params.id);
+  if (!job) notFound();
+  return { job };
+});
+route("POST", "/api/studio/video/jobs/:id/retry", "media:generate", ({ params, principal }) => {
+  try {
+    const job = retryVideoJob(me(principal), params.id);
+    if (!job) notFound();
+    return { job };
+  } catch (e) {
+    throw videoErr(e);
+  }
+});
+route(
+  "POST",
+  "/api/studio/assets/:id/trim",
+  "media:generate",
+  async ({ params, principal, body }) => {
+    try {
+      return await trimStudioAsset(me(principal), params.id, body || {});
+    } catch (e) {
+      throw videoErr(e);
+    }
+  },
+);
 
 route("GET", "/api/social/catalog", "media:read", ({ principal }) => ({
   providers: listSocialCatalog(me(principal)),
