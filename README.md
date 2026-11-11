@@ -3,7 +3,7 @@
 [![Version](https://img.shields.io/badge/version-1.12.0-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![Test Suite](https://img.shields.io/badge/tests-859%20backend%20%2B%20198%20frontend-success.svg?style=flat-square)](tests/)
-[![Schema](https://img.shields.io/badge/schema-32-informational.svg?style=flat-square)](server/migrations.js)
+[![Schema](https://img.shields.io/badge/schema-34-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
 
@@ -12,10 +12,16 @@ memória, agentes e integrações com serviços da máquina. O desenho padrão �
 dados, banco, documentos, memórias e segredos ficam na máquina do operador; chamadas externas só
 acontecem quando o provedor/integração correspondente está configurado e habilitado.
 
+Isso **não** significa operação totalmente offline: o processamento local é o padrão, mas
+provedores de IA, voz, e-mail e outras integrações ficam disponíveis somente quando o serviço
+externo e as credenciais correspondentes estão configurados e habilitados.
+
+Para operar a release em produção, consulte o [runbook 1.12.0 / schema 34](docs/RUNBOOK-1.12.0-SCHEMA34.md).
+
 > **Release 1.11.0:** auditoria completa de segurança (código × documentação) com relatório em
 > [`AUDITORIA_REPORTADA.md`](AUDITORIA_REPORTADA.md); correções de privilégio de bots, autonomia
 > fail-closed, escopo de origem em produção e higiene de CI. Contagens e schema desta página
-> refletem a árvore real medida em 2026-10-31.
+> refletem a árvore atual.
 >
 > **Release 1.10.0:** chat do painel com streaming de progresso ao vivo (NDJSON, cancelável) e
 > fontes preservadas por resposta (`meta.citations`, snapshot pontual do `document_search`);
@@ -29,7 +35,8 @@ acontecem quando o provedor/integração correspondente está configurado e habi
 > [`docs/VALIDACAO.md`](docs/VALIDACAO.md).
 > O worker isolado e o broker aplicam a allowlist exata; a integração permanece desligada até
 > habilitação deliberada pelo operador. Uso e smoke test: [`docs/NAVEGADOR.md`](docs/NAVEGADOR.md).
-> Ver o [runbook de release](docs/RUNBOOK-RELEASE-2026-10-18.md) (release atual 1.11.0, schema 32) e
+> O [runbook de release](docs/RUNBOOK-RELEASE-2026-10-18.md) de 1.11.0/schema 32 permanece como
+> registro histórico; o runbook em produção é o 1.12.0/schema 34 indicado acima. Consulte também
 > [`reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md`](reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md).
 
 ---
@@ -45,6 +52,7 @@ acontecem quando o provedor/integração correspondente está configurado e habi
 - [Banco, backup e recuperação](#-banco-backup-e-recuperação)
 - [Skills e MCP](#-skills-e-mcp)
 - [Provedores de IA](#-provedores-de-ia)
+- [Integrações e Governança de Hardware](#-integrações-e-governança-de-hardware)
 - [Voz, e-mail e Telegram](#-voz-e-mail-e-telegram)
 - [OpenClaw, OmniRoute e Headroom](#-openclaw-omniroute-e-headroom)
 - [Testes](#-testes)
@@ -213,7 +221,7 @@ de exploração.
 
 ## 💾 Banco, backup e recuperação
 
-- SQLite nativo em WAL, esquema **18** (`PRAGMA user_version`), migrações versionadas com backup
+- SQLite nativo em WAL, esquema **34** (`PRAGMA user_version`), migrações versionadas com backup
   verificado antes de alterar o schema.
 - Backup consistente: `VACUUM INTO` (ou `.backup`) do banco **e** cópia de `master.key`; sem a
   chave o serviço não inicia. Ver [`docs/RECUPERACAO.md`](docs/RECUPERACAO.md) e
@@ -266,6 +274,24 @@ Estado verificado em 2026-10-26 (sem alterar configuração):
 | OpenClaw           | **BLOCKED-CONFIGURATION** | `/healthz` 200, `/models` 200; `/v1/chat/completions` 404 (endpoint desabilitado no gateway)           |
 | OpenAI / Anthropic | **BLOCKED-CONFIGURATION** | exigem chave configurada; sem teste real                                                               |
 
+### FreeLLM local (fallback compatível com OpenAI)
+
+O fallback local usa o contrato OpenAI-compatible do proxy FreeLLM:
+
+- descoberta: `GET /v1/models`;
+- inferência: `POST /v1/chat/completions` com `Authorization: Bearer <token>` e
+  `{"model":"claude-fable-5-1","messages":[...]}`;
+- endpoint configurado no aplicativo: `http://host.docker.internal:8082/v1`;
+- credencial: arquivo somente leitura montado em
+  `/run/secrets/freellm_proxy_token` (não incluir o valor em logs ou no Git).
+
+`claude-fable-5-1` foi validado no host e, após a regra de firewall restrita à sub-rede
+Docker `192.168.2.0/24`, também foi validado a partir do contêiner: `/v1/models` retornou
+200 com 773 modelos e `/v1/chat/completions` retornou `PONG`. O endereço
+`127.0.0.1:8082` dentro do contêiner não deve ser usado: ele aponta para o próprio
+contêiner e resulta corretamente em `ECONNREFUSED`; o endereço correto é
+`host.docker.internal:8082`.
+
 ---
 
 ## 🎙 Voz, e-mail e Telegram
@@ -282,25 +308,21 @@ Estado verificado em 2026-10-26 (sem alterar configuração):
 - **Telegram:** conta habilitada com token/chat configurados, mas `getMe` retornou HTTP 404 na
   auditoria (token inválido ou revogado). Nenhuma mensagem foi enviada. Reconfigure o token no
   painel antes de usar.
-# 🎙️ Assistente Pessoal (Jarvis) — Módulo de Integrações & Governança de Hardware
-
-[![Protocol: Laytech](https://img.shields.io/badge/Protocol-Laytech-green.svg)](INTEGRACOES-LAYTECH.md)
-[![GPULivre: Integrated](https://img.shields.io/badge/GPULivre-VRAM%20P1%20Orchestrated-blue.svg)](docs/INTEGRACAO_GPULIVRE.md)
-[![User Toggle: Enabled](https://img.shields.io/badge/User%20Toggle-Bypass%20Ready-purple.svg)](docs/MANUAL_TOGGLE_USUARIO.md)
-
-Este repositório documenta as camadas de integração, governança de aceleração computacional e conformidade da stack do **Assistente Pessoal (Jarvis)**.
 
 ---
 
-## 🏛️ Principais Documentações Disponíveis
+## 🔌 Integrações e Governança de Hardware
 
-1. **[Manual do Usuário — Mecanismo de Toggle](docs/MANUAL_TOGGLE_USUARIO.md):**
-   - Instruções práticas para ativar ou desativar o GPULivre via comandos de chat, arquivo de configuração JSON (`~/.antigravity/gpulivre_user_config.json`) ou variáveis de ambiente.
-   - Explicação dos modos de operação: **Modo Orquestrado** (com preempção de simulações pesadas e latência de voz instantânea) vs **Modo Bypass Legado** (execução direta sem controle).
+Além das integrações de aplicação, o Jarvis documenta a governança de aceleração
+computacional com o **GPULivre** e o registro das integrações com a stack local
+**LayTech**:
 
-2. **[Manual de Integração Técnica com GPULivre](docs/INTEGRACAO_GPULIVRE.md):**
-   - Detalhamento de como os modelos de voz (Kokoro, Piper, XTTS, Whisper VAD/Barge-In) solicitam slots de VRAM com prioridade **`P1_CRITICAL`**.
-   - Funcionamento da preempção graciosa sobre processos de lote do `LAUS` e limpeza imediata de tensores residuais.
-
-3. **[Integrações com a Stack Local LayTech](INTEGRACOES-LAYTECH.md):**
-   - Registro geral das integrações da stack, serviços em contêineres, túneis seguros Tailscale e Seção 12 referente à orquestração de hardware.
+- **[Manual do Usuário — Mecanismo de Toggle](docs/MANUAL_TOGGLE_USUARIO.md):**
+  como ativar ou desativar o GPULivre via chat, arquivo de configuração ou
+  variáveis de ambiente, com **Modo Orquestrado** e **Modo Bypass Legado**.
+- **[Manual de Integração Técnica com GPULivre](docs/INTEGRACAO_GPULIVRE.md):**
+  como os modelos de voz solicitam slots de VRAM com prioridade `P1_CRITICAL`
+  e como ocorre a preempção de processos de lote.
+- **[Integrações com a Stack Local LayTech](INTEGRACOES-LAYTECH.md):**
+  registro geral dos serviços em contêineres, túneis seguros e orquestração
+  de hardware.
