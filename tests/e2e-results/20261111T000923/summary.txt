@@ -1,0 +1,8 @@
+PASS: Health check OK
+PASS: Login OK
+FAIL: Chat FreeLLM: {"reply":"Teste E2E FreeLLM","reasoning":"","tools":[],"pending":[],"citations":[],"provider":"ollama","model":"qwen2.5:7b"}
+FAIL: TTS: FAIL
+PASS: Documento enviado: e1ceefad-f466-4743-912b-3a0be271a1ef
+FAIL: Busca documental: FAIL
+PASS: Estúdio configurado
+PASS: Job de imagem criado: null

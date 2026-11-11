@@ -53,6 +53,12 @@ test("provedor: parse, dedupe por URL canônica, limite e filtros de domínio", 
   assert.equal(limited.results.length, 1);
 });
 
+test("pesquisa pode ser excluída em qualquer estado e sua propriedade é removida", () => {
+  const project = research.createResearch(ADMIN.adminId, { question: "Excluir esta pesquisa" });
+  assert.equal(research.deleteResearch(ADMIN.adminId, project.id).deleted, true);
+  assert.equal(research.getResearch(ADMIN.adminId, project.id), null);
+});
+
 test("provedor: indisponibilidade EXPLÍCITA (sem rede/parse) — nunca resultado fictício", async () => {
   search.setSearchFetcher(async () => {
     throw new Error("search_provider_unavailable");

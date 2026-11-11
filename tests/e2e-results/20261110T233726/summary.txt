@@ -1,0 +1,2 @@
+PASS: Health check OK
+FAIL: Login falhou (precisa conta de teste dedicada): FAIL

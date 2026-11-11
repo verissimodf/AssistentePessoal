@@ -1704,6 +1704,13 @@ export async function getResearch(id: string): Promise<ResearchProject | null> {
   return await api<ResearchProject>(`/api/research/${encodeURIComponent(id)}`);
 }
 
+export async function deleteResearch(id: string): Promise<{ id: string; deleted: boolean } | null> {
+  if (!(await ping())) return null;
+  return await api<{ id: string; deleted: boolean }>("/api/research/" + encodeURIComponent(id), {
+    method: "DELETE",
+  });
+}
+
 export async function planResearch(id: string): Promise<ResearchProject | null> {
   if (!(await ping())) return null;
   return await api<ResearchProject>(`/api/research/${encodeURIComponent(id)}/plan`, {

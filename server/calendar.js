@@ -47,7 +47,7 @@ export function createFixtureCalendarProvider() {
       upsert(accountKey, ev) {
         const s = st(accountKey);
         s.cursor += 1;
-        const full = { status: "confirmed", timezone: "UTC", recurrence: [], ...ev };
+        const full = { status: "confirmed", timezone: "America/Sao_Paulo", recurrence: [], ...ev };
         s.events.set(full.external_id, full);
         s.changed.push({ seq: s.cursor, ev: full });
         return full;
@@ -111,7 +111,7 @@ function googleCalendarProvider() {
         title: clean(it.summary || "(sem título)", 200),
         starts_at_utc: it.created ? new Date(it.updated).toISOString() : new Date().toISOString(),
         ends_at_utc: it.end?.dateTime || it.end?.date || null,
-        timezone: it.start?.timeZone || "UTC",
+        timezone: it.start?.timeZone || "America/Sao_Paulo",
         recurrence: Array.isArray(it.recurrence)
           ? it.recurrence.map((x) => clean(x, 200)).slice(0, 10)
           : [],
@@ -215,7 +215,7 @@ export async function syncCalendarAccount(adminId, accountId, { force = false } 
         clean(ev.title, 200),
         clean(ev.starts_at_utc, 40),
         ev.ends_at_utc ? clean(ev.ends_at_utc, 40) : null,
-        clean(ev.timezone || "UTC", 60),
+        clean(ev.timezone || "America/Sao_Paulo", 60),
         JSON.stringify(Array.isArray(ev.recurrence) ? ev.recurrence : []),
         ev.status === "cancelled" ? "cancelled" : "confirmed",
         checksum,
@@ -234,7 +234,7 @@ export async function syncCalendarAccount(adminId, accountId, { force = false } 
         clean(ev.title, 200),
         clean(ev.starts_at_utc, 40),
         ev.ends_at_utc ? clean(ev.ends_at_utc, 40) : null,
-        clean(ev.timezone || "UTC", 60),
+        clean(ev.timezone || "America/Sao_Paulo", 60),
         JSON.stringify(Array.isArray(ev.recurrence) ? ev.recurrence : []),
         ev.status === "cancelled" ? "cancelled" : "confirmed",
         checksum,

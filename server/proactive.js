@@ -74,7 +74,7 @@ export function getControls(adminId, { settings = null } = {}) {
   return {
     level,
     paused: v.paused === true,
-    timezone: tzValidate(v.timezone) ? v.timezone : "UTC", // Fase 8: tz do usuário
+    timezone: tzValidate(v.timezone) ? v.timezone : "America/Sao_Paulo", // Fase 8: tz do usuário
     maxExecutionsPerHour: clampInt(
       v.maxExecutionsPerHour,
       1,
@@ -457,7 +457,7 @@ export function createRule(adminId, body = {}) {
       data.valid_until || null,
       data.max_executions ?? null,
       data.cooldown_ms ?? PR_LIMITS.default_cooldown_ms,
-      data.timezone || "UTC",
+      data.timezone || "America/Sao_Paulo",
       ts,
       ts,
     );
@@ -537,7 +537,7 @@ export function updateRule(adminId, id, body = {}) {
       merged.valid_until ?? r.valid_until,
       merged.max_executions ?? r.max_executions,
       merged.cooldown_ms ?? r.cooldown_ms,
-      data.timezone || r.timezone || "UTC",
+      data.timezone || r.timezone || "America/Sao_Paulo",
       newVersion,
       ts,
       id,

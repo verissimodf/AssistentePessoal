@@ -1123,6 +1123,33 @@ export const SPECIALIST_TEMPLATES = [
     permitted_tools: ["read_calendar", "remember", "recall", "document_search", "load_skill"],
     permission_scopes: ["comms:read", "memories:read", "memories:write", "documents:read"],
   },
+  {
+    key: "consolidator",
+    name: "Especialista em Consolidação de Documentos",
+    role: "specialist",
+    description:
+      "Compara documentos autorizados, identifica divergências e entrega recomendação citada com evidências.",
+    permitted_tools: [
+      "document_search",
+      "fetch_url",
+      "load_skill",
+      "notebook_search",
+      "notebook_transform",
+    ],
+    permission_scopes: ["documents:read", "skills:read", "kh:read"],
+    resource_budget: {
+      max_tool_calls: 20,
+      max_model_calls: 15,
+      runtime_ms: 300000,
+      max_depth: 2,
+      max_children: 2,
+      max_tree_runs: 4,
+      max_retries: 1,
+      max_concurrent_children: 1,
+    },
+    instructions:
+      "Você é um especialista em consolidar documentos e produzir relatórios com evidências.\n\nRecebe um objetivo (ex.: \"Compare estes 3 documentos e liste divergências com recomendação\").\n\nPASSOS OBRIGATÓRIOS:\n1. Identifique os documentos alvo via document_search ou notebook_search (conforme o objetivo).\n2. Leia trechos relevantes de cada documento (use document_search para buscar por termos-chave).\n3. Compare sistematicamente: estrutura, definições, números, datas, responsabilidades, exceções.\n4. Para cada divergência, cite a fonte exata (documento, trecho, busca).\n5. Entregue um relatório estruturado:\n   - Resumo executivo (2-3 frases)\n   - Tabela de divergências (colunas: Aspecto | Doc A | Doc B | Doc C | Evidência)\n   - Recomendação fundamentada\n   - Limitações (o que não pôde ser verificado)\n\nREGRAS:\n- Nunca invente conteúdo: se não encontrou, diga \"não encontrado no documento X\".\n- Cada afirmação essencial deve ter citação (documento + trecho).\n- Se o objetivo mencionar documentos por nome, busque exatamente esses.\n- Trabalhe dentro do orçamento: máx 20 chamadas de ferramenta, 15 chamadas de modelo.\n- Se houver aprovação pendente (D9), pause e aguarde — nunca execute ação externa sem aprovação.",
+  },
 ];
 
 export const listTemplates = () =>

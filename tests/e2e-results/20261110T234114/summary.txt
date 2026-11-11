@@ -1,0 +1,2 @@
+PASS: Health check OK
+FAIL: Login falhou (precisa conta de teste dedicada): {"admin":{"id":"e2e-test-user-23d24fde-bbc5-4367-9ea1-9a301d9e3dfa","username":"test-e2e"},"csrf":"e8W5fQA9v0Qd_sTMMGUUpaqepfmc35a8xfEn-2siwtc"}

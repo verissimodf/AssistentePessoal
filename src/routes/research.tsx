@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { FileText, Globe, Library, Plus, Telescope } from "lucide-react";
+import { FileText, Globe, Library, Plus, Telescope, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   createResearch,
+  deleteResearch,
   deepenResearch,
   executeResearch,
   getResearch,
@@ -202,6 +203,18 @@ export function ResearchPage() {
     }
   };
 
+  const remove = async (id: string) => {
+    if (!window.confirm(t("rs_delete_confirm"))) return;
+    if (!(await gated())) return;
+    try {
+      await deleteResearch(id);
+      toast.success(t("rs_deleted"));
+      close();
+    } catch (e) {
+      toast.error(String((e as Error).message));
+    }
+  };
+
   const evBadge = (e: ResearchEvidence) => evidenceTypeBadge(e.type, evLabels);
 
   return (
@@ -235,6 +248,9 @@ export function ResearchPage() {
               </Button>
               <Button size="sm" onClick={() => execute(detail.id)}>
                 {t("rs_execute")}
+              </Button>
+              <Button size="sm" variant="destructive" onClick={() => remove(detail.id)}>
+                <Trash2 className="mr-1 h-3 w-3" />{t("rs_delete")}
               </Button>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">

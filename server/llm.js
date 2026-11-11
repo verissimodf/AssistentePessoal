@@ -3,6 +3,7 @@
 import { getSettings, DEFAULT_OLLAMA_MODEL } from "./settings.js";
 import { agents, uid, audit } from "./db.js";
 import { ownedIds, owns } from "./ownership.js";
+import { existsSync, readFileSync } from "node:fs";
 
 /**
  * Sanitiza saída de ferramenta para prevenir injeção de prompt estrutural.
@@ -103,6 +104,7 @@ const DEFAULT_URLS = {
   opencode_go: "https://opencode.ai/zen/v1",
   openwebui: "http://openwebui:8080/api",
   headroom: "http://headroom:8787/v1",
+  freellm: "http://host.docker.internal:8082/v1",
 };
 
 export function providerConfig(id, adminId = null) {
@@ -124,8 +126,18 @@ export function providerConfig(id, adminId = null) {
   if (s.integrations?.[id]) {
     addTrusted(s.integrations[id].baseUrl || s.integrations[id].command);
   }
+  const fileToken =
+    id === "freellm" &&
+    process.env.FREELLM_PROXY_TOKEN_FILE &&
+    existsSync(process.env.FREELLM_PROXY_TOKEN_FILE)
+      ? readFileSync(process.env.FREELLM_PROXY_TOKEN_FILE, "utf8").trim()
+      : "";
   const envApiKey =
-    id === "headroom" && trustedBases.has(baseUrl) ? process.env.HEADROOM_PROXY_TOKEN || "" : "";
+    id === "headroom" && trustedBases.has(baseUrl)
+      ? process.env.HEADROOM_PROXY_TOKEN || ""
+      : id === "freellm" && trustedBases.has(baseUrl)
+        ? process.env.FREELLM_PROXY_TOKEN || fileToken
+        : "";
   const apiKey = p.apiKey || envApiKey;
   // F-011: não enviar apiKey para http:// não-loopback a menos que JARVIS_ALLOW_INSECURE_SIDECAR=1.
   let finalApiKey = apiKey;
@@ -137,9 +149,11 @@ export function providerConfig(id, adminId = null) {
         u.hostname === "127.0.0.1" ||
         u.hostname === "::1" ||
         u.hostname.endsWith(".local");
+      const isLocalSidecar = u.hostname === "host.docker.internal";
       if (
         u.protocol === "http:" &&
         !isLoopback &&
+        !isLocalSidecar &&
         process.env.JARVIS_ALLOW_INSECURE_SIDECAR !== "1"
       ) {
         finalApiKey = "";
@@ -407,6 +421,8 @@ export async function runAgent({
   const model = agent.model || cfg.model;
   const startedAt = Date.now();
   const state = { cancelled: false, controller: new AbortController() };
+  let selectedProvider = agent.provider;
+  let selectedModel = model;
   if (runId) activeRuns.set(runId, state);
   const stop = (reply) => {
     if (runId) activeRuns.delete(runId);
@@ -416,6 +432,8 @@ export async function runAgent({
       tools: used,
       pending,
       citations: ctx.citations.slice(0, 20),
+      provider: selectedProvider,
+      model: selectedModel,
     };
   };
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content || "";
@@ -515,6 +533,8 @@ export async function runAgent({
             );
 
         const latencyMs = Date.now() - callStart;
+        selectedProvider = provId;
+        selectedModel = provModel;
 
         // Extrai tokens reais da resposta do provedor
         let inputTokens = 0;

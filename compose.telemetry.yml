@@ -1,0 +1,26 @@
+services:
+  assistente:
+    networks:
+      jarvis_telemetry: {}
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.120.0@sha256:1daa4312b48312dbae2d543e67b77e897dd5d9c48e7651d1416cdb417026ad06
+    command: ["--config=/etc/otelcol/jarvis.yml"]
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    volumes:
+      - ./monitoring/otel-collector.yml:/etc/otelcol/jarvis.yml:ro
+    networks:
+      jarvis_telemetry:
+        aliases: [otel-collector]
+
+networks:
+  jarvis_telemetry:
+    external: true
+    name: jarvis_telemetry

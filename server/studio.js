@@ -28,6 +28,10 @@ const TIMEOUT_MS = (() => {
   const n = Number(process.env.STUDIO_TIMEOUT_MS || 300_000);
   return Number.isFinite(n) && n >= 10_000 ? Math.min(n, 900_000) : 300_000;
 })();
+const ENGINE_COOLDOWN_MS = (() => {
+  const n = Number(process.env.STUDIO_ENGINE_COOLDOWN_MS || 60_000);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 900_000) : 60_000;
+})();
 const MAX_SIDE = 1024;
 const MIN_SIDE = 256;
 const MAX_PROMPT = 2000;
@@ -220,6 +224,7 @@ export function createStudioJob(adminId, input = {}) {
 const timers = new Map();
 const running = new Set();
 const queue = [];
+let engineCooldownUntil = 0;
 
 export function startStudioJob(adminId, id) {
   if (!adminId || !id || running.has(id) || queue.some((item) => item.id === id)) return false;
@@ -229,7 +234,7 @@ export function startStudioJob(adminId, id) {
 }
 
 function drain() {
-  if (running.size > 0) return; // uma geração por vez: a GPU é compartilhada
+  if (running.size > 0 || Date.now() < engineCooldownUntil) return; // uma geração por vez: a GPU é compartilhada
   const next = queue.shift();
   if (!next) return;
   running.add(next.id);
@@ -406,11 +411,23 @@ async function runJob(adminId, id) {
     }
     finishReady(engine);
   } catch (e) {
+    const portalTimeout = e?.name === "TimeoutError" || e?.name === "AbortError";
     setStatus(id, "failed", {
-      error: "engine_error",
-      engine_json: JSON.stringify({ message: String(e?.message || "").slice(0, 500) }),
+      error: portalTimeout ? "portal_timeout" : "engine_error",
+      engine_json: JSON.stringify({
+        message: String(e?.message || "").slice(0, 500),
+        portal_timeout: portalTimeout,
+        engine_active: portalTimeout,
+      }),
       completed_at: now(),
     });
+    if (portalTimeout) {
+      engineCooldownUntil = Date.now() + ENGINE_COOLDOWN_MS;
+      setTimeout(() => {
+        engineCooldownUntil = 0;
+        drain();
+      }, ENGINE_COOLDOWN_MS).unref?.();
+    }
   }
 }
 

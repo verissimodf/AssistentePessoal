@@ -1,0 +1,9 @@
+PASS: Health check OK
+PASS: Login OK
+FAIL: Chat FreeLLM: FAIL
+FAIL: TTS: FAIL
+FAIL: Upload documento: FAIL
+PASS: Estúdio configurado
+FAIL: Criar job imagem: FAIL
+PASS: Listar jobs estúdio OK
+FAIL: Listar media tasks: FAIL

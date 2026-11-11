@@ -170,6 +170,9 @@ export function buildContext(conversationId) {
 /** Metadados mínimos para reproduzir a interface (tetos rígidos; nunca credenciais). */
 function buildMeta(out) {
   const meta = {};
+  if (typeof out?.provider === "string" && out.provider.trim())
+    meta.provider = cap(out.provider.trim(), 64);
+  if (typeof out?.model === "string" && out.model.trim()) meta.model = cap(out.model.trim(), 160);
   if (out?.reasoning) meta.reasoning = cap(out.reasoning, META_REASONING_CHARS);
   if (Array.isArray(out?.tools) && out.tools.length) {
     meta.tools = out.tools.slice(0, 50).map((t) => {

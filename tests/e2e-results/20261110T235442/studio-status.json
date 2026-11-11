@@ -1,0 +1,25 @@
+{
+  "studio": {
+    "configured": true,
+    "engine": "stable-diffusion.cpp (http)",
+    "transport": "http",
+    "bin": null,
+    "binOk": false,
+    "modelDir": null,
+    "models": [
+      {
+        "id": "sd-turbo",
+        "file": null,
+        "configured": true,
+        "available": true
+      }
+    ],
+    "defaultModel": "sd-turbo",
+    "limits": {
+      "minSide": 256,
+      "maxSide": 1024,
+      "maxPrompt": 2000,
+      "timeoutMs": 300000
+    }
+  }
+}

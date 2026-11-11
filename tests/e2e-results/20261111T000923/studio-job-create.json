@@ -1,0 +1,23 @@
+{
+  "job": {
+    "id": "e4a5ce8e-8380-47a0-9c94-7431c8211918",
+    "provider": "sd_cpp",
+    "model": "sd-turbo",
+    "prompt": "teste E2E imagem simples",
+    "negativePrompt": "",
+    "width": 512,
+    "height": 512,
+    "steps": 4,
+    "seed": null,
+    "status": "queued",
+    "assetId": null,
+    "engine": {
+      "bin": "",
+      "requestedAt": "2026-11-11T03:10:10.376Z"
+    },
+    "error": null,
+    "createdAt": "2026-11-11T03:10:10.376Z",
+    "updatedAt": "2026-11-11T03:10:10.376Z",
+    "completedAt": null
+  }
+}

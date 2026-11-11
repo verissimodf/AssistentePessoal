@@ -135,7 +135,7 @@ export function IntegrationsPage() {
   const [conflicts, setConflicts] = useState<Record<string, IfConflict[]>>({});
 
   // temporal
-  const [tz, setTz] = useState("UTC");
+  const [tz, setTz] = useState("America/Sao_Paulo");
   const [tzLoaded, setTzLoaded] = useState(false);
   const [tzError, setTzError] = useState<string | null>(null);
 

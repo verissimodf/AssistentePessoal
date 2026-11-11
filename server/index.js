@@ -113,6 +113,16 @@ import {
   recoverStudioJobs,
 } from "./studio.js";
 import {
+  initMediaPipelineTables,
+  createMediaPipeline,
+  getMediaPipeline,
+  listMediaPipelines,
+  runMediaPipeline,
+  publishApprovedPipeline,
+  MediaPipelineError,
+} from "./media-orchestrator.js";
+import { health as mediaWorkerHealth, probe as mediaWorkerProbe, extractAudio as mediaWorkerExtractAudio, thumbnail as mediaWorkerThumbnail, encode as mediaWorkerEncode, concat as mediaWorkerConcat, burnSubtitles as mediaWorkerBurnSubtitles } from "./media-worker.js";
+import {
   listSocialCatalog,
   listSocialPosts,
   getSocialPost,
@@ -209,6 +219,7 @@ import {
   listResearch,
   generatePlan as generateResearchPlan,
   executeResearch as executeResearchProject,
+  deleteResearch,
   deepenResearch,
 } from "./research.js";
 import {
@@ -856,6 +867,93 @@ route("GET", "/api/social/media/:token", "public", ({ params, req, res }) => {
   if (!verified) notFound();
   streamLocalMedia(req, res, verified.file, { cacheControl: "no-store" });
   return { __stream: true };
+});
+
+// Media Pipeline Orchestrator (P1.1)
+route("POST", "/api/media/pipelines", "media:generate", ({ principal, body }) => {
+  try {
+    const pipeline = createMediaPipeline(me(principal), body || {});
+    return { pipeline };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "pipeline_create_failed");
+  }
+});
+route("GET", "/api/media/pipelines", "media:read", ({ principal }) => ({
+  pipelines: listMediaPipelines(me(principal)),
+}));
+route("GET", "/api/media/pipelines/:id", "media:read", ({ params, principal }) => {
+  const pipeline = getMediaPipeline(me(principal), params.id);
+  if (!pipeline) notFound();
+  return { pipeline };
+});
+route("POST", "/api/media/pipelines/:id/run", "media:generate", async ({ params, principal, body }) => {
+  try {
+    const pipeline = await runMediaPipeline(me(principal), params.id, body || {});
+    return { pipeline };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "pipeline_run_failed");
+  }
+});
+route("POST", "/api/media/pipelines/:id/publish", "media:publish", async ({ params, principal, body }) => {
+  try {
+    const { postId, fingerprint } = body || {};
+    if (!postId || !fingerprint) throw new MediaPipelineError(400, "postId_and_fingerprint_required");
+    const pipeline = await publishApprovedPipeline(me(principal), params.id, { postId, fingerprint });
+    return { pipeline };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "pipeline_publish_failed");
+  }
+});
+
+// Media Worker routes
+route("GET", "/api/media/worker/health", "media:read", async () => {
+  try {
+    return { health: await mediaWorkerHealth() };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "media_worker_unhealthy");
+  }
+});
+route("POST", "/api/media/worker/probe", "media:read", async ({ body }) => {
+  try {
+    return { probe: await mediaWorkerProbe(body?.file_path) };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "media_worker_probe_failed");
+  }
+});
+route("POST", "/api/media/worker/extract-audio", "media:generate", async ({ body }) => {
+  try {
+    return { audio: await mediaWorkerExtractAudio(body?.file_path, body?.output_path, body?.options) };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "media_worker_extract_audio_failed");
+  }
+});
+route("POST", "/api/media/worker/thumbnail", "media:generate", async ({ body }) => {
+  try {
+    return { thumbnail: await mediaWorkerThumbnail(body?.file_path, body?.output_path, body?.options) };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "media_worker_thumbnail_failed");
+  }
+});
+route("POST", "/api/media/worker/encode", "media:generate", async ({ body }) => {
+  try {
+    return { encode: await mediaWorkerEncode(body) };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "media_worker_encode_failed");
+  }
+});
+route("POST", "/api/media/worker/concat", "media:generate", async ({ body }) => {
+  try {
+    return { concat: await mediaWorkerConcat(body?.video_paths, body?.output_path) };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "media_worker_concat_failed");
+  }
+});
+route("POST", "/api/media/worker/burn-subtitles", "media:generate", async ({ body }) => {
+  try {
+    return { burn: await mediaWorkerBurnSubtitles(body?.video_path, body?.srt_path, body?.output_path) };
+  } catch (e) {
+    throw new AuthError(e.status || 500, e.code || "media_worker_burn_subtitles_failed");
+  }
 });
 
 route("POST", "/api/auth/setup", "public", ({ body }) => auth.setupFirstAdmin(body));
@@ -2639,6 +2737,11 @@ route("GET", "/api/research/:id", "research:read", ({ params, principal }) => {
   const r = getResearch(me(principal), params.id);
   if (!r) notFound();
   return r;
+});
+route("DELETE", "/api/research/:id", "research:write", ({ params, principal }) => {
+  const out = deleteResearch(me(principal), params.id);
+  if (!out) notFound();
+  return out;
 });
 route("POST", "/api/research/:id/plan", "research:write", async ({ params, principal }) => {
   const out = await generateResearchPlan(me(principal), params.id);

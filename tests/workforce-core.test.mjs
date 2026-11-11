@@ -136,9 +136,13 @@ test("valida escopos, ferramentas e limites de definição", () => {
 
 test("template de especialista cria definition com escopos seguros (sem host:run genérico)", () => {
   const tpl = listTemplates();
-  assert.equal(tpl.length, 5);
+  assert.equal(tpl.length, 6);
   const dev = tpl.find((t) => t.key === "developer");
   assert.ok(dev.permission_scopes.includes("host:run")); // permitido: passa pelo hostpolicy + D9
+  const consol = tpl.find((t) => t.key === "consolidator");
+  assert.ok(consol);
+  assert.ok(consol.permission_scopes.includes("documents:read"));
+  assert.ok(consol.permitted_tools.includes("notebook_search"));
   for (const t of tpl) {
     assert.ok(!t.permission_scopes.includes("*"));
     const created = def({ name: `T-${t.key}`, ...t });

@@ -25,6 +25,11 @@ export const PERSONAL_DEFAULTS = {
   general: { agentName: "Jarvis", language: "pt" },
   providers: {
     ollama: { enabled: true, baseUrl: "http://ollama-llm:11434/v1", model: DEFAULT_OLLAMA_MODEL },
+    freellm: {
+      enabled: true,
+      baseUrl: "http://host.docker.internal:8082/v1",
+      model: "claude-fable-5-1",
+    },
   },
   comms: {},
   voice: {

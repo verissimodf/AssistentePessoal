@@ -124,6 +124,18 @@ export function listResearch(adminId, { limit = 50, offset = 0 } = {}) {
   return { items: rows.slice(0, lim).map(projRow), has_more: rows.length > lim };
 }
 
+export function deleteResearch(adminId, id) {
+  if (!owns(adminId, "research_project", id)) return null;
+  const row = db.prepare("SELECT id, status FROM research_projects WHERE id = ?").get(id);
+  if (!row) return null;
+  tx(() => {
+    db.prepare("DELETE FROM research_projects WHERE id = ?").run(id);
+    db.prepare("DELETE FROM ownership WHERE resource_type = 'research_project' AND resource_id = ?").run(id);
+  });
+  audit("research.deleted", { admin: adminId, ids: [id], previous_status: row.status });
+  return { id, deleted: true };
+}
+
 // ---------- plano ----------
 
 /** Plano estruturado via one-shot: subperguntas (≤5), estratégia e critério de suficiência. */

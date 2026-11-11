@@ -77,6 +77,13 @@ export const PROVIDERS = [
     needsKey: true,
   },
   {
+    id: "freellm",
+    name: "FreeLLM (proxy local)",
+    baseUrl: "http://host.docker.internal:8082/v1",
+    model: "claude-fable-5-1",
+    needsKey: true,
+  },
+  {
     id: "elevenlabs",
     name: "ElevenLabs (voz)",
     baseUrl: "https://api.elevenlabs.io",

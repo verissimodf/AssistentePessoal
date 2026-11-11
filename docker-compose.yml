@@ -103,6 +103,7 @@ services:
       STUDIO_SD_MODEL: ${STUDIO_SD_MODEL:-}
       STUDIO_DEFAULT_MODEL: ${STUDIO_DEFAULT_MODEL:-sd-turbo}
       STUDIO_TIMEOUT_MS: ${STUDIO_TIMEOUT_MS:-300000}
+      STUDIO_ENGINE_COOLDOWN_MS: ${STUDIO_ENGINE_COOLDOWN_MS:-60000}
       # Publicação social (D9). Sem base pública, Instagram falha fechado.
       SOCIAL_PUBLIC_MEDIA_BASE_URL: ${SOCIAL_PUBLIC_MEDIA_BASE_URL:-}
       SOCIAL_YOUTUBE_PRIVACY: ${SOCIAL_YOUTUBE_PRIVACY:-private}
@@ -138,12 +139,20 @@ services:
       MICROSOFT_OAUTH_CLIENT_SECRET: ${MICROSOFT_OAUTH_CLIENT_SECRET:-}
       MICROSOFT_OAUTH_REDIRECT_URI: ${MICROSOFT_OAUTH_REDIRECT_URI:-}
       MICROSOFT_OAUTH_TENANT: ${MICROSOFT_OAUTH_TENANT:-common}
+      FREELLM_PROXY_TOKEN_FILE: /run/secrets/freellm_proxy_token
     volumes:
       # Banco SQLite (+ WAL/SHM), master.key, vozes e backups — mesmo volume persistente.
       - /opt/laytech-ai/AssistentePessoal/data:/app/data
       # Socket privado; somente o serviço principal precisa iniciar chamadas do worker.
       - browser-worker-runtime:/run/jarvis-browser/worker:ro
       - browser-policy-runtime:/run/jarvis-browser/policy:ro
+      - /opt/laytech-ai/secrets/freellm-proxy-token:/run/secrets/freellm_proxy_token:ro
+    extra_hosts:
+      # FreeLLM listens on the host's application bridge address.  The
+      # daemon's default host-gateway may resolve to docker0 (172.17.0.1),
+      # which is unavailable on this host; keep the mapping explicit and
+      # scoped to the app network instead of enabling host networking.
+      - "host.docker.internal:192.168.2.1"
     networks:
       CNC_APP_PROD_01:
         ipv4_address: 192.168.2.40
@@ -159,18 +168,19 @@ services:
     image: assistente-pessoal-studio-sd:${BUILD_VERSION:-1.12.0}
     container_name: assistente-pessoal-studio-sd
     restart: always
-    devices:
-      - "nvidia.com/gpu=all"
+    runtime: nvidia
+    gpus: all
     volumes:
       - /opt/laytech-ai/models/studio:/models:ro
-      - /usr/share/vulkan/icd.d/nvidia_icd.json:/usr/share/vulkan/icd.d/nvidia_icd.json:ro
     environment:
       STUDIO_MODEL_FILE: /models/sd-turbo.safetensors
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,graphics
     networks:
       - studio_internal
     security_opt:
       - no-new-privileges:true
-    mem_limit: 8g
+    mem_limit: 24g
     cpus: 4.0
     healthcheck:
       test:

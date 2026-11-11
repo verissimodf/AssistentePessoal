@@ -1,0 +1,2 @@
+PASS: Health check OK
+FAIL: Login falhou (precisa conta de teste dedicada): {"admin":{"id":"a12247be-1fdb-4723-861c-1a0fd81d53b6","username":"verissimo"},"csrf":"UHIeb_oRsjhCxYnXPhGpion6oUGTdyRqmroak5IvWVs"}

@@ -314,7 +314,13 @@ function StudioPage() {
               {job.width}×{job.height} · {job.model} · {job.steps} passos
               {job.seed !== null ? ` · seed ${job.seed}` : ""}
             </span>
-            {job.error && <span className="text-xs text-destructive">{job.error}</span>}
+            {job.error && (
+              <span className="text-xs text-destructive">
+                {job.error === "portal_timeout"
+                  ? "Tempo limite do portal; o motor pode ainda estar ocupado"
+                  : job.error}
+              </span>
+            )}
             {(job.status === "queued" || job.status === "processing") && (
               <Button size="sm" variant="outline" onClick={() => void cancel(job.id)}>
                 <Square className="h-3 w-3" /> Cancelar

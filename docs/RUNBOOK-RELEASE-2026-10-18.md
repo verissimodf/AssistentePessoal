@@ -1,10 +1,10 @@
-# Runbook de release (documento vivo)
+# Runbook histórico de release
 
 > O nome do arquivo preserva a data de criação (2026-10-18) por compatibilidade de links.
-> **A seção abaixo é a vigente.** As seções seguintes são registro histórico de releases
-> anteriores (1.10.0, 1.8.1, P0.3) e não devem ser usadas como estado atual.
+> Para a versão em operação, consulte o [runbook 1.12.0 / schema 34](RUNBOOK-1.12.0-SCHEMA34.md).
+> O conteúdo abaixo preserva os procedimentos e evidências das versões anteriores.
 
-## Release atual — 1.11.0 (schema 32)
+## Release histórica — 1.11.0 (schema 32)
 
 | Item | Valor |
 | --- | --- |
