@@ -12,7 +12,7 @@ process.env.JARVIS_NO_LISTEN = "1";
 process.env.JARVIS_TTS_TIMEOUT_MS = "120";
 process.env.JARVIS_TTS_COLD_START_MS = "900";
 
-const { tts, getVoiceState, setVoiceFetch, resetVoiceState, VoiceError } =
+const { tts, formatForSpeech, getVoiceState, setVoiceFetch, resetVoiceState, VoiceError } =
   await import("../server/voice.js");
 
 const admin = async () => "admin-teste";
@@ -207,5 +207,124 @@ test("voice: /api/tts devolve 503 estruturado com estado de aquecimento (nunca 5
     resetVoiceState();
     server.close();
     process.env.JARVIS_TTS_COLD_START_MS = "900";
+  }
+});
+
+
+test("A4 formatForSpeech: preserva português simples e remove Markdown visual", () => {
+  const plain = "Olá! A reunião em São Paulo começa às 14h30, com café e pão de queijo.";
+  assert.equal(formatForSpeech(plain), plain);
+
+  const md = [
+    "# Resumo Técnico",
+    "",
+    "Confira os **pontos principais** em _destaque_ e ~~removidos~~:",
+    "- Item um com [documentação oficial](https://example.com/docs/v2?token=abc&ref=123).",
+    "- Item dois com `npm test` inline.",
+    "",
+    "| Serviço | Status |",
+    "|---|---|",
+    "| API | Ativa |",
+    "> Observação importante no rodapé.",
+  ].join("\n");
+
+  const spoken = formatForSpeech(md);
+  assert.ok(!spoken.includes("#"), "Não deve manter cerquilhas Markdown");
+  assert.ok(!spoken.includes("**"), "Não deve manter asteriscos de negrito");
+  assert.ok(!spoken.includes("~~"), "Não deve manter tachado");
+  assert.ok(!spoken.includes("https://"), "Não deve soletrar URL longa de link");
+  assert.ok(!spoken.includes("|---|"), "Não deve manter separador de tabela");
+  assert.ok(!spoken.includes("`"), "Não deve manter crases inline");
+  assert.match(spoken, /Resumo Técnico/);
+  assert.match(spoken, /documentação oficial/);
+  assert.match(spoken, /npm test/);
+  assert.match(spoken, /API.*Ativa/);
+  assert.match(spoken, /Observação importante no rodapé/);
+});
+
+test("A4 formatForSpeech: resume blocos de código, simplifica URLs longas e apara preâmbulo repetitivo", () => {
+  const input = [
+    "Com certeza! Aqui está a solução solicitada:",
+    "",
+    "```javascript",
+    "export function sum(a, b) {",
+    "  return a + b;",
+    "}",
+    "```",
+    "",
+    "Veja detalhes em https://github.com/verissimodf/AssistentePessoal/pull/42?utm_source=ci&tab=checks.",
+  ].join("\n");
+
+  const spoken = formatForSpeech(input);
+  assert.ok(!spoken.startsWith("Com certeza!"), "Deve aparar preâmbulo repetitivo de IA");
+  assert.ok(!spoken.includes("export function sum"), "Não deve ler corpo de código em voz alta");
+  assert.match(spoken, /código/i);
+  assert.ok(!spoken.includes("utm_source="), "Não deve ler query string longa");
+  assert.match(spoken, /github\.com/);
+});
+
+test("A4 formatForSpeech: respeita limite de 12.000 caracteres e mantém saudação curta intacta", () => {
+  assert.equal(formatForSpeech("Com certeza!"), "Com certeza!");
+  assert.equal(formatForSpeech("   \n\t "), "");
+
+  const huge = `${"Esta é uma frase completa para síntese de voz. ".repeat(350)}`;
+  const spoken = formatForSpeech(huge);
+  assert.ok(spoken.length > 0 && spoken.length <= 12_000);
+});
+
+test("A4 tts(): envia texto formatado para motor local e ElevenLabs sem alterar resposta escrita", async () => {
+  // Imports de db/settings ficam dinâmicos aqui para manter a ordem original de inicialização acima.
+  const [{ db }, { updateSettings, getSettings }] = await Promise.all([
+    import("../server/db.js"),
+    import("../server/settings.js"),
+  ]);
+  const existing = db.prepare("SELECT id FROM admins WHERE active = 1 LIMIT 1").get();
+  const adminId = existing?.id || "admin-voice-a4";
+  if (!existing?.id) {
+    db.prepare(
+      "INSERT OR IGNORE INTO admins (id, username, password_hash, created_at, active) VALUES (?,?,?,?,1)",
+    ).run(adminId, `adm_${adminId}`, "hash", new Date().toISOString());
+  }
+  const prevSettings = getSettings(adminId);
+  const seenLocal = [];
+  const seenEleven = [];
+  const realFetch = globalThis.fetch;
+
+  updateSettings({ voice: { tts: "kokoro" } }, { adminId });
+  setVoiceFetch(async (url, init) => {
+    seenLocal.push({ url: String(url), body: JSON.parse(init.body) });
+    return new Response(Uint8Array.from([1, 2, 3]), {
+      status: 200,
+      headers: { "content-type": "audio/wav" },
+    });
+  });
+
+  try {
+    const rawMarkdown = "Claro! Aqui está:\n\n# Título\n\n```py\nprint(1)\n```\n\n**Pronto**.";
+    await tts(rawMarkdown, "pt-BR", adminId);
+    assert.equal(seenLocal.length, 1);
+    assert.ok(!seenLocal[0].body.text.includes("```"));
+    assert.ok(!seenLocal[0].body.text.includes("**"));
+    assert.match(seenLocal[0].body.text, /Título/);
+    assert.match(seenLocal[0].body.text, /Pronto/);
+
+    updateSettings(
+      {
+        voice: { tts: "elevenlabs", elevenVoiceId: "voice-test-1" },
+        providers: { elevenlabs: { apiKey: "el-test-key" } },
+      },
+      { adminId },
+    );
+    globalThis.fetch = async (url, init) => {
+      seenEleven.push({ url: String(url), body: JSON.parse(init.body) });
+      return new Response(Uint8Array.from([4, 5]), { status: 200 });
+    };
+    await tts("## Relatório\n\nTexto com [link](https://example.org/a/b?x=1).", "pt-BR", adminId);
+    assert.equal(seenEleven.length, 1);
+    assert.equal(seenEleven[0].body.text, "Relatório\nTexto com link.");
+  } finally {
+    globalThis.fetch = realFetch;
+    updateSettings(prevSettings, { adminId });
+    resetVoiceState();
   }
 });
