@@ -10,3 +10,10 @@
 - Resource ownership lives only in the `ownership` table (immutable rows); every route, tool, scheduler and channel filters by `principal.adminId`, and unowned rows are invisible — prevents cross-admin and legacy leaks.
 - Settings split: personal per admin (`admin_settings`), global policy (`global_settings`: host, integrations, localVoiceUrl) writable only by a verified admin — a personal value can never weaken the global policy.
 - Development is risk-based (see `CONTRIBUTING.md` §"Política de desenvolvimento por risco"): routine work (docs, tests, small fixes) lands via the normal flow with a concise summary; independent review, multiple approvals and long reports are NOT universal requirements. High-risk changes (auth/authz/isolation/migrations/ownership) need targeted tests and recovery planning; irreversible operations on real data require explicit confirmation first.
+
+## Branching (Git Flow)
+- `main` = produção (cada commit é uma versão, tagueada `vX.Y.Z`) · `develop` = integração
+- Features: `feature/<nome>` a partir de `develop`, PR para `develop`
+- Releases: `release/X.Y.Z` a partir de `develop`; merge em `main` + tag + volta para `develop`
+- Hotfix: `hotfix/X.Y.Z` a partir de `main`; merge em `main` + tag + `develop`
+- Versionamento SemVer; convenções em `.gitflow`
