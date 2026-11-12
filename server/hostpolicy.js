@@ -1,3 +1,5 @@
+import { normalizeForSecurityCheck, stripHiddenUnicode } from "./text-normalize.js";
+
 // Pure rules deciding whether a host command may run. Kept separate so it is unit-tested.
 const DANGEROUS = [
   /\brm\s+-rf?\s+\/(\s|$)/i,
@@ -19,7 +21,11 @@ export const parseAllowlist = (s = "") =>
     .filter(Boolean);
 
 export function isDangerous(cmd) {
-  return DANGEROUS.some((r) => r.test(cmd));
+  const raw = String(cmd ?? "");
+  const { cleaned, canonical, squashed } = normalizeForSecurityCheck(raw);
+  return [raw, cleaned, canonical, squashed].some((variant) =>
+    DANGEROUS.some((r) => r.test(variant)),
+  );
 }
 
 /** Metacaracteres de shell que nunca aparecem num comando permitido.
@@ -30,7 +36,9 @@ const SHELL_METACHARS = /[\x00-\x1f\x7f;&|`<>$()\\]/;
 /** Command is allowed when it starts with an allowlisted prefix and has no shell metacharacters. */
 export function isAllowlisted(cmd, allowlist) {
   const c = String(cmd ?? "").trim();
-  if (!c || SHELL_METACHARS.test(c)) return false;
+  if (!c || stripHiddenUnicode(c) !== c) return false;
+  const { canonical } = normalizeForSecurityCheck(c);
+  if (SHELL_METACHARS.test(c) || SHELL_METACHARS.test(canonical)) return false;
   return parseAllowlist(allowlist).some((p) => c === p || c.startsWith(p + " "));
 }
 

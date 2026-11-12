@@ -13,6 +13,7 @@
 // sem retries (contenção de custo), stream:false explícito (gateways SSE compatíveis com OpenAI).
 import { getSettings, DEFAULT_OLLAMA_MODEL } from "./settings.js";
 import { providerConfig } from "./llm.js";
+import { detectPromptInjectionSignal, stripHiddenUnicode } from "./text-normalize.js";
 
 export const REFLEX_TIMEOUT_MS = 8000;
 export const REFLEX_ROUTES = ["vault", "communication", "task", "general", "insufficient"];
@@ -85,7 +86,11 @@ export async function evaluateReflex(
 ) {
   const { enabled, model, threshold, baseUrl } = reflexConfig(adminId);
   if (!enabled) return null;
-  if (typeof message !== "string" || message.trim().length < 8) return null;
+  if (typeof message !== "string") return null;
+  const cleanedMessage = stripHiddenUnicode(message);
+  if (cleanedMessage.trim().length < 8) return null;
+  const injection = detectPromptInjectionSignal(message);
+  const injectionField = injection.detected ? { injection } : {};
   const startedAt = Date.now();
   try {
     const r = await fetchFn(`${baseUrl}/chat/completions`, {
@@ -96,7 +101,7 @@ export async function evaluateReflex(
         stream: false, // mesma guarda de callOpenAI: gateways SSE quebram r.json()
         messages: [
           { role: "system", content: REFLEX_SYSTEM },
-          { role: "user", content: message.slice(0, 4000) },
+          { role: "user", content: cleanedMessage.slice(0, 4000) },
         ],
       }),
       signal: AbortSignal.timeout(REFLEX_TIMEOUT_MS),
@@ -108,6 +113,7 @@ export async function evaluateReflex(
         latencyMs: STATUS_LATENCY(startedAt),
         model,
         threshold,
+        ...injectionField,
       };
     }
     const j = await r.json().catch(() => null);
@@ -119,8 +125,16 @@ export async function evaluateReflex(
         latencyMs: STATUS_LATENCY(startedAt),
         model,
         threshold,
+        ...injectionField,
       };
-    return { source: "jev", latencyMs: STATUS_LATENCY(startedAt), model, threshold, ...parsed };
+    return {
+      source: "jev",
+      latencyMs: STATUS_LATENCY(startedAt),
+      model,
+      threshold,
+      ...parsed,
+      ...injectionField,
+    };
   } catch (e) {
     const timedOut = e?.name === "TimeoutError" || /abort/i.test(String(e?.name));
     return {
@@ -129,6 +143,7 @@ export async function evaluateReflex(
       latencyMs: STATUS_LATENCY(startedAt),
       model,
       threshold,
+      ...injectionField,
     };
   }
 }

@@ -214,6 +214,15 @@ function buildMeta(out) {
         : {}),
       ...(out.reflex.model ? { model: cap(out.reflex.model, 64) } : {}),
       latencyMs: Math.max(0, Number(out.reflex.latencyMs) || 0),
+      ...(out.reflex.injection?.detected
+        ? {
+            injection: {
+              detected: true,
+              ...(out.reflex.injection.reason ? { reason: cap(out.reflex.injection.reason, 32) } : {}),
+              obfuscated: Boolean(out.reflex.injection.obfuscated),
+            },
+          }
+        : {}),
     };
   }
   return Object.keys(meta).length ? JSON.stringify(meta) : null;
