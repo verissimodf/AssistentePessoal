@@ -2,7 +2,7 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
-## [Não lançado]
+## [1.12.0] — 2026-11-12
 
 ### Feature — Estúdio: imagem para vídeo com WanGP (MVP)
 
