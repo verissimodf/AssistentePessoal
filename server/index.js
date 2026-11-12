@@ -67,7 +67,7 @@ import {
   testProvider,
   cancelRun,
   getRouterStatus,
-  classifyTaskIntent,
+  resolveTaskSamplingProfile,
   ROUTING_PROFILES,
   getProviderTelemetry,
   recordVoiceMetric,
@@ -1519,10 +1519,14 @@ route("GET", "/api/router/classify", "skills:read", ({ query }) => {
   const q = (query.get("q") || "").trim();
   const isVoice = query.get("voice") === "true" || query.get("voice") === "1";
   const hasTools = query.get("tools") === "true" || query.get("tools") === "1";
-  const profile = classifyTaskIntent(q, { isVoice, hasTools });
+  const hasRagContext = query.get("rag") === "true" || query.get("rag") === "1";
+  const model = (query.get("model") || "").trim();
+  const resolved = resolveTaskSamplingProfile(q, { isVoice, hasTools, hasRagContext, model });
   return {
     query: q,
-    profile,
+    profile: resolved.profile,
+    subProfile: resolved.subProfile,
+    sampling: resolved.sampling,
     profiles: ROUTING_PROFILES,
   };
 });

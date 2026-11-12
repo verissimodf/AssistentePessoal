@@ -243,7 +243,16 @@ export function providerHeaders(providerId, correlation) {
   return { "x-hermes-session-id": `jarvis-${correlation}` };
 }
 
-async function callOpenAI(cfg, model, system, messages, tools, signal, extraHeaders = {}) {
+async function callOpenAI(
+  cfg,
+  model,
+  system,
+  messages,
+  tools,
+  signal,
+  extraHeaders = {},
+  sampling = null,
+) {
   // stream: false explícito — gateways compatíveis com OpenAI (ex.: Omniroute) podem responder
   // em text/event-stream por padrão, e aí o r.json() abaixo quebra com
   // "Unexpected token 'd', \"data: {...\" is not valid JSON".
@@ -252,6 +261,8 @@ async function callOpenAI(cfg, model, system, messages, tools, signal, extraHead
     stream: false,
     messages: [{ role: "system", content: system }, ...messages],
   };
+  if (sampling && typeof sampling.temperature === "number") body.temperature = sampling.temperature;
+  if (sampling && typeof sampling.top_p === "number") body.top_p = sampling.top_p;
   if (tools.length) body.tools = tools.map((t) => ({ type: "function", function: t }));
   const r = await fetch(`${cfg.baseUrl}/chat/completions`, {
     signal,
@@ -288,8 +299,12 @@ async function callOpenAI(cfg, model, system, messages, tools, signal, extraHead
   };
 }
 
-async function callAnthropic(cfg, model, system, messages, tools, signal) {
+async function callAnthropic(cfg, model, system, messages, tools, signal, sampling = null) {
   const body = { model, max_tokens: 4096, system, messages, thinking: undefined };
+  // Claude 4+ rejeita requisições com `temperature` e `top_p` simultâneos ou com `thinking` ativo.
+  if (sampling && typeof sampling.temperature === "number" && !body.thinking) {
+    body.temperature = sampling.temperature;
+  }
   if (tools.length)
     body.tools = tools.map((t) => ({
       name: t.name,
@@ -470,10 +485,20 @@ export async function runAgent({
 
   async function callModel(currentConvo) {
     let lastError = null;
-    const lastUserMsg = currentConvo.filter((m) => m.role === "user").pop();
-    const taskProfile = classifyTaskIntent(lastUserMsg?.content || "", {
+    const hasRagContext = Boolean(
+      memoryBlock ||
+        currentConvo.some(
+          (m) =>
+            m?.role === "tool" ||
+            (typeof m?.content === "string" &&
+              /<(?:memory_context|tool_result)\b/i.test(m.content)),
+        ),
+    );
+    const routeDecision = resolveTaskSamplingProfile(currentConvo, {
       hasTools: tools.length > 0,
+      hasRagContext,
     });
+    const taskProfile = routeDecision.profile;
 
     for (let i = 0; i < candidateProviders.length; i++) {
       const { id: provId, cfg: provCfg, model: provModel } = candidateProviders[i];
@@ -493,8 +518,17 @@ export async function runAgent({
         // catálogo estiver inacessível). Erros de configuração NÃO entram no fallback.
         if (!provIsAnthropic) await assertModelAvailable(provCfg, provModel);
         const extraHeaders = providerHeaders(provId, ctx.correlation);
+        const attemptSampling = supportsModelSampling(provModel) ? routeDecision.sampling : null;
         const out = provIsAnthropic
-          ? await callAnthropic(provCfg, provModel, system, currentConvo, tools, attemptSignal)
+          ? await callAnthropic(
+              provCfg,
+              provModel,
+              system,
+              currentConvo,
+              tools,
+              attemptSignal,
+              attemptSampling,
+            )
           : await callOpenAI(
               provCfg,
               provModel,
@@ -503,6 +537,7 @@ export async function runAgent({
               tools,
               attemptSignal,
               extraHeaders,
+              attemptSampling,
             );
 
         const latencyMs = Date.now() - callStart;
@@ -764,44 +799,170 @@ export async function testProvider(
 
 export const ROUTING_PROFILES = ["realtime_voice", "code_engineering", "rag_knowledge", "general"];
 
+export const SAFE_SUBPROFILES = [
+  "voice_concise",
+  "code_engineering",
+  "rag_precision",
+  "analytical_finance",
+  "creative_drafting",
+  "general",
+];
+
+// Perfis calibrados com foco em segurança e estabilidade (sem perfis chaotic/subversive).
+export const SAMPLING_PROFILES = Object.freeze({
+  voice_concise: Object.freeze({ parentProfile: "realtime_voice", temperature: 0.35, top_p: 0.9 }),
+  code_engineering: Object.freeze({
+    parentProfile: "code_engineering",
+    temperature: 0.15,
+    top_p: 0.85,
+  }),
+  rag_precision: Object.freeze({ parentProfile: "rag_knowledge", temperature: 0.1, top_p: 0.8 }),
+  analytical_finance: Object.freeze({ parentProfile: "general", temperature: 0.2, top_p: 0.85 }),
+  creative_drafting: Object.freeze({ parentProfile: "general", temperature: 0.65, top_p: 0.92 }),
+  general: Object.freeze({ parentProfile: "general", temperature: 0.4, top_p: 0.9 }),
+});
+
+const MAX_TOOL_OR_RAG_TEMPERATURE = 0.25;
+const MAX_TOOL_OR_RAG_TOP_P = 0.85;
+
+const CODE_INTENT_RE =
+  /\b(function|const|let|var|class|import|export|def|return|async|await|sql|select|insert|update|delete\s+from|join|table|docker|dockerfile|kubernetes|k8s|react|component|hook|usestate|useeffect|three\.?js|webgl|shader|glsl|debug|bug|refactor|refatorar|código|codigo|script|api|endpoint|json|yaml|regex|test|teste|git|commit|pull\s*request|github|typescript|javascript|python|postgresql|postgres|node)\b|```|`[^`]+`/i;
+const RAG_INTENT_RE =
+  /\b(documento|documentos|pdf|docx|contrato|relatório|relatorio|artigo|manual|resumo|resumir|extrair\s+texto|base\s+de\s+conhecimento|rag|chunks?|trecho|cláusula|clausula)\b/i;
+const FINANCE_INTENT_RE =
+  /\b(roi|or[çc]amento|imposto|impostos|tribut[aá]ri[oa]|planilha|balan[çc]o|fluxo\s+de\s+caixa|lucro|receita|despesa|juros|amortiza[çc][aã]o|faturamento|margem|financeir[oa]|cont[aá]bil|finan[çc]as|ebitda|custo\s+fixo|porcentagem|percentual|c[aá]lculo)\b/i;
+const CREATIVE_INTENT_RE =
+  /\b(criativ[oa]|brainstorm(?:ing)?|hist[oó]ria|conto|poema|poesia|roteiro|slogan|met[aá]fora|analogia|campanha|ideia|ideias|narrativa|fic[çc][aã]o|tagline)\b/i;
+const SHORT_GREETING_RE =
+  /^(ol[aá]|oi|bom\s+dia|boa\s+tarde|boa\s+noite|tudo\s+bem|como\s+vai|que\s+horas\s+s[aã]o|obrigad[oa]|valeu|tchau|at[eé]\s+logo|quem\s+[eé]\s+voc[eê])\b/i;
+const REASONING_MODEL_RE = /^(?:openai\/)?o[1-9](?:[-_.]|$)|-reasoning$/i;
+
+export function supportsModelSampling(model = "") {
+  const m = String(model || "").trim();
+  return !m || !REASONING_MODEL_RE.test(m);
+}
+
+function messageTextContent(msg) {
+  if (typeof msg === "string") return msg;
+  if (!msg || typeof msg !== "object") return "";
+  if (typeof msg.content === "string") return msg.content;
+  if (Array.isArray(msg.content)) {
+    return msg.content
+      .filter((b) => b && b.type === "text" && typeof b.text === "string")
+      .map((b) => b.text)
+      .join(" ");
+  }
+  return "";
+}
+
+function classifySingleTurnSubprofile(text, { isVoice = false } = {}) {
+  if (isVoice) return "voice_concise";
+  const p = String(text || "").trim();
+  if (!p) return "general";
+  if (CODE_INTENT_RE.test(p)) return "code_engineering";
+  if (RAG_INTENT_RE.test(p)) return "rag_precision";
+  if (FINANCE_INTENT_RE.test(p)) return "analytical_finance";
+  if (CREATIVE_INTENT_RE.test(p)) return "creative_drafting";
+  if (p.length <= 40 && SHORT_GREETING_RE.test(p)) return "voice_concise";
+  return "general";
+}
+
+function extractUserTurns(input) {
+  if (!Array.isArray(input)) {
+    return { userTurns: [String(input || "").trim()], hasEmbeddedContext: false };
+  }
+  let hasEmbeddedContext = false;
+  const userTurns = [];
+  for (const m of input) {
+    const text = messageTextContent(m);
+    if (m?.role === "tool" || /<(?:memory_context|tool_result)\b/i.test(text)) {
+      hasEmbeddedContext = true;
+      continue;
+    }
+    if (m?.role === "user" && text.trim()) {
+      userTurns.push(text.trim());
+    }
+  }
+  return { userTurns: userTurns.slice(-4), hasEmbeddedContext };
+}
+
+/**
+ * Resolve o perfil canônico, o subperfil operacional e os parâmetros seguros de sampling
+ * usando ponderação de janela curta (3x turno atual + 1x histórico recente) e teto rígido
+ * (temperature <= 0.25) quando houver ferramentas ou contexto RAG/memória.
+ */
+export function resolveTaskSamplingProfile(
+  input,
+  { hasTools = false, isVoice = false, hasRagContext = false, model = "" } = {},
+) {
+  const { userTurns, hasEmbeddedContext } = extractUserTurns(input);
+  const factualConstrained = Boolean(hasTools || hasRagContext || hasEmbeddedContext);
+  const supportsSampling = supportsModelSampling(model);
+
+  let subProfile = "general";
+  if (isVoice) {
+    subProfile = "voice_concise";
+  } else if (userTurns.length) {
+    const latest = userTurns[userTurns.length - 1];
+    const latestSub = classifySingleTurnSubprofile(latest);
+    if (userTurns.length === 1) {
+      subProfile = latestSub;
+    } else if (latestSub === "voice_concise") {
+      subProfile = "voice_concise";
+    } else {
+      const scores = new Map();
+      // Peso 3.1 no turno atual (desempata a favor do turno corrente) vs 1.0 por turno anterior.
+      userTurns.forEach((turnText, idx) => {
+        const isCurrent = idx === userTurns.length - 1;
+        const turnSub = classifySingleTurnSubprofile(turnText);
+        if (turnSub === "general" || turnSub === "voice_concise") return;
+        scores.set(turnSub, (scores.get(turnSub) || 0) + (isCurrent ? 3.1 : 1));
+      });
+      let bestScore = 0;
+      for (const [candidate, score] of scores.entries()) {
+        if (score > bestScore) {
+          bestScore = score;
+          subProfile = candidate;
+        }
+      }
+    }
+  }
+
+  // Contexto RAG explícito ou embutido (<memory_context>) eleva precisão quando não há sinal de código.
+  if (
+    (hasRagContext || hasEmbeddedContext) &&
+    subProfile !== "code_engineering" &&
+    subProfile !== "voice_concise" &&
+    subProfile !== "analytical_finance"
+  ) {
+    subProfile = "rag_precision";
+  }
+
+  const base = SAMPLING_PROFILES[subProfile] || SAMPLING_PROFILES.general;
+  const profile = base.parentProfile;
+  const sampling = supportsSampling
+    ? {
+        temperature:
+          factualConstrained || subProfile === "rag_precision"
+            ? Math.min(base.temperature, MAX_TOOL_OR_RAG_TEMPERATURE)
+            : base.temperature,
+        top_p:
+          factualConstrained || subProfile === "rag_precision"
+            ? Math.min(base.top_p, MAX_TOOL_OR_RAG_TOP_P)
+            : base.top_p,
+      }
+    : null;
+
+  return { profile, subProfile, sampling, supportsSampling };
+}
+
 /**
  * Classificação determinística de intenção de tarefa sem latência adicional (v1.5.0).
  * Avalia o perfil ideal da requisição para otimização de custo, latência e especialização.
  */
-export function classifyTaskIntent(prompt, { hasTools = false, isVoice = false } = {}) {
-  if (isVoice) return "realtime_voice";
-
-  const p = String(prompt || "").trim();
-  if (!p) return "general";
-
-  // Padrões de código, arquitetura e engenharia
-  const codeRegex =
-    /\b(function|const|let|var|class|import|export|def|return|async|await|sql|select|insert|update|delete\s+from|join|table|docker|dockerfile|kubernetes|k8s|react|component|hook|usestate|useeffect|three\.?js|webgl|shader|glsl|debug|bug|refactor|refatorar|código|codigo|script|api|endpoint|json|yaml|regex|test|teste|git|commit|pull\s*request|github)\b|```|`[^`]+`/i;
-
-  if (codeRegex.test(p)) {
-    return "code_engineering";
-  }
-
-  // Padrões de RAG e análise de documentos
-  const ragRegex =
-    /\b(documento|documentos|pdf|docx|contrato|relatório|relatorio|artigo|manual|resumo|resumir|extrair\s+texto|base\s+de\s+conhecimento|rag|chunks?|trecho|cláusula|clausula)\b/i;
-
-  if (ragRegex.test(p)) {
-    return "rag_knowledge";
-  }
-
-  // Mensagens conversacionais curtas (conversação rápida ou saudações)
-  const isShortGreeting =
-    p.length <= 40 &&
-    /^(ol[aá]|oi|bom\s+dia|boa\s+tarde|boa\s+noite|tudo\s+bem|como\s+vai|que\s+horas\s+s[aã]o|obrigad[oa]|valeu|tchau|at[eé]\s+logo|quem\s+[eé]\s+voc[eê])\b/i.test(
-      p,
-    );
-
-  if (isShortGreeting) {
-    return "realtime_voice";
-  }
-
-  return "general";
+export function classifyTaskIntent(prompt, { hasTools = false, isVoice = false, messages = null } = {}) {
+  const input = Array.isArray(messages) && messages.length ? messages : prompt;
+  return resolveTaskSamplingProfile(input, { hasTools, isVoice }).profile;
 }
 
 // ---------- Provider Telemetry & Health Metrics (v1.6.0 & v1.7.0) ----------
