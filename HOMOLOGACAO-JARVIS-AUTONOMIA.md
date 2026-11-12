@@ -206,11 +206,70 @@ curl -s http://127.0.0.1:7777/api/health | jq .
 
 ---
 
-## Próximos Passos (Fases 2 e 4-5 do Plano)
+## Fase 2: Spike DeepSeek Harness — Análise e Decisão
 
-1. **Fase 2**: Spike DeepSeek Harness (requer checkout `verissimodf/deepseek-harness`)
-2. **Fase 4**: Piloto completo com desligamento testado
-3. **Fase 5**: Deploy produção com healthcheck, smoke test, rollback validado
+### Resumo Executivo
+**Decisão: Não adotar.** O executor nativo JARVIS já atende aos requisitos; a integração do DeepSeek Harness traria custo alto para ganho marginal.
+
+### O que foi avaliado
+- **Repositório:** `https://github.com/deepseek-ai/deepseek-harness` (SHA `e8f7b93a34`, v0.2.2-rc.2)
+- **Perfil testado:** `sdk-minimal` (standalone, não usa `dsh-base`)
+- **Instalação:** Requer Node.js ≥ 24.9.0; `pnpm install` falhou no Node 22, sucesso parcial no Node 24 (corepack issue)
+
+### Capacidades do `sdk-minimal` vs. Necessidades JARVIS
+
+| Capacidade | `sdk-minimal` | JARVIS `consolidator` | Gap |
+|---|---|---|---|
+| Shell persistente (bash/pwsh, 300s) | ✅ `danger-full-access` | ❌ `run_command` stateless | Alto |
+| Leitura de imagem (`read_image`) | ✅ | ❌ | Médio |
+| Busca web (`web_search`) | ❌ | ✅ | — |
+| Fetch URL (`fetch_url`) | ❌ | ✅ | — |
+| Busca documentos locais | ❌ | ✅ `document_search` + `notebook_search` | — |
+| Edição de arquivos | ❌ (`read: false, write: false`) | ❌ (leitura apenas) | — |
+| Skills (`load_skill`) | ❌ | ✅ | — |
+| Subagentes (`delegate_agent`) | ❌ (`agents: []`) | ✅ | — |
+| JSON-RPC server (SDK) | ✅ | ❌ | Médio |
+| Context compaction + image offload | ✅ | ❌ | Médio |
+| MCP resources | ✅ (apenas resources) | ⚠️ Via `load_skill` | Baixo |
+| Sandbox/política | `danger-full-access` | `hostpolicy.js` + D9 | Conflito |
+
+### Custos de Integração Estimados
+| Item | Esforço |
+|---|---|
+| Bundle customizado (merge `sdk-minimal` + ferramentas JARVIS) | 2-3 semanas |
+| Substituir sandbox → `hostpolicy.js` + D9 | 1-2 semanas |
+| Integrar SQLite/ownership/migrações | 1 semana |
+| Manter 2 runtimes (Node.js + Cordis) | Contínuo |
+| **Total** | **4-6 semanas** |
+
+### Valor Incremental Real
+- **Shell persistente com estado**: Útil para coding, mas JARVIS pode simular via `working_directory` tool
+- **Leitura de imagem**: Pode ser adicionada como tool nativa JARVIS se houver demanda
+- **JSON-RPC server**: Não é requisito (JARVIS já expõe HTTP API + bridge.ts)
+- **Compaction automática**: JARVIS não tem histórico de contexto longo no mesmo nível
+
+### Decisão
+**Não prosseguir com a integração.** O executor nativo JARVIS (Workforce + Workflow + Avatar3D) já entrega:
+- Especialista `consolidator` com citações obrigatórias
+- Orçamento hierárquico, cancelamento, reconciliação
+- Avatar3D com 10 estados sincronizados
+- Segurança: ownership, D9, hostpolicy, zero acesso fora do escopo
+- 90/90 testes passando
+
+O custo de adaptação do Harness (~4-6 semanas) supera o valor incremental para o caso de uso JARVIS.
+
+### Recomendação Futura
+Se houver demanda específica por:
+1. **Shell persistente stateful** → Adicionar tool `persistent_shell` ao JARVIS
+2. **Leitura de imagem** → Adicionar tool `read_image` ao JARVIS  
+3. **API JSON-RPC** → Expor bridge.ts via JSON-RPC se clientes SDK exigirem
+
+---
+
+## Próximos Passos (Fases 4-5 do Plano)
+
+1. **Fase 4**: Piloto completo com desligamento testado
+2. **Fase 5**: Deploy produção com healthcheck, smoke test, rollback validado
 
 ---
 
