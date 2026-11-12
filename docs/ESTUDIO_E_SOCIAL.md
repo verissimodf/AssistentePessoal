@@ -95,7 +95,7 @@ novo `studio_asset`; o original permanece na galeria.
 1. Provisione o WanGP em um diretório (fora do pacote do AssistentePessoal) e os pesos do
    preset. O commit de referência é `49f128de9e6032b0cf4528c3714873fbdddb3464`; os comandos
    exatos e o inventário medido estão em `docs/HOMOLOGACAO-WANGP.md`.
-2. Construa a imagem real do worker (PyTorch cu130 + dependências do WanGP; ~9 GB) e suba o
+2. Construa a imagem real do worker (PyTorch cu130 + dependências do WanGP; ~14,9 GB) e suba o
    perfil:
    ```bash
    docker compose --profile wangp build wangp-worker   # usa wangp-worker/Dockerfile.real

@@ -33,6 +33,7 @@ FROM python:3.11-slim AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        ffmpeg ca-certificates libgomp1 libgl1 libglib2.0-0 libsndfile1 \
+       git build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=deps /opt/venv /opt/venv
@@ -44,12 +45,16 @@ ENV PATH="/opt/venv/bin:$PATH" \
     WANGP_STATE_DIR=/work/state \
     HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1 \
+    HOME=/work \
     PORT=8091
 
 WORKDIR /app
 COPY worker.py wangp_adapter.py ./
 
-RUN mkdir -p /work /opt/WanGP/ffmpeg_bins \
+# UID/GID 1000 precisa existir no /etc/passwd: torch inductor usa getpass.getuser().
+RUN groupadd -g 1000 wangp \
+    && useradd -u 1000 -g 1000 -m -s /usr/sbin/nologin wangp \
+    && mkdir -p /work /opt/WanGP/ffmpeg_bins \
     && chown -R 1000:1000 /work /app
 USER 1000:1000
 

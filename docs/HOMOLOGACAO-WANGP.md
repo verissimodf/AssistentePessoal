@@ -25,7 +25,7 @@ operacionais documentadas em “Riscos e pendências”:
 | Python         | 3.11.18 (venv `uv`, isolado do Python 3.14 do host)                      |
 | RAM            | 61 GiB                                                                  |
 | CPU            | 20 vCPU                                                                 |
-| Disco          | 174 GiB livres; ~18,6 GB de pesos e ~9 GB de imagem Docker              |
+| Disco          | 174 GiB livres; ~18,6 GB de pesos; imagem Docker de ~14,9 GB |
 | FFmpeg         | 8.0.1, com `libx264` e `aac`                                            |
 | WanGP          | commit `49f128de9e6032b0cf4528c3714873fbdddb3464` (v19.29)              |
 | Pesos          | `kandinsky6_lite_distill_int8_convrot` (3,3 GB) + text encoder int8 (9,4 GB) + VAE/áudio/CLIP |
@@ -156,7 +156,25 @@ O caminho homologado é o do adaptador (`shared.api`), que é o que o worker exe
 | Um único preset | escopo do MVP | catálogo fechado no backend; adicionar preset exige entrada em `VIDEO_PRESETS` + contrato do worker. |
 | Texto-para-vídeo, multi-clipe, máscara | fora do escopo | registrado como próximo passo; o contrato atual só aceita `image_start`. |
 | Licença WanGP Community 2.0 | uso interno OK | SaaS/revenda/acesso pago exigem licença comercial; atribuição visível na UI e nos docs. |
-| Imagem Docker real | construída e pronta | `wangp-worker/Dockerfile.real`; pesos e código do WanGP ficam fora da imagem (montados em runtime). |
+| Imagem Docker real | **construída e validada** | `wangp-worker/Dockerfile.real` (~14,9 GB): PyTorch cu130 vê a GPU, `readiness.ready=true` e `shared.api` inicializa; pesos/código ficam fora (montados em runtime). |
+
+## Validação da imagem Docker real
+
+Build `docker compose --profile wangp build wangp-worker` → imagem de **~14,9 GB** (9,3 GB é o
+venv com PyTorch + dependências do WanGP). Smoke test com GPU e o checkout/pesos montados:
+
+```text
+torch 2.10.0+cu130  cuda True  NVIDIA GeForce RTX 3050
+readiness: {"ready": true, "mode": "real", "models": {"k6_lite_distill": {"available": true}}}
+[WanGP][Triton] Compiled _smoke_block_pointer_kernel ... 
+[INT8] Backend: Comfy Kitchen CUDA
+shared.api: sessão inicializada; model_type k6_lite_distill reconhecido
+```
+
+Três correções só apareceram no runtime e estão no Dockerfile: usuário UID 1000 no
+`/etc/passwd` (o inductor do PyTorch chama `getpass.getuser()` e falhava com
+`uid not found: 1000`), `git` (GitPython falhava no import do WanGP) e `build-essential`
+(o Triton compila kernels em runtime).
 
 ## Aceite funcional executado
 
