@@ -3673,34 +3673,69 @@ export function createApp(opts = {}) {
 // ---------- main ----------
 const isMain = !!process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMain && !process.env.JARVIS_NO_LISTEN) {
+  // Capturar erros não tratados para diagnóstico de estabilidade
+  process.on("unhandledRejection", (reason, promise) => {
+    const err = reason instanceof Error ? reason : new Error(String(reason));
+    console.error("[unhandledRejection]", err.stack || err.message);
+  });
+  process.on("uncaughtException", (error) => {
+    console.error("[uncaughtException]", error.stack || error.message);
+    // Attempt graceful shutdown on uncaught exception
+    setTimeout(() => process.exit(1), 1000);
+  });
   (async () => {
-    await initTelemetry(); // OpenTelemetry
-    const PORT = Number(process.env.JARVIS_PORT || 7777);
-    const HOST = process.env.JARVIS_HOST || "127.0.0.1";
-    const boot = auth.ensureBootstrap();
-    createApp().listen(PORT, HOST, () => {
-      console.log(`\n  J.A.R.V.I.S. local ativo em http://${HOST}:${PORT}`);
-      console.log(
-        "  Painel: http://localhost:8080  (o painel detecta este serviço automaticamente)",
-      );
-      // A flag `Secure` do cookie depende de todo acesso autenticado ser HTTPS. Quando o
-      // deployment é HTTPS mas a variável ficou de fora, o cookie viaja em claro no hop interno.
-      if (process.env.NODE_ENV === "production" && !SECURE_COOKIE)
-        console.warn(
-          "  [aviso] JARVIS_COOKIE_SECURE não está ativo: o cookie de sessão sai sem `Secure`.\n" +
-            "          Defina JARVIS_COOKIE_SECURE=1 quando todo acesso autenticado for HTTPS.",
-        );
-      if (boot) {
-        console.log("\n  PRIMEIRO ACESSO: nenhum administrador cadastrado.");
+    try {
+      console.log("[startup] Iniciando telemetria...");
+      await initTelemetry(); // OpenTelemetry
+      console.log("[startup] Telemetria OK");
+    } catch (e) {
+      console.error("[startup] Erro na telemetria:", e);
+    }
+    try {
+      console.log("[startup] Verificando bootstrap...");
+      const PORT = Number(process.env.JARVIS_PORT || 7777);
+      const HOST = process.env.JARVIS_HOST || "127.0.0.1";
+      const boot = auth.ensureBootstrap();
+      console.log("[startup] Bootstrap OK:", boot ? "sim" : "não");
+      const server = createApp().listen(PORT, HOST, () => {
+        console.log("[startup] Server listen callback fired");
+        console.log(`\n  J.A.R.V.I.S. local ativo em http://${HOST}:${PORT}`);
         console.log(
-          `  O código de configuração (uso único, válido por 15 min) está em: ${boot.file}`,
+          "  Painel: http://localhost:8080  (o painel detecta este serviço automaticamente)",
         );
-        console.log(
-          "  Abra o arquivo, copie o código e cole no painel. Ao reiniciar o serviço, um novo código é gerado.\n",
-        );
-      }
-    });
-    setInterval(() => auth.purgeAttempts(), 3600_000).unref();
+        // A flag `Secure` do cookie depende de todo acesso autenticado ser HTTPS. Quando o
+        // deployment é HTTPS mas a variável ficou de fora, o cookie viaja em claro no hop interno.
+        if (process.env.NODE_ENV === "production" && !SECURE_COOKIE)
+          console.warn(
+            "  [aviso] JARVIS_COOKIE_SECURE não está ativo: o cookie de sessão sai sem `Secure`.\n" +
+              "          Defina JARVIS_COOKIE_SECURE=1 quando todo acesso autenticado for HTTPS.",
+          );
+        if (boot) {
+          console.log("\n  PRIMEIRO ACESSO: nenhum administrador cadastrado.");
+          console.log(
+            `  O código de configuração (uso único, válido por 15 min) está em: ${boot.file}`,
+          );
+          console.log(
+            "  Abra o arquivo, copie o código e cole no painel. Ao reiniciar o serviço, um novo código é gerado.\n",
+          );
+        }
+        console.log("[startup] Server startup complete");
+      });
+      server.on('error', (err) => {
+        console.error("[startup] Server error:", err);
+      });
+      server.on('close', () => {
+        console.log("[startup] Server closed");
+      });
+    } catch (e) {
+      console.error("[startup] Erro ao iniciar servidor:", e);
+      process.exit(1);
+    }
+  })().catch((e) => {
+    console.error("[startup] Unhandled rejection in startup:", e);
+    process.exit(1);
+  });
+  setInterval(() => auth.purgeAttempts(), 3600_000).unref();
     // Retenção da auditoria: arquiva e remove as linhas mais antigas quando a tabela passa do
     // teto (JARVIS_AUDIT_MAX_ROWS, padrão 200k). Sem teto, rota pública poderia encher o disco.
     const auditRetention = () => {
@@ -3777,7 +3812,6 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
         }),
       );
     }, activeAdmins);
-  })(); // fim do async IIFE do main
 }
 
 // Graceful shutdown — flush telemetry

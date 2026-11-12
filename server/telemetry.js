@@ -77,6 +77,8 @@ async function loadOtelModules() {
 const serviceName = process.env.OTEL_SERVICE_NAME || "jarvis";
 const serviceVersion = APP_VERSION || "1.11.0";
 const deploymentEnv = process.env.NODE_ENV || "development";
+// Permite desativar telemetria via OTEL_ENABLED=false
+const otelEnabled = process.env.OTEL_ENABLED !== "false";
 const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT || "http://otel-collector:4318";
 const otlpHeaders = process.env.OTEL_EXPORTER_OTLP_HEADERS || "";
 

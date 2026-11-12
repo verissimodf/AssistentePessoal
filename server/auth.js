@@ -282,6 +282,13 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
       clearBootstrapFile();
       return null;
     }
+    // Only create a new token if none exists or if the existing one is expired
+    const existing = db.prepare("SELECT token_hash, expires_at FROM bootstrap WHERE id = 1").get();
+    const now = clock();
+    if (existing && existing.expires_at > now) {
+      // Valid token exists, don't regenerate
+      return { file: tokenFile, token: null };
+    }
     const token = randomToken("jbt_");
     db.prepare(
       "INSERT INTO bootstrap (id, token_hash, expires_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET token_hash=excluded.token_hash, expires_at=excluded.expires_at",

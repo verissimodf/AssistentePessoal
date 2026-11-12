@@ -37,6 +37,8 @@ __pycache__/
 # Jarvis local data (never commit)
 data/
 .env
+# E2E artifacts: cookies are session secrets and must never be committed.
+tests/e2e-results/**/cookies.txt
 # Stacks externas: segredos gerados localmente e checkout do Cal.diy.
 deploy/services/.env.services
 deploy/services/appflowy/.env
