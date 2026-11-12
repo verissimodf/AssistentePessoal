@@ -21,6 +21,7 @@ export const TYPES = {
   studio_job: "studio_jobs",
   studio_asset: "studio_assets",
   social_post: "social_posts",
+  studio_video_job: "studio_video_jobs",
 };
 const DATE_COL = {
   memory: "created_at",
@@ -35,6 +36,7 @@ const DATE_COL = {
   studio_job: "updated_at",
   studio_asset: "created_at",
   social_post: "updated_at",
+  studio_video_job: "updated_at",
 };
 
 export const ownerOf = (type, id) =>

@@ -1,0 +1,64 @@
+{
+  "date": "2026-11-12",
+  "host": {
+    "gpu": "NVIDIA GeForce RTX 3050 6144 MiB",
+    "driver": "595.99.02",
+    "ramMb": 63109,
+    "cuda": "13.0 (PyTorch 2.10.0+cu130)",
+    "python": "3.11.18"
+  },
+  "wanGP": {
+    "commit": "49f128de9e6032b0cf4528c3714873fbdddb3464",
+    "preset": "k6-lite-i2v-480p-5s",
+    "transformer": "kandinsky6_lite_distill_int8_convrot.safetensors",
+    "profile": 4,
+    "offline": true
+  },
+  "apiE2E": {
+    "flow": "POST /api/studio/video/jobs via backend Node + worker Python real",
+    "coldJobSeconds": 1682,
+    "coldNote": "inclui build Docker concorrente; sem concorrência o frio medido foi 1505 s",
+    "asset": {
+      "width": 832,
+      "height": 480,
+      "duration": 5.041667,
+      "codec": "h264",
+      "pixFmt": "yuv420p",
+      "audioCodec": "aac",
+      "faststart": true,
+      "bytes": 1097042
+    },
+    "trim": {
+      "startSeconds": 0.5,
+      "endSeconds": 2.5,
+      "duration": 2,
+      "bytes": 383712,
+      "originalPreserved": true
+    },
+    "crossUser": {
+      "jobGetStatus": 404,
+      "assetGetStatus": 404,
+      "otherAdminJobs": 0,
+      "otherAdminAssets": 0
+    }
+  },
+  "browserE2E": {
+    "tool": "Playwright + Chromium (google-chrome) em http://127.0.0.1:8080",
+    "clickedGenerate": true,
+    "warmJobSeconds": 480,
+    "progressObserved": ["loading", "inference 0/10", "...", "inference 9/10", "decoding", "ready"],
+    "player": { "width": 832, "height": 480, "duration": 5.041667 },
+    "download": true,
+    "trim": { "startSeconds": 0.3, "endSeconds": 1.8, "newAssetCreated": true, "originalPreserved": true }
+  },
+  "voiceImpact": {
+    "baselineWarmSeconds": [8.1, 5.3],
+    "duringWanGPLoadingSeconds": 21.37,
+    "device": "cpu",
+    "vramUsedMb": 232
+  },
+  "notes": [
+    "Falha transitória de poll sob carga foi reproduzida e corrigida (6 retries com backoff; 404 continua interrupted).",
+    "CORS do streaming autenticado foi corrigido para painel em outra porta/origem (dev :8080 → API :7777)."
+  ]
+}
