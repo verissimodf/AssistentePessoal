@@ -250,7 +250,8 @@ export function ResearchPage() {
                 {t("rs_execute")}
               </Button>
               <Button size="sm" variant="destructive" onClick={() => remove(detail.id)}>
-                <Trash2 className="mr-1 h-3 w-3" />{t("rs_delete")}
+                <Trash2 className="mr-1 h-3 w-3" />
+                {t("rs_delete")}
               </Button>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">

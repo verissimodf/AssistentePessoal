@@ -4,10 +4,36 @@
 
 import { db, now, uid, audit } from "./db.js";
 import { assignNew, owns, ownerOf, tx } from "./ownership.js";
-import { createStudioJob, startStudioJob, getStudioJob, listStudioJobs, studioAssetFile, cancelStudioJob } from "./studio.js";
-import { generateVideoWithMPT, waitForVideoCompletion, getTaskStatus, getMoneyPrinterClient } from "./moneyprinter.js";
-import { createMediaTask, updateMediaTask, getMediaTask, listMediaTasks, mediaTaskOwnedBy } from "./media-tasks.js";
-import { createSocialPost, publishSocialPost, listSocialCatalog, listSocialPosts, getSocialPost, socialFingerprint, socialSourceForPost } from "./social.js";
+import {
+  createStudioJob,
+  startStudioJob,
+  getStudioJob,
+  listStudioJobs,
+  studioAssetFile,
+  cancelStudioJob,
+} from "./studio.js";
+import {
+  generateVideoWithMPT,
+  waitForVideoCompletion,
+  getTaskStatus,
+  getMoneyPrinterClient,
+} from "./moneyprinter.js";
+import {
+  createMediaTask,
+  updateMediaTask,
+  getMediaTask,
+  listMediaTasks,
+  mediaTaskOwnedBy,
+} from "./media-tasks.js";
+import {
+  createSocialPost,
+  publishSocialPost,
+  listSocialCatalog,
+  listSocialPosts,
+  getSocialPost,
+  socialFingerprint,
+  socialSourceForPost,
+} from "./social.js";
 import { tts } from "./voice.js";
 import { mediaWorkerEncode, mediaWorkerProbe } from "./media-worker.js";
 
@@ -19,7 +45,7 @@ export const MEDIA_PIPELINE_STEPS = [
   "encode",
   "review",
   "approval",
-  "publish"
+  "publish",
 ];
 
 export const PIPELINE_STATES = new Set([
@@ -38,7 +64,7 @@ export const PIPELINE_STATES = new Set([
   "publishing",
   "published",
   "failed",
-  "cancelled"
+  "cancelled",
 ]);
 
 export class MediaPipelineError extends Error {
@@ -58,7 +84,8 @@ const PIPELINE_ASSETS_TABLE = "media_pipeline_assets";
  * Inicializa tabelas do pipeline (chamado no bootstrap do servidor)
  */
 export function initMediaPipelineTables() {
-  db.prepare(`
+  db.prepare(
+    `
     CREATE TABLE IF NOT EXISTS ${PIPELINE_TABLE} (
       id TEXT PRIMARY KEY,
       owner_admin_id TEXT NOT NULL REFERENCES admins(id),
@@ -73,9 +100,11 @@ export function initMediaPipelineTables() {
       updated_at TEXT NOT NULL,
       completed_at TEXT
     )
-  `).run();
+  `,
+  ).run();
 
-  db.prepare(`
+  db.prepare(
+    `
     CREATE TABLE IF NOT EXISTS ${PIPELINE_STEPS_TABLE} (
       id TEXT PRIMARY KEY,
       pipeline_id TEXT NOT NULL REFERENCES ${PIPELINE_TABLE}(id) ON DELETE CASCADE,
@@ -91,13 +120,17 @@ export function initMediaPipelineTables() {
       completed_at TEXT,
       created_at TEXT NOT NULL
     )
-  `).run();
+  `,
+  ).run();
 
-  db.prepare(`
+  db.prepare(
+    `
     CREATE INDEX IF NOT EXISTS idx_pipeline_steps_pipeline ON ${PIPELINE_STEPS_TABLE}(pipeline_id, step_name)
-  `).run();
+  `,
+  ).run();
 
-  db.prepare(`
+  db.prepare(
+    `
     CREATE TABLE IF NOT EXISTS ${PIPELINE_ASSETS_TABLE} (
       id TEXT PRIMARY KEY,
       pipeline_id TEXT NOT NULL REFERENCES ${PIPELINE_TABLE}(id) ON DELETE CASCADE,
@@ -113,11 +146,14 @@ export function initMediaPipelineTables() {
       meta_json TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL
     )
-  `).run();
+  `,
+  ).run();
 
-  db.prepare(`
+  db.prepare(
+    `
     CREATE INDEX IF NOT EXISTS idx_pipeline_assets_pipeline ON ${PIPELINE_ASSETS_TABLE}(pipeline_id, step_name)
-  `).run();
+  `,
+  ).run();
 }
 
 function rowToPipeline(row) {
@@ -184,8 +220,12 @@ function rowToAsset(row) {
  */
 export function createMediaPipeline(adminId, input = {}) {
   if (!adminId) throw new MediaPipelineError(403, "admin_session_required");
-  const title = String(input.title ?? "").trim().slice(0, 200);
-  const description = String(input.description ?? "").trim().slice(0, 2000);
+  const title = String(input.title ?? "")
+    .trim()
+    .slice(0, 200);
+  const description = String(input.description ?? "")
+    .trim()
+    .slice(0, 2000);
   const id = uid();
   const at = now();
   const status = "created";
@@ -193,7 +233,7 @@ export function createMediaPipeline(adminId, input = {}) {
 
   db.prepare(
     `INSERT INTO ${PIPELINE_TABLE} (id, owner_admin_id, title, description, status, current_step, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(id, adminId, title, description, status, currentStep, at, at);
 
   assignNew("media_pipeline", id, adminId);
@@ -203,7 +243,7 @@ export function createMediaPipeline(adminId, input = {}) {
   const scriptStepId = uid();
   db.prepare(
     `INSERT INTO ${PIPELINE_STEPS_TABLE} (id, pipeline_id, step_name, status, input_json, created_at)
-     VALUES (?, ?, ?, 'completed', ?, ?)`
+     VALUES (?, ?, ?, 'completed', ?, ?)`,
   ).run(scriptStepId, id, "script", JSON.stringify({ script: input.script ?? "" }), at);
 
   return getMediaPipeline(adminId, id);
@@ -218,8 +258,14 @@ export function getMediaPipeline(adminId, id) {
   if (ownerOf("media_pipeline", row.id) !== adminId) return null;
 
   const pipeline = rowToPipeline(row);
-  pipeline.steps = db.prepare(`SELECT * FROM ${PIPELINE_STEPS_TABLE} WHERE pipeline_id = ? ORDER BY created_at`).all(id).map(rowToStep);
-  pipeline.assets = db.prepare(`SELECT * FROM ${PIPELINE_ASSETS_TABLE} WHERE pipeline_id = ? ORDER BY created_at`).all(id).map(rowToAsset);
+  pipeline.steps = db
+    .prepare(`SELECT * FROM ${PIPELINE_STEPS_TABLE} WHERE pipeline_id = ? ORDER BY created_at`)
+    .all(id)
+    .map(rowToStep);
+  pipeline.assets = db
+    .prepare(`SELECT * FROM ${PIPELINE_ASSETS_TABLE} WHERE pipeline_id = ? ORDER BY created_at`)
+    .all(id)
+    .map(rowToAsset);
   return pipeline;
 }
 
@@ -228,11 +274,14 @@ export function getMediaPipeline(adminId, id) {
  */
 export function listMediaPipelines(adminId, { limit = 50 } = {}) {
   const n = Math.min(Math.max(Number(limit) || 50, 1), 200);
-  return db.prepare(
-    `SELECT p.* FROM ${PIPELINE_TABLE} p JOIN ownership o
+  return db
+    .prepare(
+      `SELECT p.* FROM ${PIPELINE_TABLE} p JOIN ownership o
      ON o.resource_type='media_pipeline' AND o.resource_id=p.id AND o.owner_admin_id=?
-     ORDER BY p.updated_at DESC LIMIT ?`
-  ).all(adminId, n).map(rowToPipeline);
+     ORDER BY p.updated_at DESC LIMIT ?`,
+    )
+    .all(adminId, n)
+    .map(rowToPipeline);
 }
 
 /**
@@ -241,13 +290,31 @@ export function listMediaPipelines(adminId, { limit = 50 } = {}) {
 function updatePipelineStatus(pipelineId, status, currentStep = null, error = null, extra = {}) {
   const fields = ["status = ?", "updated_at = ?"];
   const values = [status, now()];
-  if (currentStep) { fields.push("current_step = ?"); values.push(currentStep); }
-  if (error !== null) { fields.push("error = ?"); values.push(error); }
-  if (extra.completedAt) { fields.push("completed_at = ?"); values.push(extra.completedAt); }
-  if (extra.externalPublishId) { fields.push("external_publish_id = ?"); values.push(extra.externalPublishId); }
-  if (extra.externalPublishUrl) { fields.push("external_publish_url = ?"); values.push(extra.externalPublishUrl); }
+  if (currentStep) {
+    fields.push("current_step = ?");
+    values.push(currentStep);
+  }
+  if (error !== null) {
+    fields.push("error = ?");
+    values.push(error);
+  }
+  if (extra.completedAt) {
+    fields.push("completed_at = ?");
+    values.push(extra.completedAt);
+  }
+  if (extra.externalPublishId) {
+    fields.push("external_publish_id = ?");
+    values.push(extra.externalPublishId);
+  }
+  if (extra.externalPublishUrl) {
+    fields.push("external_publish_url = ?");
+    values.push(extra.externalPublishUrl);
+  }
 
-  db.prepare(`UPDATE ${PIPELINE_TABLE} SET ${fields.join(", ")} WHERE id = ?`).run(...values, pipelineId);
+  db.prepare(`UPDATE ${PIPELINE_TABLE} SET ${fields.join(", ")} WHERE id = ?`).run(
+    ...values,
+    pipelineId,
+  );
 }
 
 /**
@@ -258,7 +325,7 @@ function startPipelineStep(pipelineId, stepName, provider = null, model = null, 
   const at = now();
   db.prepare(
     `INSERT INTO ${PIPELINE_STEPS_TABLE} (id, pipeline_id, step_name, status, provider, model, input_json, started_at, created_at)
-     VALUES (?, ?, ?, 'processing', ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, 'processing', ?, ?, ?, ?, ?)`,
   ).run(stepId, pipelineId, stepName, provider, model, JSON.stringify(input), at, at);
   updatePipelineStatus(pipelineId, "processing", stepName);
   return stepId;
@@ -271,10 +338,19 @@ function completePipelineStep(stepId, output = {}, durationMs = null, error = nu
   const status = error ? "failed" : "completed";
   const fields = ["status = ?", "output_json = ?", "completed_at = ?"];
   const values = [status, JSON.stringify(output), now()];
-  if (durationMs !== null) { fields.push("duration_ms = ?"); values.push(durationMs); }
-  if (error) { fields.push("error = ?"); values.push(String(error).slice(0, 2000)); }
+  if (durationMs !== null) {
+    fields.push("duration_ms = ?");
+    values.push(durationMs);
+  }
+  if (error) {
+    fields.push("error = ?");
+    values.push(String(error).slice(0, 2000));
+  }
 
-  db.prepare(`UPDATE ${PIPELINE_STEPS_TABLE} SET ${fields.join(", ")} WHERE id = ?`).run(...values, stepId);
+  db.prepare(`UPDATE ${PIPELINE_STEPS_TABLE} SET ${fields.join(", ")} WHERE id = ?`).run(
+    ...values,
+    stepId,
+  );
 }
 
 /**
@@ -285,7 +361,7 @@ function recordPipelineAsset(pipelineId, stepName, asset) {
   const at = now();
   db.prepare(
     `INSERT INTO ${PIPELINE_ASSETS_TABLE} (id, pipeline_id, step_name, asset_type, asset_id, asset_path, mime, bytes, width, height, sha256, meta_json, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     assetId,
     pipelineId,
@@ -299,7 +375,7 @@ function recordPipelineAsset(pipelineId, stepName, asset) {
     asset.height || null,
     asset.sha256 || null,
     JSON.stringify(asset.meta || {}),
-    at
+    at,
   );
   return assetId;
 }
@@ -319,7 +395,7 @@ async function runImagesStep(adminId, pipelineId, stepId, input) {
       width,
       height,
       steps,
-      negativePrompt: input.negativePrompt
+      negativePrompt: input.negativePrompt,
     });
     if (!job) throw new MediaPipelineError(500, "studio_job_create_failed");
 
@@ -327,15 +403,23 @@ async function runImagesStep(adminId, pipelineId, stepId, input) {
 
     // Poll até pronto
     for (let i = 0; i < 120; i++) {
-      await new Promise(r => setTimeout(r, 5000));
+      await new Promise((r) => setTimeout(r, 5000));
       const status = getStudioJob(adminId, job.id);
       if (status?.status === "ready") {
         const asset = studioAssetFile(adminId, status.assetId);
         results.push({ jobId: job.id, assetId: status.assetId, asset });
-        recordPipelineAsset(pipelineId, "images", { type: "image", id: status.assetId, path: asset?.path, mime: "image/png", width, height });
+        recordPipelineAsset(pipelineId, "images", {
+          type: "image",
+          id: status.assetId,
+          path: asset?.path,
+          mime: "image/png",
+          width,
+          height,
+        });
         break;
       }
-      if (status?.status === "failed") throw new MediaPipelineError(500, `studio_failed: ${status.error}`);
+      if (status?.status === "failed")
+        throw new MediaPipelineError(500, `studio_failed: ${status.error}`);
     }
   }
   return { images: results };
@@ -355,7 +439,12 @@ async function runNarrationStep(adminId, pipelineId, stepId, input) {
   // audio é Buffer/ArrayBuffer - salvar
   require("node:fs").writeFileSync(assetPath, Buffer.from(audio));
 
-  recordPipelineAsset(pipelineId, "narration", { type: "audio", id: assetId, path: assetPath, mime: "audio/wav" });
+  recordPipelineAsset(pipelineId, "narration", {
+    type: "audio",
+    id: assetId,
+    path: assetPath,
+    mime: "audio/wav",
+  });
   return { narration: { assetId, path: assetPath, duration: text.length * 50 } }; // estimativa
 }
 
@@ -406,23 +495,29 @@ async function runEncodeStep(adminId, pipelineId, stepId, input) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(MEDIA_WORKER_TOKEN ? { "x-media-token": MEDIA_WORKER_TOKEN } : {})
+      ...(MEDIA_WORKER_TOKEN ? { "x-media-token": MEDIA_WORKER_TOKEN } : {}),
     },
     body: JSON.stringify({
       inputDir: workDir,
       outputName: outputName || `pipeline_${pipelineId}.mp4`,
       vertical: true,
       narration: narrationAssetId ? "narration.wav" : null,
-      subtitles: subtitlesAssetId ? "subtitles.srt" : null
-    })
+      subtitles: subtitlesAssetId ? "subtitles.srt" : null,
+    }),
   });
 
-  if (!encodeResp.ok) throw new MediaPipelineError(500, `media_worker_encode_failed: ${encodeResp.status}`);
+  if (!encodeResp.ok)
+    throw new MediaPipelineError(500, `media_worker_encode_failed: ${encodeResp.status}`);
 
   const result = await encodeResp.json();
   const outputPath = `${workDir}/${result.outputName}`;
 
-  recordPipelineAsset(pipelineId, "encode", { type: "video", id: result.outputName, path: outputPath, mime: "video/mp4" });
+  recordPipelineAsset(pipelineId, "encode", {
+    type: "video",
+    id: result.outputName,
+    path: outputPath,
+    mime: "video/mp4",
+  });
   return { video: { path: outputPath, ...result } };
 }
 
@@ -443,7 +538,15 @@ async function runApprovalStep(adminId, pipelineId, stepId, input) {
     throw new MediaPipelineError(400, "approval_missing_fields");
   }
 
-  const post = createSocialPost(adminId, { provider, format, title, description, tags, sourceKind, sourceId });
+  const post = createSocialPost(adminId, {
+    provider,
+    format,
+    title,
+    description,
+    tags,
+    sourceKind,
+    sourceId,
+  });
   if (!post) throw new MediaPipelineError(500, "social_post_create_failed");
 
   // Marcar como pendente de aprovação (D9)
@@ -476,12 +579,14 @@ export async function runMediaPipeline(adminId, pipelineId, options = {}) {
   }
 
   const stepsToRun = options.steps || MEDIA_PIPELINE_STEPS;
-  const script = pipeline.steps.find(s => s.step_name === "script")?.input?.script || "";
+  const script = pipeline.steps.find((s) => s.step_name === "script")?.input?.script || "";
 
   try {
     // 1. IMAGES
     if (stepsToRun.includes("images")) {
-      const stepId = startPipelineStep(pipelineId, "images", "studio", "sd-turbo", { prompts: [script] });
+      const stepId = startPipelineStep(pipelineId, "images", "studio", "sd-turbo", {
+        prompts: [script],
+      });
       const result = await runImagesStep(adminId, pipelineId, stepId, { prompts: [script] });
       completePipelineStep(stepId, result);
       updatePipelineStatus(pipelineId, "images_ready", "images");
@@ -489,7 +594,9 @@ export async function runMediaPipeline(adminId, pipelineId, options = {}) {
 
     // 2. NARRATION
     if (stepsToRun.includes("narration")) {
-      const stepId = startPipelineStep(pipelineId, "narration", "xtts", "jarvis-ptbr", { text: script });
+      const stepId = startPipelineStep(pipelineId, "narration", "xtts", "jarvis-ptbr", {
+        text: script,
+      });
       const result = await runNarrationStep(adminId, pipelineId, stepId, { text: script });
       completePipelineStep(stepId, result);
       updatePipelineStatus(pipelineId, "narration_ready", "narration");
@@ -505,12 +612,16 @@ export async function runMediaPipeline(adminId, pipelineId, options = {}) {
 
     // 4. ENCODE
     if (stepsToRun.includes("encode")) {
-      const images = pipeline.assets.filter(a => a.step_name === "images" && a.asset_type === "image");
-      const narration = pipeline.assets.find(a => a.step_name === "narration" && a.asset_type === "audio");
+      const images = pipeline.assets.filter(
+        (a) => a.step_name === "images" && a.asset_type === "image",
+      );
+      const narration = pipeline.assets.find(
+        (a) => a.step_name === "narration" && a.asset_type === "audio",
+      );
       const stepId = startPipelineStep(pipelineId, "encode", "media-worker", "ffmpeg", {});
       const result = await runEncodeStep(adminId, pipelineId, stepId, {
         images,
-        narrationAssetId: narration?.asset_id
+        narrationAssetId: narration?.asset_id,
       });
       completePipelineStep(stepId, result);
       updatePipelineStatus(pipelineId, "encoded", "encode");
@@ -527,14 +638,16 @@ export async function runMediaPipeline(adminId, pipelineId, options = {}) {
     // 6. APPROVAL (D9)
     if (stepsToRun.includes("approval")) {
       const stepId = startPipelineStep(pipelineId, "approval", "social", "d9", {});
-      const videoAsset = pipeline.assets.find(a => a.step_name === "encode" && a.asset_type === "video");
+      const videoAsset = pipeline.assets.find(
+        (a) => a.step_name === "encode" && a.asset_type === "video",
+      );
       const result = await runApprovalStep(adminId, pipelineId, stepId, {
         provider: "youtube",
         format: "video",
         title: pipeline.title || "Pipeline Video",
         description: pipeline.description,
         sourceKind: "media_pipeline",
-        sourceId: videoAsset?.asset_id || pipelineId
+        sourceId: videoAsset?.asset_id || pipelineId,
       });
       completePipelineStep(stepId, result);
       updatePipelineStatus(pipelineId, "approval_pending", "approval");
@@ -548,7 +661,6 @@ export async function runMediaPipeline(adminId, pipelineId, options = {}) {
     audit("media_pipeline.completed", { admin: adminId, pipeline: pipelineId });
 
     return getMediaPipeline(adminId, pipelineId);
-
   } catch (error) {
     updatePipelineStatus(pipelineId, "failed", null, String(error?.message || error));
     audit("media_pipeline.failed", { admin: adminId, pipeline: pipelineId, error: String(error) });
@@ -562,12 +674,17 @@ export async function runMediaPipeline(adminId, pipelineId, options = {}) {
 export async function publishApprovedPipeline(adminId, pipelineId, { postId, fingerprint }) {
   const pipeline = getMediaPipeline(adminId, pipelineId);
   if (!pipeline) throw new MediaPipelineError(404, "pipeline_not_found");
-  if (pipeline.status !== "approval_pending") throw new MediaPipelineError(409, "pipeline_not_in_approval");
+  if (pipeline.status !== "approval_pending")
+    throw new MediaPipelineError(409, "pipeline_not_in_approval");
 
   const stepId = startPipelineStep(pipelineId, "publish", "social", "d9", { postId });
   const result = await runPublishStep(adminId, pipelineId, stepId, { postId, fingerprint });
   completePipelineStep(stepId, result);
-  updatePipelineStatus(pipelineId, "published", "publish", null, { completedAt: now(), externalPublishId: result.publish.externalId, externalPublishUrl: result.publish.externalUrl });
+  updatePipelineStatus(pipelineId, "published", "publish", null, {
+    completedAt: now(),
+    externalPublishId: result.publish.externalId,
+    externalPublishUrl: result.publish.externalUrl,
+  });
 
   return getMediaPipeline(adminId, pipelineId);
 }
@@ -580,5 +697,5 @@ export default {
   runMediaPipeline,
   publishApprovedPipeline,
   MEDIA_PIPELINE_STEPS,
-  PIPELINE_STATES
+  PIPELINE_STATES,
 };

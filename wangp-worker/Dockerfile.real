@@ -1,0 +1,62 @@
+# Worker de vídeo REAL do Estúdio (WanGP + PyTorch CUDA).
+#
+# A imagem NÃO embute o código do WanGP nem os pesos: em runtime o compose monta
+# o checkout fixado em /opt/WanGP (somente leitura) e os checkpoints ficam em
+# /opt/WanGP/ckpts. O que entra na imagem é o stack Python que o WanGP importa.
+#
+# Build (grande, ~10 GB; exige GPU no host para validar):
+#   docker compose --profile wangp build wangp-worker
+#
+# Para o modo contrato/CI sem GPU, use o Dockerfile enxuto (WANGP_FAKE=1).
+FROM python:3.11-slim AS deps
+
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# PyTorch cu130: inclui as bibliotecas CUDA; o driver do host vem pelo runtime nvidia.
+RUN pip install --index-url https://download.pytorch.org/whl/cu130 \
+      torch==2.10.0 torchvision==0.25.0 torchaudio==2.10.0
+
+COPY requirements-wangp.txt /tmp/requirements-wangp.txt
+RUN pip install -r /tmp/requirements-wangp.txt
+
+FROM python:3.11-slim AS runtime
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       ffmpeg ca-certificates libgomp1 libgl1 libglib2.0-0 libsndfile1 \
+       git build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=deps /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    WANGP_ROOT=/opt/WanGP \
+    WANGP_WORK_DIR=/work \
+    WANGP_STATE_DIR=/work/state \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    HOME=/work \
+    PORT=8091
+
+WORKDIR /app
+COPY worker.py wangp_adapter.py ./
+
+# UID/GID 1000 precisa existir no /etc/passwd: torch inductor usa getpass.getuser().
+RUN groupadd -g 1000 wangp \
+    && useradd -u 1000 -g 1000 -m -s /usr/sbin/nologin wangp \
+    && mkdir -p /work /opt/WanGP/ffmpeg_bins \
+    && chown -R 1000:1000 /work /app
+USER 1000:1000
+
+EXPOSE 8091
+CMD ["python", "worker.py"]

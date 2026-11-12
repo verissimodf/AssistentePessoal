@@ -262,7 +262,9 @@ test("document_search registra evidências em ctx.citations e meta.citations per
       "INSERT INTO document_chunks (id, document_id, admin_id, chunk_index, content, token_estimate, created_at) VALUES (?,?,?,?,?,?,?)",
     ).run(chunkId, docId, adminA, 3, "O orchestrador alfa executa tarefas de BDD.", 20, now());
   });
-  // Agente chama document_search na 1ª rodada e finaliza na 2ª:
+  // Agente chama document_search na 1ª rodada e finaliza na 2ª. Zera o contador para
+  // não depender da paridade de chamadas deixada pelos testes anteriores.
+  agentCalls = 0;
   mode.agent = "tool:document_search";
   const { events } = await stream(SA, {
     message: "o que os documentos dizem sobre o orchestrador alfa?",

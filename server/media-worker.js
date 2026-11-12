@@ -18,7 +18,7 @@ async function request(endpoint, options = {}) {
   const headers = {
     "Content-Type": "application/json",
     ...(MEDIA_WORKER_TOKEN ? { "x-media-token": MEDIA_WORKER_TOKEN } : {}),
-    ...options.headers
+    ...options.headers,
   };
 
   const controller = new AbortController();
@@ -28,14 +28,16 @@ async function request(endpoint, options = {}) {
     const response = await fetch(url, {
       ...options,
       headers,
-      signal: controller.signal
+      signal: controller.signal,
     });
 
     clearTimeout(timeout);
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
-      throw new MediaWorkerError(response.status, `media_worker_${response.status}`, { detail: errorText });
+      throw new MediaWorkerError(response.status, `media_worker_${response.status}`, {
+        detail: errorText,
+      });
     }
 
     return await response.json();
@@ -65,7 +67,7 @@ export async function mediaWorkerHealth() {
 export async function probe(filePath) {
   return request("/probe", {
     method: "POST",
-    body: JSON.stringify({ file_path: filePath })
+    body: JSON.stringify({ file_path: filePath }),
   });
 }
 
@@ -79,7 +81,7 @@ export async function mediaWorkerProbe(filePath) {
 export async function extractAudio(filePath, outputPath, options = {}) {
   return request("/extract-audio", {
     method: "POST",
-    body: JSON.stringify({ file_path: filePath, output_path: outputPath, ...options })
+    body: JSON.stringify({ file_path: filePath, output_path: outputPath, ...options }),
   });
 }
 
@@ -93,7 +95,7 @@ export async function mediaWorkerExtractAudio(filePath, outputPath, options = {}
 export async function thumbnail(filePath, outputPath, options = {}) {
   return request("/thumbnail", {
     method: "POST",
-    body: JSON.stringify({ file_path: filePath, output_path: outputPath, ...options })
+    body: JSON.stringify({ file_path: filePath, output_path: outputPath, ...options }),
   });
 }
 
@@ -109,7 +111,7 @@ export async function mediaWorkerThumbnail(filePath, outputPath, options = {}) {
 export async function encode(input) {
   return request("/encode", {
     method: "POST",
-    body: JSON.stringify(input)
+    body: JSON.stringify(input),
   });
 }
 
@@ -123,7 +125,7 @@ export async function mediaWorkerEncode(input) {
 export async function concat(videoPaths, outputPath) {
   return request("/concat", {
     method: "POST",
-    body: JSON.stringify({ video_paths: videoPaths, output_path: outputPath })
+    body: JSON.stringify({ video_paths: videoPaths, output_path: outputPath }),
   });
 }
 
@@ -137,7 +139,7 @@ export async function mediaWorkerConcat(videoPaths, outputPath) {
 export async function burnSubtitles(videoPath, srtPath, outputPath) {
   return request("/burn-subtitles", {
     method: "POST",
-    body: JSON.stringify({ video_path: videoPath, srt_path: srtPath, output_path: outputPath })
+    body: JSON.stringify({ video_path: videoPath, srt_path: srtPath, output_path: outputPath }),
   });
 }
 
@@ -152,5 +154,5 @@ export default {
   thumbnail,
   encode,
   concat,
-  burnSubtitles
+  burnSubtitles,
 };

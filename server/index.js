@@ -108,6 +108,7 @@ import {
   cancelStudioJob,
   listStudioAssets,
   studioAssetFile,
+  saveStudioUpload,
   studioStatus,
   StudioError,
   recoverStudioJobs,
@@ -121,7 +122,27 @@ import {
   publishApprovedPipeline,
   MediaPipelineError,
 } from "./media-orchestrator.js";
-import { health as mediaWorkerHealth, probe as mediaWorkerProbe, extractAudio as mediaWorkerExtractAudio, thumbnail as mediaWorkerThumbnail, encode as mediaWorkerEncode, concat as mediaWorkerConcat, burnSubtitles as mediaWorkerBurnSubtitles } from "./media-worker.js";
+import {
+  health as mediaWorkerHealth,
+  probe as mediaWorkerProbe,
+  extractAudio as mediaWorkerExtractAudio,
+  thumbnail as mediaWorkerThumbnail,
+  encode as mediaWorkerEncode,
+  concat as mediaWorkerConcat,
+  burnSubtitles as mediaWorkerBurnSubtitles,
+} from "./media-worker.js";
+import {
+  listVideoJobs,
+  getVideoJob,
+  createVideoJob,
+  startVideoJob,
+  cancelVideoJob,
+  retryVideoJob,
+  trimStudioAsset,
+  videoStatus,
+  recoverVideoJobs,
+  VideoError,
+} from "./studio-video.js";
 import {
   listSocialCatalog,
   listSocialPosts,
@@ -367,6 +388,10 @@ const BUILD_COMMIT = GIT_COMMIT;
 recoverTutorialJobs();
 // Jobs do Estúdio seguem a mesma regra: nenhum "processing" eterno e fila retomada.
 recoverStudioJobs();
+// Vídeo é reconciliado em segundo plano: um worker fora do ar não pode atrasar o boot.
+setImmediate(() => {
+  recoverVideoJobs().catch(() => {});
+});
 const COOKIE = "jarvis_sid";
 const SECURE_COOKIE = process.env.JARVIS_COOKIE_SECURE === "1";
 // F-004: teto de ingress por credencial. Fica aqui (e não em cada rota) para que uma rota nova
@@ -738,6 +763,18 @@ const socialErr = (e) => (e instanceof SocialError ? new AuthError(e.status, e.c
 
 /** Serve arquivo local com Range (vídeos precisam de seek; o provedor pode pedir ranges). */
 function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" } = {}) {
+  const origin = req.headers.origin;
+  // Sem CORS o painel em outra porta/origem (dev :8080 → API :7777) não consegue
+  // reproduzir imagem/vídeo: o fetch autenticado é bloqueado pelo navegador.
+  const cors =
+    origin && trusted(origin)
+      ? {
+          "access-control-allow-origin": origin,
+          "access-control-allow-credentials": "true",
+          "access-control-expose-headers": "content-range, accept-ranges, content-length",
+          vary: "origin",
+        }
+      : {};
   const size = file.size;
   let start = 0;
   let end = size - 1;
@@ -746,7 +783,7 @@ function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" }
   if (range) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(range);
     if (!match) {
-      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.writeHead(416, { ...cors, "content-range": `bytes */${size}` });
       res.end();
       return;
     }
@@ -756,13 +793,14 @@ function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" }
       if (match[2]) end = Math.min(size - 1, Number(match[2]));
     }
     if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
-      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.writeHead(416, { ...cors, "content-range": `bytes */${size}` });
       res.end();
       return;
     }
     status = 206;
   }
   res.writeHead(status, {
+    ...cors,
     "content-type": file.mime || "application/octet-stream",
     "content-length": String(end - start + 1),
     "accept-ranges": "bytes",
@@ -802,12 +840,93 @@ route("POST", "/api/studio/jobs/:id/cancel", "media:generate", ({ params, princi
 route("GET", "/api/studio/assets", "media:read", ({ principal }) => ({
   assets: listStudioAssets(me(principal)),
 }));
+route("POST", "/api/studio/assets", "media:generate", async ({ principal, body, form }) => {
+  const adminId = me(principal);
+  try {
+    if (form) {
+      const file = form.get("file");
+      if (!file || typeof file === "string") throw new AuthError(400, "file_required");
+      return {
+        asset: await saveStudioUpload(adminId, {
+          originalName: String(form.get("name") || file.name || ""),
+          mime: String(form.get("mime") || file.type || ""),
+          buffer: Buffer.from(await file.arrayBuffer()),
+        }),
+      };
+    }
+    const content = String(body?.content ?? "");
+    if (!/^[A-Za-z0-9+/=\s]+$/.test(content) || content.length === 0)
+      throw new AuthError(400, "content_invalid");
+    return {
+      asset: await saveStudioUpload(adminId, {
+        originalName: String(body?.name ?? ""),
+        mime: String(body?.mime || ""),
+        buffer: Buffer.from(content, "base64"),
+      }),
+    };
+  } catch (e) {
+    throw studioErr(e);
+  }
+});
 route("GET", "/api/studio/assets/:id", "media:read", ({ params, principal, req, res }) => {
   const file = studioAssetFile(me(principal), params.id);
   if (!file) notFound();
   streamLocalMedia(req, res, file);
   return { __stream: true };
 });
+
+// ---------------------------------------------------------------------------
+// Estúdio de vídeo (WanGP local, opcional). Sem worker o provedor fica desligado.
+// ---------------------------------------------------------------------------
+const videoErr = (e) => (e instanceof VideoError ? new AuthError(e.status, e.code) : e);
+
+route("GET", "/api/studio/video/status", "media:read", async () => ({
+  video: await videoStatus(),
+}));
+route("GET", "/api/studio/video/jobs", "media:read", ({ principal }) => ({
+  jobs: listVideoJobs(me(principal)),
+}));
+route("POST", "/api/studio/video/jobs", "media:generate", async ({ principal, body }) => {
+  const adminId = me(principal);
+  try {
+    const job = await createVideoJob(adminId, body || {});
+    if (job.status === "queued" || job.status === "running") startVideoJob(adminId, job.id);
+    return { job };
+  } catch (e) {
+    throw videoErr(e);
+  }
+});
+route("GET", "/api/studio/video/jobs/:id", "media:read", ({ params, principal }) => {
+  const job = getVideoJob(me(principal), params.id);
+  if (!job) notFound();
+  return { job };
+});
+route("POST", "/api/studio/video/jobs/:id/cancel", "media:generate", ({ params, principal }) => {
+  const job = cancelVideoJob(me(principal), params.id);
+  if (!job) notFound();
+  return { job };
+});
+route("POST", "/api/studio/video/jobs/:id/retry", "media:generate", ({ params, principal }) => {
+  try {
+    const job = retryVideoJob(me(principal), params.id);
+    if (!job) notFound();
+    return { job };
+  } catch (e) {
+    throw videoErr(e);
+  }
+});
+route(
+  "POST",
+  "/api/studio/assets/:id/trim",
+  "media:generate",
+  async ({ params, principal, body }) => {
+    try {
+      return await trimStudioAsset(me(principal), params.id, body || {});
+    } catch (e) {
+      throw videoErr(e);
+    }
+  },
+);
 
 route("GET", "/api/social/catalog", "media:read", ({ principal }) => ({
   providers: listSocialCatalog(me(principal)),
@@ -886,24 +1005,38 @@ route("GET", "/api/media/pipelines/:id", "media:read", ({ params, principal }) =
   if (!pipeline) notFound();
   return { pipeline };
 });
-route("POST", "/api/media/pipelines/:id/run", "media:generate", async ({ params, principal, body }) => {
-  try {
-    const pipeline = await runMediaPipeline(me(principal), params.id, body || {});
-    return { pipeline };
-  } catch (e) {
-    throw new AuthError(e.status || 500, e.code || "pipeline_run_failed");
-  }
-});
-route("POST", "/api/media/pipelines/:id/publish", "media:publish", async ({ params, principal, body }) => {
-  try {
-    const { postId, fingerprint } = body || {};
-    if (!postId || !fingerprint) throw new MediaPipelineError(400, "postId_and_fingerprint_required");
-    const pipeline = await publishApprovedPipeline(me(principal), params.id, { postId, fingerprint });
-    return { pipeline };
-  } catch (e) {
-    throw new AuthError(e.status || 500, e.code || "pipeline_publish_failed");
-  }
-});
+route(
+  "POST",
+  "/api/media/pipelines/:id/run",
+  "media:generate",
+  async ({ params, principal, body }) => {
+    try {
+      const pipeline = await runMediaPipeline(me(principal), params.id, body || {});
+      return { pipeline };
+    } catch (e) {
+      throw new AuthError(e.status || 500, e.code || "pipeline_run_failed");
+    }
+  },
+);
+route(
+  "POST",
+  "/api/media/pipelines/:id/publish",
+  "media:publish",
+  async ({ params, principal, body }) => {
+    try {
+      const { postId, fingerprint } = body || {};
+      if (!postId || !fingerprint)
+        throw new MediaPipelineError(400, "postId_and_fingerprint_required");
+      const pipeline = await publishApprovedPipeline(me(principal), params.id, {
+        postId,
+        fingerprint,
+      });
+      return { pipeline };
+    } catch (e) {
+      throw new AuthError(e.status || 500, e.code || "pipeline_publish_failed");
+    }
+  },
+);
 
 // Media Worker routes
 route("GET", "/api/media/worker/health", "media:read", async () => {
@@ -922,14 +1055,18 @@ route("POST", "/api/media/worker/probe", "media:read", async ({ body }) => {
 });
 route("POST", "/api/media/worker/extract-audio", "media:generate", async ({ body }) => {
   try {
-    return { audio: await mediaWorkerExtractAudio(body?.file_path, body?.output_path, body?.options) };
+    return {
+      audio: await mediaWorkerExtractAudio(body?.file_path, body?.output_path, body?.options),
+    };
   } catch (e) {
     throw new AuthError(e.status || 500, e.code || "media_worker_extract_audio_failed");
   }
 });
 route("POST", "/api/media/worker/thumbnail", "media:generate", async ({ body }) => {
   try {
-    return { thumbnail: await mediaWorkerThumbnail(body?.file_path, body?.output_path, body?.options) };
+    return {
+      thumbnail: await mediaWorkerThumbnail(body?.file_path, body?.output_path, body?.options),
+    };
   } catch (e) {
     throw new AuthError(e.status || 500, e.code || "media_worker_thumbnail_failed");
   }
@@ -950,7 +1087,9 @@ route("POST", "/api/media/worker/concat", "media:generate", async ({ body }) => 
 });
 route("POST", "/api/media/worker/burn-subtitles", "media:generate", async ({ body }) => {
   try {
-    return { burn: await mediaWorkerBurnSubtitles(body?.video_path, body?.srt_path, body?.output_path) };
+    return {
+      burn: await mediaWorkerBurnSubtitles(body?.video_path, body?.srt_path, body?.output_path),
+    };
   } catch (e) {
     throw new AuthError(e.status || 500, e.code || "media_worker_burn_subtitles_failed");
   }
@@ -3721,10 +3860,10 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
         }
         console.log("[startup] Server startup complete");
       });
-      server.on('error', (err) => {
+      server.on("error", (err) => {
         console.error("[startup] Server error:", err);
       });
-      server.on('close', () => {
+      server.on("close", () => {
         console.log("[startup] Server closed");
       });
     } catch (e) {
@@ -3736,82 +3875,82 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
     process.exit(1);
   });
   setInterval(() => auth.purgeAttempts(), 3600_000).unref();
-    // Retenção da auditoria: arquiva e remove as linhas mais antigas quando a tabela passa do
-    // teto (JARVIS_AUDIT_MAX_ROWS, padrão 200k). Sem teto, rota pública poderia encher o disco.
-    const auditRetention = () => {
-      try {
-        runAuditRetention(db, DATA_DIR);
-      } catch (e) {
-        audit("audit.retention_failed", { error: String(e?.message || e).slice(0, 200) });
-      }
-    };
-    auditRetention();
-    setInterval(auditRetention, 6 * 3600_000).unref();
-    startScheduler();
-    recoverWorkforceRuns();
-    recoverKhJobs();
-    recoverWfRuns();
-    // Tick do Workflow Studio: retoma runs de aprovações resolvidas e waits expirados;
-    // tick da Computer Intelligence: ações verification_pending após resolução D9.
-    setInterval(() => tickWfRuns().catch(() => {}), 20_000).unref();
-    setInterval(() => tickCiSessions().catch(() => {}), 20_000).unref();
-    registerCiWorkflowNodes(); // nós computer_* no Workflow Engine (Fase 5)
-    // Fase 6: turnos multimodais órfãos de reinício falham explicitamente; sessões ociosas
-    // além do teto são fechadas e turnos travados falham com código estável (mm_turn_timeout).
-    recoverMmTurns();
-    setInterval(() => tickMmSessions().catch(() => {}), 60_000).unref();
-    // Fase 7: inteligência proativa — sink de eventos do Workflow Engine, recuperação de
-    // oportunidades em execução e tick durável (temporais/expirações/snoozes/reconciliação).
-    registerWorkflowEventSink();
-    recoverProactive();
-    setInterval(() => tickProactive().catch(() => {}), 30_000).unref();
-    // Fase 8: encaminhamento assíncrono de eventos externos aceitos (ingress responde 202
-    // após aceitação durável; o Proactive Engine processa no tick — nunca na fila HTTP).
-    setInterval(() => forwardIntegrationEvents(null).catch(() => {}), 15_000).unref();
-    // P2: inbound messages run as the admin whose own settings hold the channel credentials.
-    const activeAdmins = () =>
-      db
-        .prepare("SELECT id FROM admins WHERE active = 1")
-        .all()
-        .map((r) => r.id);
-    startTelegramPolling(async (adminId, channel, text) => {
-      const principal = {
-        type: "channel",
-        channel,
-        adminId,
-        scopes: ["chat", "web", "memories:read"],
-      }; // no host/comms from an inbound message
-      await Promise.all(triggerByText("message", text, adminId));
-      const r = await runAgent({
-        messages: [{ role: "user", content: text }],
-        autonomy: "confirm",
-        principal,
-      });
-      // Auto-resposta DESABILITADA por padrão: enviar sem aprovação humana é uma política explícita,
-      // não um padrão. Só envia quando `comms.<canal>.autoReply === true` estiver configurado, e
-      // ainda assim revalida canal+destinatário no momento do envio (impressão digital).
-      const cfg = getSettings(adminId).comms?.[channel];
-      if (cfg?.autoReply !== true) {
-        audit("send_message(auto_reply_skipped)", { channel, reason: "policy_disabled" });
-        return;
-      }
-      const d = describeSend(adminId, channel, r.reply);
-      if (!d.ok) {
-        audit("send_message(auto_reply_skipped)", { channel, reason: "channel_unavailable" });
-        return;
-      }
-      await sendMessage(
-        adminId,
-        channel,
-        r.reply + (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
-        sendFingerprint({
-          ...d,
-          text:
-            r.reply +
-            (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
-        }),
-      );
-    }, activeAdmins);
+  // Retenção da auditoria: arquiva e remove as linhas mais antigas quando a tabela passa do
+  // teto (JARVIS_AUDIT_MAX_ROWS, padrão 200k). Sem teto, rota pública poderia encher o disco.
+  const auditRetention = () => {
+    try {
+      runAuditRetention(db, DATA_DIR);
+    } catch (e) {
+      audit("audit.retention_failed", { error: String(e?.message || e).slice(0, 200) });
+    }
+  };
+  auditRetention();
+  setInterval(auditRetention, 6 * 3600_000).unref();
+  startScheduler();
+  recoverWorkforceRuns();
+  recoverKhJobs();
+  recoverWfRuns();
+  // Tick do Workflow Studio: retoma runs de aprovações resolvidas e waits expirados;
+  // tick da Computer Intelligence: ações verification_pending após resolução D9.
+  setInterval(() => tickWfRuns().catch(() => {}), 20_000).unref();
+  setInterval(() => tickCiSessions().catch(() => {}), 20_000).unref();
+  registerCiWorkflowNodes(); // nós computer_* no Workflow Engine (Fase 5)
+  // Fase 6: turnos multimodais órfãos de reinício falham explicitamente; sessões ociosas
+  // além do teto são fechadas e turnos travados falham com código estável (mm_turn_timeout).
+  recoverMmTurns();
+  setInterval(() => tickMmSessions().catch(() => {}), 60_000).unref();
+  // Fase 7: inteligência proativa — sink de eventos do Workflow Engine, recuperação de
+  // oportunidades em execução e tick durável (temporais/expirações/snoozes/reconciliação).
+  registerWorkflowEventSink();
+  recoverProactive();
+  setInterval(() => tickProactive().catch(() => {}), 30_000).unref();
+  // Fase 8: encaminhamento assíncrono de eventos externos aceitos (ingress responde 202
+  // após aceitação durável; o Proactive Engine processa no tick — nunca na fila HTTP).
+  setInterval(() => forwardIntegrationEvents(null).catch(() => {}), 15_000).unref();
+  // P2: inbound messages run as the admin whose own settings hold the channel credentials.
+  const activeAdmins = () =>
+    db
+      .prepare("SELECT id FROM admins WHERE active = 1")
+      .all()
+      .map((r) => r.id);
+  startTelegramPolling(async (adminId, channel, text) => {
+    const principal = {
+      type: "channel",
+      channel,
+      adminId,
+      scopes: ["chat", "web", "memories:read"],
+    }; // no host/comms from an inbound message
+    await Promise.all(triggerByText("message", text, adminId));
+    const r = await runAgent({
+      messages: [{ role: "user", content: text }],
+      autonomy: "confirm",
+      principal,
+    });
+    // Auto-resposta DESABILITADA por padrão: enviar sem aprovação humana é uma política explícita,
+    // não um padrão. Só envia quando `comms.<canal>.autoReply === true` estiver configurado, e
+    // ainda assim revalida canal+destinatário no momento do envio (impressão digital).
+    const cfg = getSettings(adminId).comms?.[channel];
+    if (cfg?.autoReply !== true) {
+      audit("send_message(auto_reply_skipped)", { channel, reason: "policy_disabled" });
+      return;
+    }
+    const d = describeSend(adminId, channel, r.reply);
+    if (!d.ok) {
+      audit("send_message(auto_reply_skipped)", { channel, reason: "channel_unavailable" });
+      return;
+    }
+    await sendMessage(
+      adminId,
+      channel,
+      r.reply + (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
+      sendFingerprint({
+        ...d,
+        text:
+          r.reply +
+          (r.pending.length ? "\n\n(Há uma ação aguardando sua aprovação no painel.)" : ""),
+      }),
+    );
+  }, activeAdmins);
 }
 
 // Graceful shutdown — flush telemetry

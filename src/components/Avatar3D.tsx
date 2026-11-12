@@ -316,8 +316,11 @@ export function Avatar3D({
 
           // Pulsação suave (lerp harmônico) - combina voz e workforce
           const voicePulse = 1 + Math.sin(t * 2.2) * 0.035 + smoothLevel * 0.38;
-          const workforcePulse = workforceHaloPulse + Math.sin(t * workforcePulseRate) * workforcePulseAmp;
-          const combinedPulse = isWorkforceActive ? Math.max(voicePulse, workforcePulse) : voicePulse;
+          const workforcePulse =
+            workforceHaloPulse + Math.sin(t * workforcePulseRate) * workforcePulseAmp;
+          const combinedPulse = isWorkforceActive
+            ? Math.max(voicePulse, workforcePulse)
+            : voicePulse;
           core.scale.setScalar(combinedPulse);
           halo.scale.setScalar(combinedPulse * (1.12 + smoothLevel * 0.42));
 
@@ -411,36 +414,33 @@ export function Avatar3D({
   if (!webglSupported) {
     // Fallback gracioso para ambientes headless/jsdom
     const isWorkforceActive = !["idle", "queued", "disconnected"].includes(workforceState);
-    const color =
-      isWorkforceActive
-        ? workforceState === "awaiting_approval"
-          ? "#f2a93b"
-          : workforceState === "verification"
-            ? "#22d3ee"
-            : workforceState === "completed"
-              ? "#22c55e"
-              : workforceState === "failed"
-                ? "#ef4444"
-                : workforceState === "cancelled"
-                  ? "#6b7280"
-                  : workforceState === "unknown"
-                    ? "#f59e0b"
-                    : workforceState === "running"
+    const color = isWorkforceActive
+      ? workforceState === "awaiting_approval"
+        ? "#f2a93b"
+        : workforceState === "verification"
+          ? "#22d3ee"
+          : workforceState === "completed"
+            ? "#22c55e"
+            : workforceState === "failed"
+              ? "#ef4444"
+              : workforceState === "cancelled"
+                ? "#6b7280"
+                : workforceState === "unknown"
+                  ? "#f59e0b"
+                  : workforceState === "running"
+                    ? "#3fd6f0"
+                    : workforceState === "queued"
                       ? "#3fd6f0"
-                      : workforceState === "queued"
-                        ? "#3fd6f0"
-                        : "#6b7280"
-        : state === "thinking"
-          ? "#f2a93b"
-          : state === "speaking"
-            ? "#38bdf8"
-            : state === "listening"
-              ? "#22d3ee"
-              : "#3fd6f0";
+                      : "#6b7280"
+      : state === "thinking"
+        ? "#f2a93b"
+        : state === "speaking"
+          ? "#38bdf8"
+          : state === "listening"
+            ? "#22d3ee"
+            : "#3fd6f0";
 
-    const label = isWorkforceActive
-      ? workforceLabel || workforceState.replace(/_/g, " ")
-      : state;
+    const label = isWorkforceActive ? workforceLabel || workforceState.replace(/_/g, " ") : state;
 
     return (
       <div

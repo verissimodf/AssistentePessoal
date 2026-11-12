@@ -130,7 +130,9 @@ export function deleteResearch(adminId, id) {
   if (!row) return null;
   tx(() => {
     db.prepare("DELETE FROM research_projects WHERE id = ?").run(id);
-    db.prepare("DELETE FROM ownership WHERE resource_type = 'research_project' AND resource_id = ?").run(id);
+    db.prepare(
+      "DELETE FROM ownership WHERE resource_type = 'research_project' AND resource_id = ?",
+    ).run(id);
   });
   audit("research.deleted", { admin: adminId, ids: [id], previous_status: row.status });
   return { id, deleted: true };
