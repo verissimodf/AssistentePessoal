@@ -2885,6 +2885,65 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       },
     ],
   },
+  {
+    version: 35,
+    name: "router_ema_feedback: perfis EMA e feedback do roteador por administrador (A2b)",
+    sql: `
+CREATE TABLE IF NOT EXISTS router_param_profiles (
+  admin_id TEXT NOT NULL REFERENCES admins(id),
+  subprofile TEXT NOT NULL,
+  ema_temperature REAL NOT NULL,
+  ema_top_p REAL NOT NULL,
+  sample_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (admin_id, subprofile)
+);
+CREATE TABLE IF NOT EXISTS router_feedback_events (
+  id TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL REFERENCES admins(id),
+  conversation_id TEXT,
+  message_id TEXT,
+  subprofile TEXT NOT NULL,
+  rating INTEGER NOT NULL CHECK (rating IN (-1, 1)),
+  temperature REAL NOT NULL,
+  top_p REAL NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_router_feedback_admin ON router_feedback_events(admin_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_router_feedback_msg ON router_feedback_events(admin_id, message_id);
+`,
+    expect: [
+      {
+        table: "router_param_profiles",
+        type: "table",
+        columns: [
+          "admin_id",
+          "subprofile",
+          "ema_temperature",
+          "ema_top_p",
+          "sample_count",
+          "updated_at",
+        ],
+        primaryKey: ["admin_id", "subprofile"],
+      },
+      {
+        table: "router_feedback_events",
+        type: "table",
+        columns: [
+          "id",
+          "admin_id",
+          "conversation_id",
+          "message_id",
+          "subprofile",
+          "rating",
+          "temperature",
+          "top_p",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

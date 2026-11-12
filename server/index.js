@@ -64,6 +64,7 @@ import {
 } from "./ownership.js";
 import {
   runAgent,
+  runConselho,
   testProvider,
   cancelRun,
   getRouterStatus,
@@ -71,6 +72,8 @@ import {
   ROUTING_PROFILES,
   getProviderTelemetry,
   recordVoiceMetric,
+  recordRouterFeedback,
+  getLearnedRouterProfiles,
 } from "./llm.js";
 import { getCatalog, listSkills, matchSkillsForPrompt, loadSkill } from "./skills.js";
 import { collectDiagnostics } from "./diagnostics.js";
@@ -140,6 +143,8 @@ import {
   getConversation,
   chatExchange,
   deleteConversation,
+  recordMessageRouterFeedback,
+  switchAssistantMessageVersion,
 } from "./conversations.js";
 import { evaluateReflex } from "./reflex.js";
 import { runBot, listRuns, startScheduler, triggerByText, auditLegacyBlocked } from "./bots.js";
@@ -1210,7 +1215,9 @@ route("POST", "/api/chat", "chat", async ({ body, principal }) => {
         // JEV Reflex (advisory, opt-in): classificação pré-resposta registrada em meta.reflex.
         // NUNCA altera o fluxo do cérebro; qualquer falha vira "fallback" e o chat segue igual.
         const reflex = await evaluateReflex(me(principal), String(body.message || ""));
-        const r = await runAgent({ ...args, autonomy: "confirm", principal });
+        const r = body?.options?.conselho
+          ? await runConselho({ ...args, principal })
+          : await runAgent({ ...args, autonomy: "confirm", principal });
         return reflex ? { ...r, reflex } : r;
       },
     );
@@ -1277,13 +1284,16 @@ route("POST", "/api/chat/stream", "chat", async ({ body, principal, req, res }) 
       async (args) => {
         const reflex = await evaluateReflex(me(principal), String(body.message || ""));
         if (reflex) write({ type: "reflex", reflex });
-        const r = await runAgent({
-          ...args,
-          autonomy: "confirm",
-          principal,
-          onProgress: (e) =>
-            write({ type: "progress", step: e.step, tool: e.type === "tool" ? e.name : undefined }),
-        });
+        const progressCb = (e) =>
+          write({ type: "progress", step: e.step, tool: e.type === "tool" ? e.name : undefined });
+        const r = body?.options?.conselho
+          ? await runConselho({ ...args, principal, onProgress: progressCb })
+          : await runAgent({
+              ...args,
+              autonomy: "confirm",
+              principal,
+              onProgress: progressCb,
+            });
         return reflex ? { ...r, reflex } : r;
       },
     );
@@ -1318,6 +1328,13 @@ route("GET", "/api/conversations/:id", "chat", ({ params, query, principal }) =>
 });
 route("DELETE", "/api/conversations/:id", "chat", ({ params, principal }) =>
   deleteConversation(me(principal), params.id),
+);
+route("POST", "/api/conversations/:id/messages/:messageId/version", "chat", ({ params, body, principal }) =>
+  switchAssistantMessageVersion(me(principal), {
+    conversationId: params.id,
+    messageId: params.messageId,
+    versionId: body?.versionId,
+  }),
 );
 
 const MEM_OWNED = `SELECT m.id, m.content, m.tags, m.created_at FROM memories m
@@ -1540,6 +1557,27 @@ route("POST", "/api/router/telemetry/voice", "skills:read", ({ body }) => {
   const isBargeIn = Boolean(body?.isBargeIn);
   recordVoiceMetric({ latencyMs, isBargeIn });
   return { ok: true, telemetry: getProviderTelemetry() };
+});
+
+route("POST", "/api/router/feedback", "chat", ({ body, principal }) => {
+  const adminId = me(principal);
+  const rating = Number(body?.rating);
+  if (rating !== 1 && rating !== -1) throw new AuthError(400, "invalid_rating");
+  const msgContext = recordMessageRouterFeedback(adminId, {
+    conversationId: body?.conversationId ?? null,
+    messageId: body?.messageId,
+    rating,
+  });
+  const profile = recordRouterFeedback({
+    adminId,
+    conversationId: msgContext.conversationId,
+    messageId: msgContext.messageId,
+    subprofile: msgContext.subprofile,
+    rating,
+    temperature: msgContext.temperature,
+    topP: msgContext.topP,
+  });
+  return { ok: true, rating, profile, profiles: getLearnedRouterProfiles(adminId) };
 });
 
 for (const [name, store, type] of [

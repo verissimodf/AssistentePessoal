@@ -7,7 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { migrate, MIGRATIONS } = await import("../server/migrations.js");
+const { migrate, MIGRATIONS, targetVersion } = await import("../server/migrations.js");
 
 test("v33 → v34 preserva conexões OAuth e cria studio/social", () => {
   const dir = mkdtempSync(join(tmpdir(), "jarvis-mig34-"));
@@ -30,7 +30,8 @@ test("v33 → v34 preserva conexões OAuth e cria studio/social", () => {
     ).run(at);
 
     const result = migrate(db, dir);
-    assert.equal(result.to, 34);
+    assert.ok(result.to >= 35);
+    assert.equal(result.to, targetVersion());
     const conn = db.prepare("SELECT * FROM oauth_connections WHERE id='c-1'").get();
     assert.equal(conn.email, "a@b.test");
     assert.equal(conn.account_label, "a@b.test", "conexões antigas ganham label = e-mail");

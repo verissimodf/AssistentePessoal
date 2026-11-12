@@ -225,6 +225,36 @@ function buildMeta(out) {
         : {}),
     };
   }
+  if (out?.routing && typeof out.routing === "object") {
+    const r = out.routing;
+    meta.routing = {
+      ...(r.profile ? { profile: cap(r.profile, 40) } : {}),
+      ...(r.subProfile ? { subProfile: cap(r.subProfile, 40) } : {}),
+      ...(r.sampling && typeof r.sampling === "object"
+        ? {
+            sampling: {
+              ...(Number.isFinite(Number(r.sampling.temperature))
+                ? { temperature: Number(r.sampling.temperature) }
+                : {}),
+              ...(Number.isFinite(Number(r.sampling.top_p))
+                ? { top_p: Number(r.sampling.top_p) }
+                : {}),
+            },
+          }
+        : {}),
+    };
+  }
+  if (Array.isArray(out?.versions) && out.versions.length) {
+    meta.versions = out.versions.slice(0, 8).map((v) => ({
+      id: cap(v?.id, 64),
+      label: cap(v?.label, 80),
+      reply: cap(v?.reply, MAX_MESSAGE_CHARS),
+      provider: cap(v?.provider, 40),
+      model: cap(v?.model, 80),
+      createdAt: cap(v?.createdAt || now(), 40),
+    }));
+    meta.activeVersionId = cap(out?.activeVersionId || meta.versions[0]?.id, 64);
+  }
   return Object.keys(meta).length ? JSON.stringify(meta) : null;
 }
 
@@ -238,6 +268,13 @@ const cached = (conv, user, done) => {
     reasoning: meta.reasoning || "",
     tools: meta.tools || [],
     pending: withPendingStatus(meta.pending || []),
+    ...(Array.isArray(meta.versions) && meta.versions.length
+      ? {
+          versions: meta.versions,
+          activeVersionId: meta.activeVersionId || meta.versions[0].id,
+        }
+      : {}),
+    ...(meta.feedback === 1 || meta.feedback === -1 ? { feedback: meta.feedback } : {}),
     assistantMessageId: done.id,
     duplicate: true,
   };
@@ -391,6 +428,12 @@ export async function chatExchange(
     citations: Array.isArray(out.citations) ? out.citations : [],
     reflex: parsed.reflex || null,
     pending: withPendingStatus(parsed.pending || []),
+    ...(Array.isArray(parsed.versions) && parsed.versions.length
+      ? {
+          versions: parsed.versions,
+          activeVersionId: parsed.activeVersionId || parsed.versions[0].id,
+        }
+      : {}),
     assistantMessageId: aid,
   };
 }
@@ -413,6 +456,107 @@ export function deleteConversation(ownerId, id) {
     db.prepare("DELETE FROM conversations WHERE id = ?").run(conv.id);
     audit("conversation.deleted", { admin: ownerId, ids: [String(id)], count });
     return { ok: true, deletedMessages: count };
+  });
+}
+
+/**
+ * Grava feedback 👍 (+1) / 👎 (-1) em `meta.feedback` de uma mensagem do assistente do próprio
+ * administrador (isolamento estrito por `admin_id` -> 404 uniforme para terceiros) e devolve o
+ * perfil/parâmetros usados na geração para alimentar o aprendizado EMA (A2b).
+ */
+export function recordMessageRouterFeedback(
+  ownerId,
+  { conversationId = null, messageId, rating } = {},
+) {
+  if (!ownerId) throw new ConvError(403, "admin_session_required");
+  if (typeof messageId !== "string" || !messageId.trim()) {
+    throw new ConvError(400, "invalid_message_id");
+  }
+  const numericRating = Number(rating);
+  if (numericRating !== 1 && numericRating !== -1) {
+    throw new ConvError(400, "invalid_rating");
+  }
+  return tx(() => {
+    const row = conversationId
+      ? db
+          .prepare(
+            `SELECT m.id, m.conversation_id, m.meta
+             FROM conversation_messages m
+             JOIN conversations c ON c.id = m.conversation_id
+             WHERE m.id = ? AND c.id = ? AND c.admin_id = ? AND m.role = 'assistant'`,
+          )
+          .get(messageId.trim(), String(conversationId), ownerId)
+      : db
+          .prepare(
+            `SELECT m.id, m.conversation_id, m.meta
+             FROM conversation_messages m
+             JOIN conversations c ON c.id = m.conversation_id
+             WHERE m.id = ? AND c.admin_id = ? AND m.role = 'assistant'`,
+          )
+          .get(messageId.trim(), ownerId);
+    if (!row) throw new ConvError(404, "not_found");
+    const meta = parseMeta(row.meta) || {};
+    meta.feedback = numericRating;
+    db.prepare("UPDATE conversation_messages SET meta = ? WHERE id = ?").run(
+      JSON.stringify(meta),
+      row.id,
+    );
+    return {
+      conversationId: row.conversation_id,
+      messageId: row.id,
+      subprofile: meta.routing?.subProfile || "general",
+      temperature: meta.routing?.sampling?.temperature ?? null,
+      topP: meta.routing?.sampling?.top_p ?? null,
+    };
+  });
+}
+
+/**
+ * Alterna/reverte a versão exibida de uma mensagem do assistente usando `meta.versions` (A3),
+ * preservando todas as versões salvas e aplicando isolamento estrito por dono (`admin_id`).
+ */
+export function switchAssistantMessageVersion(
+  ownerId,
+  { conversationId, messageId, versionId } = {},
+) {
+  if (!ownerId) throw new ConvError(403, "admin_session_required");
+  if (typeof versionId !== "string" || !versionId.trim()) {
+    throw new ConvError(400, "invalid_version_id");
+  }
+  return tx(() => {
+    const row = db
+      .prepare(
+        `SELECT m.id, m.conversation_id, m.meta
+         FROM conversation_messages m
+         JOIN conversations c ON c.id = m.conversation_id
+         WHERE m.id = ? AND c.id = ? AND c.admin_id = ? AND m.role = 'assistant'`,
+      )
+      .get(String(messageId), String(conversationId), ownerId);
+    if (!row) throw new ConvError(404, "not_found");
+    const meta = parseMeta(row.meta) || {};
+    const versions = Array.isArray(meta.versions) ? meta.versions : [];
+    const target = versions.find((v) => v && v.id === versionId.trim());
+    if (!target) throw new ConvError(404, "version_not_found");
+
+    meta.activeVersionId = target.id;
+    const at = now();
+    db.prepare("UPDATE conversation_messages SET content = ?, meta = ? WHERE id = ?").run(
+      target.reply,
+      JSON.stringify(meta),
+      row.id,
+    );
+    db.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").run(
+      at,
+      row.conversation_id,
+    );
+    return {
+      ok: true,
+      conversationId: row.conversation_id,
+      messageId: row.id,
+      activeVersionId: target.id,
+      content: target.reply,
+      versions,
+    };
   });
 }
 

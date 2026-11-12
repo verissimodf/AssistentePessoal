@@ -6,7 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { migrate, MIGRATIONS } = await import("../server/migrations.js");
+const { migrate, MIGRATIONS, targetVersion } = await import("../server/migrations.js");
 
 test("v32 → v33 preserva ownership e cria media_tasks/tutorial_jobs", () => {
   const dir = mkdtempSync(join(tmpdir(), "jarvis-mig33-"));
@@ -23,8 +23,9 @@ test("v32 → v33 preserva ownership e cria media_tasks/tutorial_jobs", () => {
     ).run(at);
 
     const result = migrate(db, dir);
-    assert.equal(result.to, 34);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 34);
+    assert.ok(result.to >= 35);
+    assert.equal(result.to, targetVersion());
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, targetVersion());
     assert.equal(
       db
         .prepare(
