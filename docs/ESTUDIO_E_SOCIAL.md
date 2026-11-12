@@ -20,6 +20,7 @@
 | `GET /api/studio/jobs/:id` | `media:read` | Detalhe/estado |
 | `POST /api/studio/jobs/:id/cancel` | `media:generate` | Cancela (mata o processo se em execução) |
 | `GET /api/studio/assets` | `media:read` | Galeria (metadados) |
+| `POST /api/studio/assets` | `media:generate` | Envia foto própria (multipart ou base64) |
 | `GET /api/studio/assets/:id` | `media:read` | Imagem (stream autenticado) |
 
 Limites: lado 256–1024 (múltiplo de 64), passos 1–50, prompt ≤ 2000, negativo ≤ 1000.
@@ -61,8 +62,10 @@ aparecem automaticamente no catálogo.
 ## Estúdio de vídeo (`/estudio` → “Imagem para vídeo”)
 
 Provedor local opcional: um worker Python chama o WanGP na própria máquina. A imagem de
-referência é um ativo **do próprio usuário** na galeria (`sourceAssetId`); o pedido envia
-apenas identificadores e o preset resolve resolução, fps, quadros e passos no backend.
+referência é um ativo **do próprio usuário** na galeria (`sourceAssetId`) — gerado no Estúdio
+ou enviado do dispositivo em “Enviar foto do dispositivo” (PNG/JPEG/WebP até 25 MB; o backend
+converte para PNG, remove metadados e limita o lado a 2048 px). O pedido envia apenas
+identificadores e o preset resolve resolução, fps, quadros e passos no backend.
 
 | Rota | Acesso | Função |
 |---|---|---|
@@ -90,17 +93,39 @@ novo `studio_asset`; o original permanece na galeria.
 ### Habilitar
 
 1. Provisione o WanGP em um diretório (fora do pacote do AssistentePessoal) e os pesos do
-   preset. O commit de referência é `49f128de9e6032b0cf4528c3714873fbdddb3464`.
-2. Suba o worker (perfil `wangp` do compose) ou rode `python3 wangp-worker/worker.py` com:
+   preset. O commit de referência é `49f128de9e6032b0cf4528c3714873fbdddb3464`; os comandos
+   exatos e o inventário medido estão em `docs/HOMOLOGACAO-WANGP.md`.
+2. Construa a imagem real do worker (PyTorch cu130 + dependências do WanGP; ~9 GB) e suba o
+   perfil:
+   ```bash
+   docker compose --profile wangp build wangp-worker   # usa wangp-worker/Dockerfile.real
+   docker compose --profile wangp up -d wangp-worker
+   ```
+   O código do WanGP e os pesos **não** entram na imagem: o compose monta
+   `${WANGP_INSTALL_DIR}` em `/opt/WanGP:ro` e um volume para `ffmpeg_bins`. Para rodar sem
+   container:
    ```bash
    WANGP_TOKEN=<token longo aleatório> WANGP_ROOT=/caminho/WanGP \
-   WANGP_WORK_DIR=/var/lib/wangp-work PORT=8091 python3 wangp-worker/worker.py
+   WANGP_STATE_DIR=/var/lib/wangp-state WANGP_WORK_DIR=/var/lib/wangp-work \
+   PORT=8091 python3 wangp-worker/worker.py
    ```
 3. No serviço `assistente`, defina `WANGP_WORKER_URL=http://wangp-worker:8091` e
    `WANGP_WORKER_TOKEN=<mesmo token>` e reinicie. Confirme em `GET /api/studio/video/status`
    que `readiness.ready` é `true` e o preset está `available`.
 4. Para validar sem GPU, rode o worker com `WANGP_FAKE=1` (gera um clipe sintético; não use em
    produção).
+
+### Desempenho e timeout (RTX 3050 6 GB, preset único)
+
+| Cenário | Tempo | VRAM pico | RAM pico |
+|---|---|---|---|
+| 1º job após subir o worker (frio) | ~25 min | 2,6 GB | 19,5 GB |
+| Jobs seguintes (quente) | ~8 min | 2,7 GB | 19,7 GB |
+
+O `WANGP_TIMEOUT_MS` padrão é **2 400 000 ms (40 min)** no Node e `WANGP_JOB_TIMEOUT=2100`
+(35 min) no worker, para cobrir o job frio. Se o host tiver menos de 24 GB de RAM, reduza o
+preset/quantização antes de habilitar. Em produção contínua, considere um job curto de
+aquecimento após o deploy para tirar o custo frio do caminho do usuário.
 
 ### Desabilitar e reverter
 
@@ -116,8 +141,10 @@ novo `studio_asset`; o original permanece na galeria.
 
 Imagem (`studio.js`) e vídeo (`studio-video.js`) disputam um **slot único** (`server/gpu-slot.js`),
 serializando as inferências. O serviço de voz local (XTTS) roda em CPU neste host, então não
-consome VRAM; ainda assim, evite geração de vídeo durante picos de voz até medir a linha de base
-no hardware alvo. Ajuste `WANGP_TIMEOUT_MS` conforme o preset.
+consome VRAM; a voz continua respondendo durante a geração, mas fica mais lenta enquanto o
+WanGP carrega pesos/text encoder (medido: 8,1 s ociosa → 21,4 s durante o carregamento).
+Durante a inferência a GPU fica em 100 % e a CPU sobra para a voz. Veja os números completos em
+`docs/HOMOLOGACAO-WANGP.md`.
 
 ### Licença e atribuição
 

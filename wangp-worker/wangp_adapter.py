@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -79,11 +80,43 @@ def readiness(fake: bool = False) -> dict:
         reasons.append("torch_missing")
     if shutil.which(FFMPEG) is None:
         reasons.append("ffmpeg_missing")
+
+    # Catálogo fechado do MVP: um preset. Sem os arquivos, o job falharia só no fim.
+    ckpt = root / "ckpts"
+    transformer = next(
+        (
+            ckpt / name
+            for name in (
+                "kandinsky6_lite_distill_int8_convrot.safetensors",
+                "kandinsky6_lite_distill_bf16.safetensors",
+            )
+            if (ckpt / name).is_file()
+        ),
+        None,
+    )
+    support = [
+        ckpt / "hunyuan_video_VAE_fp32.safetensors",
+        ckpt / "clip_vit_large_patch14" / "model.safetensors",
+        ckpt / "mmaudio" / "v1-44.pth",
+        ckpt / "bigvgan_v2_44khz_128band_512x" / "bigvgan_generator.pt",
+        ckpt / "Qwen2.5-VL-7B-Instruct" / "Qwen2.5-VL-7B-Instruct_quanto_bf16_int8.safetensors",
+    ]
+    missing = [p.name for p in support if not p.is_file()]
+    available = transformer is not None and not missing
+    if not available:
+        reasons.append("weights_missing")
+    models = {
+        "k6_lite_distill": {
+            "available": available,
+            "transformer": transformer.name if transformer else None,
+            "missing": missing,
+        }
+    }
     return {
         "ready": not reasons,
         "mode": "real",
         "gpu": gpu,
-        "models": {},
+        "models": models,
         "reasons": reasons,
     }
 
@@ -206,13 +239,20 @@ _session = None
 def _get_session():
     global _session
     if _session is None:
+        root = Path(os.environ.get("WANGP_ROOT", "/opt/WanGP"))
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
         from shared.api import init  # import tardio: falha aqui vira erro explícito
 
-        cli_args = ["--attention", "sdpa", "--profile", "4"]
+        state = Path(os.environ.get("WANGP_STATE_DIR", "/work/state"))
+        state.mkdir(parents=True, exist_ok=True)
+        cli_args = ["--attention", "sdpa", "--profile", "4", "--settings", str(state / "settings")]
         if os.environ.get("WANGP_OFFLINE") == "1":
             cli_args.append("--offline")
         _session = init(
             root=Path(os.environ.get("WANGP_ROOT", "/opt/WanGP")),
+            config_path=state / "wgp_config.json",
+            output_dir=state / "outputs",
             cli_args=cli_args,
             console_output=False,
         )

@@ -63,6 +63,8 @@ const PNG = Buffer.from(
 // ---------------------------------------------------------------------------
 const jobs = new Map();
 let readiness = { ready: true, mode: "fake", gpu: null, models: {}, reasons: [] };
+// Simula falhas transitórias de poll (CPU/GC/rede) sem derrubar o worker.
+let pollFailuresLeft = 0;
 const worker = createServer((req, res) => {
   const send = (status, body) => {
     const raw = Buffer.from(JSON.stringify(body));
@@ -85,6 +87,11 @@ const worker = createServer((req, res) => {
   }
   const read = /^\/jobs\/([^/]+)$/.exec(req.url);
   if (read) {
+    if (pollFailuresLeft > 0) {
+      pollFailuresLeft -= 1;
+      req.destroy();
+      return;
+    }
     const job = jobs.get(read[1]);
     if (!job) return send(404, { error: "job_unknown" });
     return send(200, { job });
@@ -226,6 +233,30 @@ test("reenvio idêntico devolve o mesmo job; conteúdo diferente conflita", { sk
     () => create({ sourceAssetId: image, idempotencyKey: key, prompt: "outro pedido" }),
     (e) => e.code === "idempotency_conflict" && e.status === 409,
   );
+});
+
+test("falha transitória de poll não mata a inferência", { skip }, async () => {
+  const job = await create();
+  assert.equal(video.startVideoJob(admin, job.id), true);
+  const workerId = `${job.id}-a1`;
+  await waitFor(() => jobs.has(workerId));
+  jobs.set(workerId, {
+    jobId: workerId,
+    state: "running",
+    phase: "inference",
+    step: 3,
+    totalSteps: 10,
+  });
+  // Duas respostas perdidas: o job continua e só termina quando o worker responde.
+  pollFailuresLeft = 2;
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(pollFailuresLeft, 0);
+  jobs.set(workerId, { jobId: workerId, state: "ready", percent: 100 });
+  const done = await waitFor(() => {
+    const j = video.getVideoJob(admin, job.id);
+    return j && ["ready", "failed"].includes(j.status) ? j : null;
+  });
+  assert.equal(done.status, "ready", done.error || "");
 });
 
 test("acesso entre usuários: job, cancelamento e corte são isolados", { skip }, async () => {

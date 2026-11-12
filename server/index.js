@@ -108,6 +108,7 @@ import {
   cancelStudioJob,
   listStudioAssets,
   studioAssetFile,
+  saveStudioUpload,
   studioStatus,
   StudioError,
   recoverStudioJobs,
@@ -743,6 +744,18 @@ const socialErr = (e) => (e instanceof SocialError ? new AuthError(e.status, e.c
 
 /** Serve arquivo local com Range (vídeos precisam de seek; o provedor pode pedir ranges). */
 function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" } = {}) {
+  const origin = req.headers.origin;
+  // Sem CORS o painel em outra porta/origem (dev :8080 → API :7777) não consegue
+  // reproduzir imagem/vídeo: o fetch autenticado é bloqueado pelo navegador.
+  const cors =
+    origin && trusted(origin)
+      ? {
+          "access-control-allow-origin": origin,
+          "access-control-allow-credentials": "true",
+          "access-control-expose-headers": "content-range, accept-ranges, content-length",
+          vary: "origin",
+        }
+      : {};
   const size = file.size;
   let start = 0;
   let end = size - 1;
@@ -751,7 +764,7 @@ function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" }
   if (range) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(range);
     if (!match) {
-      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.writeHead(416, { ...cors, "content-range": `bytes */${size}` });
       res.end();
       return;
     }
@@ -761,13 +774,14 @@ function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" }
       if (match[2]) end = Math.min(size - 1, Number(match[2]));
     }
     if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
-      res.writeHead(416, { "content-range": `bytes */${size}` });
+      res.writeHead(416, { ...cors, "content-range": `bytes */${size}` });
       res.end();
       return;
     }
     status = 206;
   }
   res.writeHead(status, {
+    ...cors,
     "content-type": file.mime || "application/octet-stream",
     "content-length": String(end - start + 1),
     "accept-ranges": "bytes",
@@ -807,6 +821,34 @@ route("POST", "/api/studio/jobs/:id/cancel", "media:generate", ({ params, princi
 route("GET", "/api/studio/assets", "media:read", ({ principal }) => ({
   assets: listStudioAssets(me(principal)),
 }));
+route("POST", "/api/studio/assets", "media:generate", async ({ principal, body, form }) => {
+  const adminId = me(principal);
+  try {
+    if (form) {
+      const file = form.get("file");
+      if (!file || typeof file === "string") throw new AuthError(400, "file_required");
+      return {
+        asset: await saveStudioUpload(adminId, {
+          originalName: String(form.get("name") || file.name || ""),
+          mime: String(form.get("mime") || file.type || ""),
+          buffer: Buffer.from(await file.arrayBuffer()),
+        }),
+      };
+    }
+    const content = String(body?.content ?? "");
+    if (!/^[A-Za-z0-9+/=\s]+$/.test(content) || content.length === 0)
+      throw new AuthError(400, "content_invalid");
+    return {
+      asset: await saveStudioUpload(adminId, {
+        originalName: String(body?.name ?? ""),
+        mime: String(body?.mime || ""),
+        buffer: Buffer.from(content, "base64"),
+      }),
+    };
+  } catch (e) {
+    throw studioErr(e);
+  }
+});
 route("GET", "/api/studio/assets/:id", "media:read", ({ params, principal, req, res }) => {
   const file = studioAssetFile(me(principal), params.id);
   if (!file) notFound();

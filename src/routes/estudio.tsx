@@ -10,6 +10,7 @@ import {
   Scissors,
   Sparkles,
   Square,
+  Upload,
   Wand2,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
@@ -160,6 +161,7 @@ function StudioPage() {
   const [editStart, setEditStart] = useState("0");
   const [editEnd, setEditEnd] = useState("2");
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [online, setOnline] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -269,6 +271,26 @@ function StudioPage() {
       setError(String(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const uploadPhoto = async (file: File | null | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("file", file, file.name || "foto");
+      const res = await api<{ asset: { id: string } }>("/api/studio/assets", {
+        method: "POST",
+        body: form,
+      });
+      setVideoSource(res.asset.id);
+      await load();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -496,24 +518,49 @@ function StudioPage() {
                   {videoStatus.readiness.reasons.join(", ") || "motivo desconhecido"}.
                 </p>
               )}
-              <label className="block text-xs text-muted-foreground">
-                Imagem de referência
-                <select
-                  className="mt-1 block w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
-                  value={videoSource}
-                  onChange={(e) => setVideoSource(e.target.value)}
-                >
-                  <option value="">Selecione uma imagem da sua galeria…</option>
-                  {images.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} · {a.width}×{a.height}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="space-y-1">
+                <label className="block text-xs text-muted-foreground">
+                  Imagem de referência
+                  <select
+                    className="mt-1 block w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                    value={videoSource}
+                    onChange={(e) => setVideoSource(e.target.value)}
+                  >
+                    <option value="">Selecione uma imagem da sua galeria…</option>
+                    {images.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} · {a.width}×{a.height}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs hover:bg-accent">
+                  {uploading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
+                  )}
+                  {uploading ? "Enviando foto…" : "Enviar foto do dispositivo"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    disabled={uploading}
+                    onChange={(e) => {
+                      void uploadPhoto(e.target.files?.[0]);
+                      e.currentTarget.value = "";
+                    }}
+                  />
+                </label>
+                <p className="text-[11px] text-muted-foreground">
+                  PNG, JPEG ou WebP até 25 MB. A foto é convertida para PNG, tem os metadados
+                  removidos e fica só na sua galeria.
+                </p>
+              </div>
               {images.length === 0 && (
                 <p className="text-xs text-muted-foreground">
-                  Gere ou importe uma imagem primeiro: o clipe usa uma imagem que pertence a você.
+                  Gere uma imagem ou envie uma foto do dispositivo: o clipe usa uma imagem que
+                  pertence a você.
                 </p>
               )}
               <Textarea

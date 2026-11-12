@@ -3,13 +3,23 @@
 // servidos por rota autenticada com ownership.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { DATA_DIR, db, now, uid, audit } from "./db.js";
 import { assignNew, ownerOf } from "./ownership.js";
 import { acquireGpu } from "./gpu-slot.js";
 
 const ROOT = join(DATA_DIR, "studio");
+const UPLOAD_ROOT = join(ROOT, "uploads");
+const FFMPEG_STUDIO = process.env.FFMPEG_PATH || "ffmpeg";
 const BIN = String(process.env.STUDIO_SD_BIN || "").trim();
 const MODEL = String(process.env.STUDIO_SD_MODEL || "").trim();
 const DEFAULT_MODEL = String(process.env.STUDIO_DEFAULT_MODEL || "").trim();
@@ -33,6 +43,12 @@ const MAX_SIDE = 1024;
 const MIN_SIDE = 256;
 const MAX_PROMPT = 2000;
 const MAX_NEGATIVE = 1000;
+/** Upload de foto própria: o arquivo é normalizado para PNG antes de virar ativo. */
+export const MAX_UPLOAD_BYTES = 25_000_000;
+const MAX_UPLOAD_SIDE = 2048;
+const MAX_SOURCE_SIDE = 12_000;
+const MIN_UPLOAD_SIDE = 64;
+const MAX_STORED_SIDE = 8192;
 
 export class StudioError extends Error {
   constructor(status, code) {
@@ -433,6 +449,205 @@ export function cancelStudioJob(adminId, id) {
   setStatus(id, "cancelled", { completed_at: now() });
   audit("studio.job_cancelled", { admin: adminId, job: id });
   return getStudioJob(adminId, id);
+}
+
+// ---------------------------------------------------------------------------
+// Upload de foto própria (fonte para vídeo)
+// ---------------------------------------------------------------------------
+/** Dimensões reais a partir do cabeçalho — o cliente não decide o tipo nem o tamanho. */
+function sniffImage(buf) {
+  if (
+    buf.length >= 24 &&
+    buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  ) {
+    return {
+      mime: "image/png",
+      ext: ".png",
+      width: buf.readUInt32BE(16),
+      height: buf.readUInt32BE(20),
+    };
+  }
+  if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) {
+        i += 1;
+        continue;
+      }
+      const marker = buf[i + 1];
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+        i += 2;
+        continue;
+      }
+      if (marker === 0xda) break;
+      const len = buf.readUInt16BE(i + 2);
+      if (len < 2) break;
+      const sof =
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf);
+      if (sof) {
+        return {
+          mime: "image/jpeg",
+          ext: ".jpg",
+          width: buf.readUInt16BE(i + 7),
+          height: buf.readUInt16BE(i + 5),
+        };
+      }
+      i += 2 + len;
+    }
+  }
+  if (
+    buf.length >= 30 &&
+    buf.subarray(0, 4).toString("latin1") === "RIFF" &&
+    buf.subarray(8, 12).toString("latin1") === "WEBP"
+  ) {
+    const kind = buf.subarray(12, 16).toString("latin1");
+    if (kind === "VP8X") {
+      return {
+        mime: "image/webp",
+        ext: ".webp",
+        width: 1 + buf.readUIntLE(24, 3),
+        height: 1 + buf.readUIntLE(27, 3),
+      };
+    }
+    if (kind === "VP8 ") {
+      return {
+        mime: "image/webp",
+        ext: ".webp",
+        width: buf.readUInt16LE(26) & 0x3fff,
+        height: buf.readUInt16LE(28) & 0x3fff,
+      };
+    }
+    if (kind === "VP8L") {
+      const bits = buf.readUInt32LE(21);
+      return {
+        mime: "image/webp",
+        ext: ".webp",
+        width: (bits & 0x3fff) + 1,
+        height: ((bits >> 14) & 0x3fff) + 1,
+      };
+    }
+  }
+  return null;
+}
+
+const run = (bin, args) =>
+  new Promise((resolvePromise) => {
+    execFile(bin, args, { timeout: 60_000, maxBuffer: 1_000_000 }, (error, stdout, stderr) =>
+      resolvePromise({ error, stdout: String(stdout || ""), stderr: String(stderr || "") }),
+    );
+  });
+
+/** Normaliza para PNG (orientação EXIF aplicada, metadados removidos, lado ≤ 2048). */
+async function normaliseUpload(buffer) {
+  const dir = join(UPLOAD_ROOT, ".tmp");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const source = join(dir, `${stamp}.bin`);
+  const target = join(dir, `${stamp}.png`);
+  writeFileSync(source, buffer, { mode: 0o600 });
+  try {
+    const result = await run(FFMPEG_STUDIO, [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-i",
+      source,
+      "-frames:v",
+      "1",
+      "-vf",
+      `scale=w='min(${MAX_UPLOAD_SIDE},iw)':h='min(${MAX_UPLOAD_SIDE},ih)':force_original_aspect_ratio=decrease,format=rgba`,
+      "-map_metadata",
+      "-1",
+      "-f",
+      "image2",
+      "-c:v",
+      "png",
+      target,
+    ]);
+    if (result.error) return null;
+    const info = sniffImage(readFileSync(target));
+    if (!info || info.mime !== "image/png") return null;
+    return { buffer: readFileSync(target), ...info };
+  } finally {
+    rmSync(source, { force: true });
+    rmSync(target, { force: true });
+  }
+}
+
+export async function saveStudioUpload(adminId, { originalName, mime, buffer } = {}) {
+  if (!adminId) throw new StudioError(403, "admin_session_required");
+  const raw = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || []);
+  if (!raw.length) throw new StudioError(400, "file_required");
+  if (raw.length > MAX_UPLOAD_BYTES) throw new StudioError(413, "image_too_large");
+  const sniffed = sniffImage(raw);
+  if (!sniffed) throw new StudioError(415, "image_unsupported");
+  const declared = String(mime || "")
+    .toLowerCase()
+    .replace(/^image\/pjpeg$/, "image/jpeg")
+    .replace(/^image\/jpg$/, "image/jpeg");
+  if (declared && declared !== sniffed.mime) throw new StudioError(415, "image_type_mismatch");
+  if (sniffed.width < 1 || sniffed.height < 1) throw new StudioError(415, "image_unsupported");
+  // Evita bomba de descompressão: o ffmpeg decodifica antes de redimensionar.
+  if (sniffed.width > MAX_SOURCE_SIDE || sniffed.height > MAX_SOURCE_SIDE)
+    throw new StudioError(400, "image_dimensions_invalid");
+
+  const normalised = (await normaliseUpload(raw)) || { buffer: raw, ...sniffed };
+  if (
+    normalised.width < MIN_UPLOAD_SIDE ||
+    normalised.height < MIN_UPLOAD_SIDE ||
+    normalised.width > MAX_STORED_SIDE ||
+    normalised.height > MAX_STORED_SIDE
+  )
+    throw new StudioError(400, "image_dimensions_invalid");
+
+  const sha256 = createHash("sha256").update(normalised.buffer).digest("hex");
+  const existing = db
+    .prepare(
+      "SELECT id FROM studio_assets WHERE owner_admin_id = ? AND sha256 = ? AND kind = 'image' LIMIT 1",
+    )
+    .get(adminId, sha256);
+  if (existing) return { id: existing.id, reused: true };
+
+  mkdirSync(UPLOAD_ROOT, { recursive: true, mode: 0o700 });
+  const id = uid();
+  const path = join(UPLOAD_ROOT, `${safeName(id)}${normalised.ext}`);
+  writeFileSync(path, normalised.buffer, { mode: 0o600 });
+  const label = safeName(basename(String(originalName || ""))) || `foto${normalised.ext}`;
+  const at = now();
+  db.prepare(
+    `INSERT INTO studio_assets(id,owner_admin_id,job_id,kind,name,path,mime,bytes,width,height,sha256,meta_json,created_at)
+     VALUES(?,?,NULL,'image',?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id,
+    adminId,
+    label,
+    path,
+    normalised.mime,
+    normalised.buffer.length,
+    normalised.width,
+    normalised.height,
+    sha256,
+    JSON.stringify({ source: "upload", originalName: label, maxSide: MAX_UPLOAD_SIDE }),
+    at,
+  );
+  assignNew("studio_asset", id, adminId);
+  audit("studio.upload", { admin: adminId, asset: id, bytes: normalised.buffer.length });
+  return {
+    id,
+    reused: false,
+    kind: "image",
+    name: label,
+    mime: normalised.mime,
+    bytes: normalised.buffer.length,
+    width: normalised.width,
+    height: normalised.height,
+    sha256,
+    createdAt: at,
+  };
 }
 
 export function studioAssetFile(adminId, id) {

@@ -49,8 +49,8 @@ const WORKER_URL = (() => {
 })();
 const WORKER_TOKEN = String(process.env.WANGP_WORKER_TOKEN || "");
 const TIMEOUT_MS = (() => {
-  const n = Number(process.env.WANGP_TIMEOUT_MS || 900_000);
-  return Number.isFinite(n) && n >= 30_000 ? Math.min(n, 3_600_000) : 900_000;
+  const n = Number(process.env.WANGP_TIMEOUT_MS || 2_400_000);
+  return Number.isFinite(n) && n >= 30_000 ? Math.min(n, 3_600_000) : 2_400_000;
 })();
 const POLL_MS = (() => {
   const n = Number(process.env.WANGP_POLL_MS || 1000);
@@ -542,6 +542,7 @@ async function runVideoJob(adminId, id) {
   }
 
   const started = Date.now();
+  let pollFailures = 0;
   for (;;) {
     row = getRow(id);
     if (!row) return;
@@ -556,6 +557,7 @@ async function runVideoJob(adminId, id) {
     let payload;
     try {
       payload = await workerFetch(`/jobs/${encodeURIComponent(workerJobId)}`, { timeout: 10_000 });
+      pollFailures = 0;
     } catch (e) {
       if (e instanceof VideoError && e.status === 404) {
         // Worker reiniciou e perdeu o job: inferência indeterminada, retry explícito.
@@ -568,8 +570,16 @@ async function runVideoJob(adminId, id) {
         audit("studio.video_job_interrupted", { admin: adminId, job: id, reason: "unknown" });
         return;
       }
-      fail(id, e instanceof VideoError ? e.code : "worker_unreachable");
-      return;
+      // Um poll perdido (CPU/GC/rede local) não pode matar uma inferência de minutos.
+      // Só desiste depois de várias falhas consecutivas; 404 acima continua definitivo.
+      pollFailures += 1;
+      if (pollFailures >= 6) {
+        fail(id, e instanceof VideoError ? e.code : "worker_unreachable");
+        return;
+      }
+      audit("studio.video_poll_retry", { admin: adminId, job: id, failures: pollFailures });
+      await sleep(Math.min(POLL_MS * pollFailures, 10_000));
+      continue;
     }
     const job = payload?.job || {};
 

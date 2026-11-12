@@ -233,7 +233,7 @@ services:
     profiles: ["wangp"]
     build:
       context: ./wangp-worker
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.real
     image: assistente-pessoal-wangp-worker:1.0.0
     container_name: assistente-pessoal-wangp-worker
     restart: unless-stopped
@@ -243,11 +243,15 @@ services:
       WANGP_TOKEN: ${WANGP_WORKER_TOKEN:-}
       WANGP_ROOT: /opt/WanGP
       WANGP_WORK_DIR: /work
+      WANGP_STATE_DIR: /work/state
       WANGP_OFFLINE: "1"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
       PORT: "8091"
     volumes:
       - ${WANGP_INSTALL_DIR:-/opt/laytech-ai/models/wangp/WanGP}:/opt/WanGP:ro
       - wangp-work:/work:rw
+      - wangp-ffmpeg:/opt/WanGP/ffmpeg_bins:rw
     networks:
       - media_internal
     deploy:
@@ -537,3 +541,4 @@ volumes:
   prometheus-data:
   grafana-data:
   wangp-work:
+  wangp-ffmpeg:

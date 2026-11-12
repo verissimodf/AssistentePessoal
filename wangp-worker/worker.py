@@ -42,7 +42,7 @@ TOKEN = os.environ.get("WANGP_TOKEN", "")
 ROOT = Path(os.environ.get("WANGP_ROOT", "/opt/WanGP"))
 WORK = Path(os.environ.get("WANGP_WORK_DIR", "/work"))
 FAKE = os.environ.get("WANGP_FAKE", "") == "1"
-JOB_TIMEOUT = float(os.environ.get("WANGP_JOB_TIMEOUT", "900"))
+JOB_TIMEOUT = float(os.environ.get("WANGP_JOB_TIMEOUT", "2100"))
 MIN_SECONDS = float(os.environ.get("WANGP_MIN_CLIP_SECONDS", "1"))
 MAX_SECONDS = float(os.environ.get("WANGP_MAX_CLIP_SECONDS", "10"))
 MAX_BODY = 24 * 1024 * 1024
@@ -147,9 +147,18 @@ def run_job(job_id: str) -> None:
     reference = job_dir(job_id) / job["receipt"]["referenceFile"]
     output = job_dir(job_id) / "output.mp4"
     preset_seconds = float(job["receipt"].get("durationSeconds") or MAX_SECONDS)
+    # O primeiro job depois de subir o worker carrega pesos e o text encoder (dezenas de
+    # minutos numa GPU de 6 GB); o limite é do job, não da requisição HTTP.
+    deadline = time.time() + JOB_TIMEOUT
+    expired = {"value": False}
+
+    def stopped() -> bool:
+        if not expired["value"] and time.time() > deadline:
+            expired["value"] = True
+        return cancel.is_set() or expired["value"]
 
     def progress(phase: str, step: int | None, total: int | None) -> None:
-        if cancel.is_set():
+        if stopped():
             raise wangp_adapter.Cancelled()
         percent = int(round(100 * step / total)) if step is not None and total else None
         transition(job, phase=phase, step=step, totalSteps=total, percent=percent)
@@ -162,10 +171,10 @@ def run_job(job_id: str) -> None:
             reference_path=reference,
             output_path=output,
             progress=progress,
-            should_cancel=cancel.is_set,
+            should_cancel=stopped,
             fake=FAKE,
         )
-        if cancel.is_set():
+        if stopped():
             raise wangp_adapter.Cancelled()
         transition(job, phase="validating")
         result = _validate_result(output, max(preset_seconds, MIN_SECONDS))
@@ -173,7 +182,10 @@ def run_job(job_id: str) -> None:
                    finishedAt=wangp_adapter.now_iso())
     except wangp_adapter.Cancelled:
         output.unlink(missing_ok=True)
-        transition(job, state="cancelled", phase=None, finishedAt=wangp_adapter.now_iso())
+        timed_out = expired["value"] and not cancel.is_set()
+        transition(job, state="failed" if timed_out else "cancelled", phase=None,
+                   error="timeout" if timed_out else None,
+                   finishedAt=wangp_adapter.now_iso())
     except JobError as e:
         output.unlink(missing_ok=True)
         transition(job, state="failed", phase=None, error=e.code,

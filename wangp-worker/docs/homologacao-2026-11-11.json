@@ -1,0 +1,2517 @@
+{
+  "startedAt": "2026-11-11T21:24:39-0300",
+  "preset": "/tmp/opencode/wangp-impl/wangp-worker/presets/k6-lite-i2v.json",
+  "presetSettings": {
+    "model_type": "k6_lite_distill",
+    "negative_prompt": "",
+    "resolution": "832x480",
+    "video_length": "5s",
+    "force_fps": "24",
+    "num_inference_steps": 10,
+    "image_prompt_type": "S",
+    "seed": -1
+  },
+  "image": "/tmp/opencode/wangp-poc/ref.png",
+  "readiness": {
+    "ready": true,
+    "mode": "real",
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 3050",
+      "totalMb": 6144,
+      "freeMb": 5680,
+      "driver": "595.99.02"
+    },
+    "models": {
+      "k6_lite_distill": {
+        "available": true,
+        "transformer": "kandinsky6_lite_distill_int8_convrot.safetensors",
+        "missing": []
+      }
+    },
+    "reasons": []
+  },
+  "totalRamMb": 63109,
+  "runs": [
+    {
+      "label": "cold",
+      "seconds": 1504.7,
+      "peakVramMb": 2624,
+      "peakRssMb": 19553,
+      "output": "/tmp/opencode/wangp-poc/cold.mp4",
+      "bytes": 1328541,
+      "probe": {
+        "duration": 5.041667,
+        "width": 832,
+        "height": 480,
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "audioCodec": "aac",
+        "faststart": true
+      },
+      "phases": [
+        {
+          "phase": "loading_model",
+          "step": 0,
+          "total": 0,
+          "atSeconds": 61.348,
+          "sinceSeconds": 61.348
+        },
+        {
+          "phase": "encoding_text",
+          "step": 0,
+          "total": 0,
+          "atSeconds": 469.1,
+          "sinceSeconds": 407.752
+        },
+        {
+          "phase": "encoding_text",
+          "step": 0,
+          "total": 40,
+          "atSeconds": 479.575,
+          "sinceSeconds": 10.475
+        },
+        {
+          "phase": "encoding_text",
+          "step": 1,
+          "total": 40,
+          "atSeconds": 497.757,
+          "sinceSeconds": 18.182
+        },
+        {
+          "phase": "encoding_text",
+          "step": 2,
+          "total": 40,
+          "atSeconds": 501.617,
+          "sinceSeconds": 3.86
+        },
+        {
+          "phase": "encoding_text",
+          "step": 3,
+          "total": 40,
+          "atSeconds": 508.261,
+          "sinceSeconds": 6.644
+        },
+        {
+          "phase": "encoding_text",
+          "step": 4,
+          "total": 40,
+          "atSeconds": 516.058,
+          "sinceSeconds": 7.796
+        },
+        {
+          "phase": "encoding_text",
+          "step": 5,
+          "total": 40,
+          "atSeconds": 521.859,
+          "sinceSeconds": 5.802
+        },
+        {
+          "phase": "encoding_text",
+          "step": 6,
+          "total": 40,
+          "atSeconds": 529.128,
+          "sinceSeconds": 7.269
+        },
+        {
+          "phase": "encoding_text",
+          "step": 7,
+          "total": 40,
+          "atSeconds": 536.133,
+          "sinceSeconds": 7.004
+        },
+        {
+          "phase": "encoding_text",
+          "step": 8,
+          "total": 40,
+          "atSeconds": 562.809,
+          "sinceSeconds": 26.676
+        },
+        {
+          "phase": "encoding_text",
+          "step": 9,
+          "total": 40,
+          "atSeconds": 580.676,
+          "sinceSeconds": 17.867
+        },
+        {
+          "phase": "encoding_text",
+          "step": 10,
+          "total": 40,
+          "atSeconds": 588.872,
+          "sinceSeconds": 8.196
+        },
+        {
+          "phase": "encoding_text",
+          "step": 11,
+          "total": 40,
+          "atSeconds": 604.318,
+          "sinceSeconds": 15.446
+        },
+        {
+          "phase": "encoding_text",
+          "step": 12,
+          "total": 40,
+          "atSeconds": 610.615,
+          "sinceSeconds": 6.297
+        },
+        {
+          "phase": "encoding_text",
+          "step": 13,
+          "total": 40,
+          "atSeconds": 631.458,
+          "sinceSeconds": 20.843
+        },
+        {
+          "phase": "encoding_text",
+          "step": 14,
+          "total": 40,
+          "atSeconds": 664.048,
+          "sinceSeconds": 32.59
+        },
+        {
+          "phase": "encoding_text",
+          "step": 15,
+          "total": 40,
+          "atSeconds": 667.601,
+          "sinceSeconds": 3.553
+        },
+        {
+          "phase": "encoding_text",
+          "step": 16,
+          "total": 40,
+          "atSeconds": 684.535,
+          "sinceSeconds": 16.935
+        },
+        {
+          "phase": "encoding_text",
+          "step": 17,
+          "total": 40,
+          "atSeconds": 715.456,
+          "sinceSeconds": 30.92
+        },
+        {
+          "phase": "encoding_text",
+          "step": 18,
+          "total": 40,
+          "atSeconds": 724.25,
+          "sinceSeconds": 8.794
+        },
+        {
+          "phase": "encoding_text",
+          "step": 19,
+          "total": 40,
+          "atSeconds": 728.132,
+          "sinceSeconds": 3.882
+        },
+        {
+          "phase": "encoding_text",
+          "step": 20,
+          "total": 40,
+          "atSeconds": 732.562,
+          "sinceSeconds": 4.43
+        },
+        {
+          "phase": "encoding_text",
+          "step": 21,
+          "total": 40,
+          "atSeconds": 757.597,
+          "sinceSeconds": 25.035
+        },
+        {
+          "phase": "encoding_text",
+          "step": 22,
+          "total": 40,
+          "atSeconds": 785.227,
+          "sinceSeconds": 27.63
+        },
+        {
+          "phase": "encoding_text",
+          "step": 23,
+          "total": 40,
+          "atSeconds": 812.645,
+          "sinceSeconds": 27.418
+        },
+        {
+          "phase": "encoding_text",
+          "step": 24,
+          "total": 40,
+          "atSeconds": 846.157,
+          "sinceSeconds": 33.512
+        },
+        {
+          "phase": "encoding_text",
+          "step": 25,
+          "total": 40,
+          "atSeconds": 866.155,
+          "sinceSeconds": 19.998
+        },
+        {
+          "phase": "encoding_text",
+          "step": 26,
+          "total": 40,
+          "atSeconds": 943.877,
+          "sinceSeconds": 77.722
+        },
+        {
+          "phase": "encoding_text",
+          "step": 27,
+          "total": 40,
+          "atSeconds": 1007.197,
+          "sinceSeconds": 63.32
+        },
+        {
+          "phase": "encoding_text",
+          "step": 29,
+          "total": 40,
+          "atSeconds": 1011.554,
+          "sinceSeconds": 4.356
+        },
+        {
+          "phase": "encoding_text",
+          "step": 40,
+          "total": 40,
+          "atSeconds": 1011.897,
+          "sinceSeconds": 0.343
+        },
+        {
+          "phase": "inference",
+          "step": 0,
+          "total": 10,
+          "atSeconds": 1012.837,
+          "sinceSeconds": 0.94
+        },
+        {
+          "phase": "inference",
+          "step": 1,
+          "total": 10,
+          "atSeconds": 1057.572,
+          "sinceSeconds": 44.735
+        },
+        {
+          "phase": "inference",
+          "step": 2,
+          "total": 10,
+          "atSeconds": 1096.583,
+          "sinceSeconds": 39.012
+        },
+        {
+          "phase": "inference",
+          "step": 3,
+          "total": 10,
+          "atSeconds": 1137.804,
+          "sinceSeconds": 41.221
+        },
+        {
+          "phase": "inference",
+          "step": 4,
+          "total": 10,
+          "atSeconds": 1176.781,
+          "sinceSeconds": 38.977
+        },
+        {
+          "phase": "inference",
+          "step": 5,
+          "total": 10,
+          "atSeconds": 1215.901,
+          "sinceSeconds": 39.12
+        },
+        {
+          "phase": "inference",
+          "step": 6,
+          "total": 10,
+          "atSeconds": 1255.062,
+          "sinceSeconds": 39.162
+        },
+        {
+          "phase": "inference",
+          "step": 7,
+          "total": 10,
+          "atSeconds": 1294.267,
+          "sinceSeconds": 39.204
+        },
+        {
+          "phase": "inference",
+          "step": 8,
+          "total": 10,
+          "atSeconds": 1333.536,
+          "sinceSeconds": 39.269
+        },
+        {
+          "phase": "inference",
+          "step": 9,
+          "total": 10,
+          "atSeconds": 1372.925,
+          "sinceSeconds": 39.389
+        },
+        {
+          "phase": "decoding",
+          "step": 10,
+          "total": 10,
+          "atSeconds": 1412.334,
+          "sinceSeconds": 39.409
+        },
+        {
+          "phase": "decoding",
+          "step": 0,
+          "total": 124,
+          "atSeconds": 1421.411,
+          "sinceSeconds": 9.077
+        },
+        {
+          "phase": "decoding",
+          "step": 6,
+          "total": 124,
+          "atSeconds": 1421.758,
+          "sinceSeconds": 0.347
+        },
+        {
+          "phase": "decoding",
+          "step": 10,
+          "total": 124,
+          "atSeconds": 1422.121,
+          "sinceSeconds": 0.363
+        },
+        {
+          "phase": "decoding",
+          "step": 13,
+          "total": 124,
+          "atSeconds": 1422.483,
+          "sinceSeconds": 0.363
+        },
+        {
+          "phase": "decoding",
+          "step": 16,
+          "total": 124,
+          "atSeconds": 1422.836,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 19,
+          "total": 124,
+          "atSeconds": 1423.198,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 22,
+          "total": 124,
+          "atSeconds": 1423.55,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 25,
+          "total": 124,
+          "atSeconds": 1423.912,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 28,
+          "total": 124,
+          "atSeconds": 1424.264,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 31,
+          "total": 124,
+          "atSeconds": 1424.626,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 34,
+          "total": 124,
+          "atSeconds": 1424.978,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 37,
+          "total": 124,
+          "atSeconds": 1425.34,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 40,
+          "total": 124,
+          "atSeconds": 1425.693,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 43,
+          "total": 124,
+          "atSeconds": 1426.055,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 46,
+          "total": 124,
+          "atSeconds": 1426.407,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 49,
+          "total": 124,
+          "atSeconds": 1426.759,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 52,
+          "total": 124,
+          "atSeconds": 1427.121,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 55,
+          "total": 124,
+          "atSeconds": 1427.473,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 58,
+          "total": 124,
+          "atSeconds": 1427.835,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 61,
+          "total": 124,
+          "atSeconds": 1428.187,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 64,
+          "total": 124,
+          "atSeconds": 1428.549,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 67,
+          "total": 124,
+          "atSeconds": 1428.901,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 70,
+          "total": 124,
+          "atSeconds": 1429.263,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 73,
+          "total": 124,
+          "atSeconds": 1429.626,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 76,
+          "total": 124,
+          "atSeconds": 1429.978,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 79,
+          "total": 124,
+          "atSeconds": 1430.34,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 82,
+          "total": 124,
+          "atSeconds": 1430.692,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 85,
+          "total": 124,
+          "atSeconds": 1431.054,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 88,
+          "total": 124,
+          "atSeconds": 1431.406,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 91,
+          "total": 124,
+          "atSeconds": 1431.768,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 94,
+          "total": 124,
+          "atSeconds": 1432.12,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 97,
+          "total": 124,
+          "atSeconds": 1432.483,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 100,
+          "total": 124,
+          "atSeconds": 1432.835,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 103,
+          "total": 124,
+          "atSeconds": 1433.197,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 106,
+          "total": 124,
+          "atSeconds": 1433.549,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 109,
+          "total": 124,
+          "atSeconds": 1433.912,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 112,
+          "total": 124,
+          "atSeconds": 1434.264,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 115,
+          "total": 124,
+          "atSeconds": 1434.626,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 118,
+          "total": 124,
+          "atSeconds": 1434.988,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 121,
+          "total": 124,
+          "atSeconds": 1435.34,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 124,
+          "total": 124,
+          "atSeconds": 1435.703,
+          "sinceSeconds": 0.363
+        },
+        {
+          "phase": "decoding",
+          "step": 1,
+          "total": 240,
+          "atSeconds": 1436.397,
+          "sinceSeconds": 0.694
+        },
+        {
+          "phase": "decoding",
+          "step": 6,
+          "total": 240,
+          "atSeconds": 1436.749,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 8,
+          "total": 240,
+          "atSeconds": 1437.363,
+          "sinceSeconds": 0.614
+        },
+        {
+          "phase": "decoding",
+          "step": 10,
+          "total": 240,
+          "atSeconds": 1437.967,
+          "sinceSeconds": 0.604
+        },
+        {
+          "phase": "decoding",
+          "step": 12,
+          "total": 240,
+          "atSeconds": 1438.57,
+          "sinceSeconds": 0.604
+        },
+        {
+          "phase": "decoding",
+          "step": 14,
+          "total": 240,
+          "atSeconds": 1439.184,
+          "sinceSeconds": 0.614
+        },
+        {
+          "phase": "decoding",
+          "step": 16,
+          "total": 240,
+          "atSeconds": 1439.778,
+          "sinceSeconds": 0.594
+        },
+        {
+          "phase": "decoding",
+          "step": 17,
+          "total": 240,
+          "atSeconds": 1440.874,
+          "sinceSeconds": 1.097
+        },
+        {
+          "phase": "decoding",
+          "step": 22,
+          "total": 240,
+          "atSeconds": 1441.427,
+          "sinceSeconds": 0.553
+        },
+        {
+          "phase": "decoding",
+          "step": 24,
+          "total": 240,
+          "atSeconds": 1442.071,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 26,
+          "total": 240,
+          "atSeconds": 1442.715,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 28,
+          "total": 240,
+          "atSeconds": 1443.359,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 30,
+          "total": 240,
+          "atSeconds": 1444.003,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 32,
+          "total": 240,
+          "atSeconds": 1444.648,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 33,
+          "total": 240,
+          "atSeconds": 1445.785,
+          "sinceSeconds": 1.137
+        },
+        {
+          "phase": "decoding",
+          "step": 38,
+          "total": 240,
+          "atSeconds": 1446.359,
+          "sinceSeconds": 0.574
+        },
+        {
+          "phase": "decoding",
+          "step": 40,
+          "total": 240,
+          "atSeconds": 1447.003,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 42,
+          "total": 240,
+          "atSeconds": 1447.648,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 44,
+          "total": 240,
+          "atSeconds": 1448.292,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 46,
+          "total": 240,
+          "atSeconds": 1448.936,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 48,
+          "total": 240,
+          "atSeconds": 1449.58,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 49,
+          "total": 240,
+          "atSeconds": 1450.706,
+          "sinceSeconds": 1.127
+        },
+        {
+          "phase": "decoding",
+          "step": 54,
+          "total": 240,
+          "atSeconds": 1451.28,
+          "sinceSeconds": 0.573
+        },
+        {
+          "phase": "decoding",
+          "step": 56,
+          "total": 240,
+          "atSeconds": 1451.924,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 58,
+          "total": 240,
+          "atSeconds": 1452.567,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 60,
+          "total": 240,
+          "atSeconds": 1453.221,
+          "sinceSeconds": 0.654
+        },
+        {
+          "phase": "decoding",
+          "step": 62,
+          "total": 240,
+          "atSeconds": 1453.865,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 64,
+          "total": 240,
+          "atSeconds": 1454.498,
+          "sinceSeconds": 0.634
+        },
+        {
+          "phase": "decoding",
+          "step": 65,
+          "total": 240,
+          "atSeconds": 1455.657,
+          "sinceSeconds": 1.158
+        },
+        {
+          "phase": "decoding",
+          "step": 72,
+          "total": 240,
+          "atSeconds": 1456.049,
+          "sinceSeconds": 0.393
+        },
+        {
+          "phase": "decoding",
+          "step": 75,
+          "total": 240,
+          "atSeconds": 1456.391,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 78,
+          "total": 240,
+          "atSeconds": 1456.733,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 81,
+          "total": 240,
+          "atSeconds": 1457.407,
+          "sinceSeconds": 0.674
+        },
+        {
+          "phase": "decoding",
+          "step": 86,
+          "total": 240,
+          "atSeconds": 1457.961,
+          "sinceSeconds": 0.554
+        },
+        {
+          "phase": "decoding",
+          "step": 88,
+          "total": 240,
+          "atSeconds": 1458.605,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 90,
+          "total": 240,
+          "atSeconds": 1459.249,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 92,
+          "total": 240,
+          "atSeconds": 1459.883,
+          "sinceSeconds": 0.634
+        },
+        {
+          "phase": "decoding",
+          "step": 94,
+          "total": 240,
+          "atSeconds": 1460.527,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 96,
+          "total": 240,
+          "atSeconds": 1461.161,
+          "sinceSeconds": 0.634
+        },
+        {
+          "phase": "decoding",
+          "step": 97,
+          "total": 240,
+          "atSeconds": 1462.307,
+          "sinceSeconds": 1.147
+        },
+        {
+          "phase": "decoding",
+          "step": 102,
+          "total": 240,
+          "atSeconds": 1462.891,
+          "sinceSeconds": 0.584
+        },
+        {
+          "phase": "decoding",
+          "step": 103,
+          "total": 240,
+          "atSeconds": 1463.233,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 104,
+          "total": 240,
+          "atSeconds": 1463.575,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 105,
+          "total": 240,
+          "atSeconds": 1463.907,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 106,
+          "total": 240,
+          "atSeconds": 1464.249,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 107,
+          "total": 240,
+          "atSeconds": 1464.591,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 108,
+          "total": 240,
+          "atSeconds": 1464.923,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 109,
+          "total": 240,
+          "atSeconds": 1465.265,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 110,
+          "total": 240,
+          "atSeconds": 1465.597,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 111,
+          "total": 240,
+          "atSeconds": 1465.94,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 112,
+          "total": 240,
+          "atSeconds": 1466.282,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 113,
+          "total": 240,
+          "atSeconds": 1467.469,
+          "sinceSeconds": 1.187
+        },
+        {
+          "phase": "decoding",
+          "step": 118,
+          "total": 240,
+          "atSeconds": 1468.073,
+          "sinceSeconds": 0.603
+        },
+        {
+          "phase": "decoding",
+          "step": 119,
+          "total": 240,
+          "atSeconds": 1468.405,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 120,
+          "total": 240,
+          "atSeconds": 1468.747,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 121,
+          "total": 240,
+          "atSeconds": 1469.079,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 122,
+          "total": 240,
+          "atSeconds": 1469.421,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 123,
+          "total": 240,
+          "atSeconds": 1469.763,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 124,
+          "total": 240,
+          "atSeconds": 1470.095,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 125,
+          "total": 240,
+          "atSeconds": 1470.437,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 126,
+          "total": 240,
+          "atSeconds": 1470.779,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 127,
+          "total": 240,
+          "atSeconds": 1471.112,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 128,
+          "total": 240,
+          "atSeconds": 1471.454,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 129,
+          "total": 240,
+          "atSeconds": 1472.651,
+          "sinceSeconds": 1.197
+        },
+        {
+          "phase": "decoding",
+          "step": 134,
+          "total": 240,
+          "atSeconds": 1473.255,
+          "sinceSeconds": 0.604
+        },
+        {
+          "phase": "decoding",
+          "step": 135,
+          "total": 240,
+          "atSeconds": 1473.588,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 136,
+          "total": 240,
+          "atSeconds": 1473.93,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 137,
+          "total": 240,
+          "atSeconds": 1474.262,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 138,
+          "total": 240,
+          "atSeconds": 1474.604,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 139,
+          "total": 240,
+          "atSeconds": 1474.946,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 140,
+          "total": 240,
+          "atSeconds": 1475.278,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 141,
+          "total": 240,
+          "atSeconds": 1475.62,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 142,
+          "total": 240,
+          "atSeconds": 1475.963,
+          "sinceSeconds": 0.343
+        },
+        {
+          "phase": "decoding",
+          "step": 143,
+          "total": 240,
+          "atSeconds": 1476.296,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 144,
+          "total": 240,
+          "atSeconds": 1476.638,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 145,
+          "total": 240,
+          "atSeconds": 1477.846,
+          "sinceSeconds": 1.208
+        },
+        {
+          "phase": "decoding",
+          "step": 152,
+          "total": 240,
+          "atSeconds": 1478.278,
+          "sinceSeconds": 0.432
+        },
+        {
+          "phase": "decoding",
+          "step": 155,
+          "total": 240,
+          "atSeconds": 1478.641,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 158,
+          "total": 240,
+          "atSeconds": 1479.003,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 161,
+          "total": 240,
+          "atSeconds": 1479.717,
+          "sinceSeconds": 0.714
+        },
+        {
+          "phase": "decoding",
+          "step": 167,
+          "total": 240,
+          "atSeconds": 1480.14,
+          "sinceSeconds": 0.423
+        },
+        {
+          "phase": "decoding",
+          "step": 170,
+          "total": 240,
+          "atSeconds": 1480.623,
+          "sinceSeconds": 0.483
+        },
+        {
+          "phase": "decoding",
+          "step": 173,
+          "total": 240,
+          "atSeconds": 1481.116,
+          "sinceSeconds": 0.493
+        },
+        {
+          "phase": "decoding",
+          "step": 176,
+          "total": 240,
+          "atSeconds": 1481.608,
+          "sinceSeconds": 0.493
+        },
+        {
+          "phase": "decoding",
+          "step": 177,
+          "total": 240,
+          "atSeconds": 1482.203,
+          "sinceSeconds": 0.594
+        },
+        {
+          "phase": "decoding",
+          "step": 183,
+          "total": 240,
+          "atSeconds": 1482.675,
+          "sinceSeconds": 0.473
+        },
+        {
+          "phase": "decoding",
+          "step": 185,
+          "total": 240,
+          "atSeconds": 1483.038,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 187,
+          "total": 240,
+          "atSeconds": 1483.39,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 189,
+          "total": 240,
+          "atSeconds": 1483.752,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 191,
+          "total": 240,
+          "atSeconds": 1484.104,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 193,
+          "total": 240,
+          "atSeconds": 1484.919,
+          "sinceSeconds": 0.815
+        },
+        {
+          "phase": "decoding",
+          "step": 199,
+          "total": 240,
+          "atSeconds": 1485.402,
+          "sinceSeconds": 0.483
+        },
+        {
+          "phase": "decoding",
+          "step": 201,
+          "total": 240,
+          "atSeconds": 1485.764,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 203,
+          "total": 240,
+          "atSeconds": 1486.116,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 205,
+          "total": 240,
+          "atSeconds": 1486.468,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 207,
+          "total": 240,
+          "atSeconds": 1486.83,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 209,
+          "total": 240,
+          "atSeconds": 1487.645,
+          "sinceSeconds": 0.815
+        },
+        {
+          "phase": "decoding",
+          "step": 215,
+          "total": 240,
+          "atSeconds": 1488.128,
+          "sinceSeconds": 0.483
+        },
+        {
+          "phase": "decoding",
+          "step": 217,
+          "total": 240,
+          "atSeconds": 1488.49,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 219,
+          "total": 240,
+          "atSeconds": 1488.842,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 221,
+          "total": 240,
+          "atSeconds": 1489.204,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 223,
+          "total": 240,
+          "atSeconds": 1489.557,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 225,
+          "total": 240,
+          "atSeconds": 1490.442,
+          "sinceSeconds": 0.885
+        },
+        {
+          "phase": "decoding",
+          "step": 235,
+          "total": 240,
+          "atSeconds": 1490.824,
+          "sinceSeconds": 0.382
+        },
+        {
+          "phase": "decoding",
+          "step": 240,
+          "total": 240,
+          "atSeconds": 1491.166,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "inference",
+          "step": 0,
+          "total": 0,
+          "atSeconds": 1494.561,
+          "sinceSeconds": 3.395
+        }
+      ]
+    },
+    {
+      "label": "warm-1",
+      "seconds": 478.03,
+      "peakVramMb": 2658,
+      "peakRssMb": 19691,
+      "output": "/tmp/opencode/wangp-poc/warm-1.mp4",
+      "bytes": 1730746,
+      "probe": {
+        "duration": 5.041667,
+        "width": 832,
+        "height": 480,
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "audioCodec": "aac",
+        "faststart": true
+      },
+      "phases": [
+        {
+          "phase": "encoding_text",
+          "step": 0,
+          "total": 0,
+          "atSeconds": 0.359,
+          "sinceSeconds": 0.359
+        },
+        {
+          "phase": "inference",
+          "step": 0,
+          "total": 10,
+          "atSeconds": 1.367,
+          "sinceSeconds": 1.007
+        },
+        {
+          "phase": "inference",
+          "step": 1,
+          "total": 10,
+          "atSeconds": 40.61,
+          "sinceSeconds": 39.243
+        },
+        {
+          "phase": "inference",
+          "step": 2,
+          "total": 10,
+          "atSeconds": 80.0,
+          "sinceSeconds": 39.39
+        },
+        {
+          "phase": "inference",
+          "step": 3,
+          "total": 10,
+          "atSeconds": 119.453,
+          "sinceSeconds": 39.452
+        },
+        {
+          "phase": "inference",
+          "step": 4,
+          "total": 10,
+          "atSeconds": 158.966,
+          "sinceSeconds": 39.513
+        },
+        {
+          "phase": "inference",
+          "step": 5,
+          "total": 10,
+          "atSeconds": 198.47,
+          "sinceSeconds": 39.505
+        },
+        {
+          "phase": "inference",
+          "step": 6,
+          "total": 10,
+          "atSeconds": 238.031,
+          "sinceSeconds": 39.56
+        },
+        {
+          "phase": "inference",
+          "step": 7,
+          "total": 10,
+          "atSeconds": 277.572,
+          "sinceSeconds": 39.542
+        },
+        {
+          "phase": "inference",
+          "step": 8,
+          "total": 10,
+          "atSeconds": 317.107,
+          "sinceSeconds": 39.535
+        },
+        {
+          "phase": "inference",
+          "step": 9,
+          "total": 10,
+          "atSeconds": 356.669,
+          "sinceSeconds": 39.562
+        },
+        {
+          "phase": "decoding",
+          "step": 10,
+          "total": 10,
+          "atSeconds": 396.212,
+          "sinceSeconds": 39.543
+        },
+        {
+          "phase": "decoding",
+          "step": 0,
+          "total": 124,
+          "atSeconds": 403.564,
+          "sinceSeconds": 7.352
+        },
+        {
+          "phase": "decoding",
+          "step": 9,
+          "total": 124,
+          "atSeconds": 403.957,
+          "sinceSeconds": 0.393
+        },
+        {
+          "phase": "decoding",
+          "step": 12,
+          "total": 124,
+          "atSeconds": 404.309,
+          "sinceSeconds": 0.353
+        },
+        {
+          "phase": "decoding",
+          "step": 15,
+          "total": 124,
+          "atSeconds": 404.672,
+          "sinceSeconds": 0.363
+        },
+        {
+          "phase": "decoding",
+          "step": 18,
+          "total": 124,
+          "atSeconds": 405.024,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 21,
+          "total": 124,
+          "atSeconds": 405.386,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 24,
+          "total": 124,
+          "atSeconds": 405.748,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 27,
+          "total": 124,
+          "atSeconds": 406.101,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 30,
+          "total": 124,
+          "atSeconds": 406.463,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 33,
+          "total": 124,
+          "atSeconds": 406.815,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 36,
+          "total": 124,
+          "atSeconds": 407.177,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 39,
+          "total": 124,
+          "atSeconds": 407.529,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 42,
+          "total": 124,
+          "atSeconds": 407.891,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 45,
+          "total": 124,
+          "atSeconds": 408.243,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 48,
+          "total": 124,
+          "atSeconds": 408.605,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 51,
+          "total": 124,
+          "atSeconds": 408.967,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 54,
+          "total": 124,
+          "atSeconds": 409.32,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 57,
+          "total": 124,
+          "atSeconds": 409.682,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 60,
+          "total": 124,
+          "atSeconds": 410.044,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 63,
+          "total": 124,
+          "atSeconds": 410.406,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 66,
+          "total": 124,
+          "atSeconds": 410.758,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 69,
+          "total": 124,
+          "atSeconds": 411.12,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 72,
+          "total": 124,
+          "atSeconds": 411.483,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 75,
+          "total": 124,
+          "atSeconds": 411.835,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 78,
+          "total": 124,
+          "atSeconds": 412.198,
+          "sinceSeconds": 0.363
+        },
+        {
+          "phase": "decoding",
+          "step": 81,
+          "total": 124,
+          "atSeconds": 412.55,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 84,
+          "total": 124,
+          "atSeconds": 412.903,
+          "sinceSeconds": 0.353
+        },
+        {
+          "phase": "decoding",
+          "step": 87,
+          "total": 124,
+          "atSeconds": 413.266,
+          "sinceSeconds": 0.363
+        },
+        {
+          "phase": "decoding",
+          "step": 90,
+          "total": 124,
+          "atSeconds": 413.628,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 93,
+          "total": 124,
+          "atSeconds": 413.981,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 96,
+          "total": 124,
+          "atSeconds": 414.343,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 99,
+          "total": 124,
+          "atSeconds": 414.695,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 102,
+          "total": 124,
+          "atSeconds": 415.058,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 105,
+          "total": 124,
+          "atSeconds": 415.41,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 108,
+          "total": 124,
+          "atSeconds": 415.772,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 111,
+          "total": 124,
+          "atSeconds": 416.124,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 114,
+          "total": 124,
+          "atSeconds": 416.486,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 117,
+          "total": 124,
+          "atSeconds": 416.849,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 120,
+          "total": 124,
+          "atSeconds": 417.211,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 123,
+          "total": 124,
+          "atSeconds": 417.563,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 124,
+          "total": 124,
+          "atSeconds": 417.906,
+          "sinceSeconds": 0.343
+        },
+        {
+          "phase": "decoding",
+          "step": 1,
+          "total": 240,
+          "atSeconds": 418.329,
+          "sinceSeconds": 0.423
+        },
+        {
+          "phase": "decoding",
+          "step": 6,
+          "total": 240,
+          "atSeconds": 418.741,
+          "sinceSeconds": 0.413
+        },
+        {
+          "phase": "decoding",
+          "step": 8,
+          "total": 240,
+          "atSeconds": 419.345,
+          "sinceSeconds": 0.603
+        },
+        {
+          "phase": "decoding",
+          "step": 10,
+          "total": 240,
+          "atSeconds": 419.958,
+          "sinceSeconds": 0.614
+        },
+        {
+          "phase": "decoding",
+          "step": 12,
+          "total": 240,
+          "atSeconds": 420.562,
+          "sinceSeconds": 0.604
+        },
+        {
+          "phase": "decoding",
+          "step": 14,
+          "total": 240,
+          "atSeconds": 421.176,
+          "sinceSeconds": 0.614
+        },
+        {
+          "phase": "decoding",
+          "step": 16,
+          "total": 240,
+          "atSeconds": 421.78,
+          "sinceSeconds": 0.604
+        },
+        {
+          "phase": "decoding",
+          "step": 17,
+          "total": 240,
+          "atSeconds": 422.877,
+          "sinceSeconds": 1.097
+        },
+        {
+          "phase": "decoding",
+          "step": 22,
+          "total": 240,
+          "atSeconds": 423.43,
+          "sinceSeconds": 0.553
+        },
+        {
+          "phase": "decoding",
+          "step": 24,
+          "total": 240,
+          "atSeconds": 424.074,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 26,
+          "total": 240,
+          "atSeconds": 424.728,
+          "sinceSeconds": 0.654
+        },
+        {
+          "phase": "decoding",
+          "step": 28,
+          "total": 240,
+          "atSeconds": 425.372,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 30,
+          "total": 240,
+          "atSeconds": 426.016,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 32,
+          "total": 240,
+          "atSeconds": 426.66,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 33,
+          "total": 240,
+          "atSeconds": 427.807,
+          "sinceSeconds": 1.147
+        },
+        {
+          "phase": "decoding",
+          "step": 38,
+          "total": 240,
+          "atSeconds": 428.381,
+          "sinceSeconds": 0.573
+        },
+        {
+          "phase": "decoding",
+          "step": 40,
+          "total": 240,
+          "atSeconds": 429.025,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 42,
+          "total": 240,
+          "atSeconds": 429.669,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 44,
+          "total": 240,
+          "atSeconds": 430.323,
+          "sinceSeconds": 0.654
+        },
+        {
+          "phase": "decoding",
+          "step": 46,
+          "total": 240,
+          "atSeconds": 430.967,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 48,
+          "total": 240,
+          "atSeconds": 431.611,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 49,
+          "total": 240,
+          "atSeconds": 432.75,
+          "sinceSeconds": 1.139
+        },
+        {
+          "phase": "decoding",
+          "step": 54,
+          "total": 240,
+          "atSeconds": 433.323,
+          "sinceSeconds": 0.573
+        },
+        {
+          "phase": "decoding",
+          "step": 56,
+          "total": 240,
+          "atSeconds": 433.967,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 58,
+          "total": 240,
+          "atSeconds": 434.611,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 60,
+          "total": 240,
+          "atSeconds": 435.265,
+          "sinceSeconds": 0.654
+        },
+        {
+          "phase": "decoding",
+          "step": 62,
+          "total": 240,
+          "atSeconds": 435.91,
+          "sinceSeconds": 0.645
+        },
+        {
+          "phase": "decoding",
+          "step": 64,
+          "total": 240,
+          "atSeconds": 436.554,
+          "sinceSeconds": 0.645
+        },
+        {
+          "phase": "decoding",
+          "step": 65,
+          "total": 240,
+          "atSeconds": 437.703,
+          "sinceSeconds": 1.149
+        },
+        {
+          "phase": "decoding",
+          "step": 72,
+          "total": 240,
+          "atSeconds": 438.106,
+          "sinceSeconds": 0.403
+        },
+        {
+          "phase": "decoding",
+          "step": 75,
+          "total": 240,
+          "atSeconds": 438.448,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 78,
+          "total": 240,
+          "atSeconds": 438.79,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 81,
+          "total": 240,
+          "atSeconds": 439.464,
+          "sinceSeconds": 0.674
+        },
+        {
+          "phase": "decoding",
+          "step": 86,
+          "total": 240,
+          "atSeconds": 440.018,
+          "sinceSeconds": 0.553
+        },
+        {
+          "phase": "decoding",
+          "step": 88,
+          "total": 240,
+          "atSeconds": 440.661,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 90,
+          "total": 240,
+          "atSeconds": 441.305,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 92,
+          "total": 240,
+          "atSeconds": 441.949,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 94,
+          "total": 240,
+          "atSeconds": 442.593,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 96,
+          "total": 240,
+          "atSeconds": 443.237,
+          "sinceSeconds": 0.644
+        },
+        {
+          "phase": "decoding",
+          "step": 97,
+          "total": 240,
+          "atSeconds": 444.385,
+          "sinceSeconds": 1.148
+        },
+        {
+          "phase": "decoding",
+          "step": 102,
+          "total": 240,
+          "atSeconds": 444.968,
+          "sinceSeconds": 0.583
+        },
+        {
+          "phase": "decoding",
+          "step": 103,
+          "total": 240,
+          "atSeconds": 445.31,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 104,
+          "total": 240,
+          "atSeconds": 445.642,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 105,
+          "total": 240,
+          "atSeconds": 445.984,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 106,
+          "total": 240,
+          "atSeconds": 446.326,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 107,
+          "total": 240,
+          "atSeconds": 446.668,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 108,
+          "total": 240,
+          "atSeconds": 447.01,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 109,
+          "total": 240,
+          "atSeconds": 447.342,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 110,
+          "total": 240,
+          "atSeconds": 447.684,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 111,
+          "total": 240,
+          "atSeconds": 448.026,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 112,
+          "total": 240,
+          "atSeconds": 448.368,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 113,
+          "total": 240,
+          "atSeconds": 449.566,
+          "sinceSeconds": 1.198
+        },
+        {
+          "phase": "decoding",
+          "step": 118,
+          "total": 240,
+          "atSeconds": 450.16,
+          "sinceSeconds": 0.594
+        },
+        {
+          "phase": "decoding",
+          "step": 119,
+          "total": 240,
+          "atSeconds": 450.502,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 120,
+          "total": 240,
+          "atSeconds": 450.844,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 121,
+          "total": 240,
+          "atSeconds": 451.186,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 122,
+          "total": 240,
+          "atSeconds": 451.528,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 123,
+          "total": 240,
+          "atSeconds": 451.86,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 124,
+          "total": 240,
+          "atSeconds": 452.203,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 125,
+          "total": 240,
+          "atSeconds": 452.545,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 126,
+          "total": 240,
+          "atSeconds": 452.887,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 127,
+          "total": 240,
+          "atSeconds": 453.219,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 128,
+          "total": 240,
+          "atSeconds": 453.561,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 129,
+          "total": 240,
+          "atSeconds": 454.759,
+          "sinceSeconds": 1.198
+        },
+        {
+          "phase": "decoding",
+          "step": 134,
+          "total": 240,
+          "atSeconds": 455.363,
+          "sinceSeconds": 0.604
+        },
+        {
+          "phase": "decoding",
+          "step": 135,
+          "total": 240,
+          "atSeconds": 455.695,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 136,
+          "total": 240,
+          "atSeconds": 456.037,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 137,
+          "total": 240,
+          "atSeconds": 456.379,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 138,
+          "total": 240,
+          "atSeconds": 456.721,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 139,
+          "total": 240,
+          "atSeconds": 457.063,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 140,
+          "total": 240,
+          "atSeconds": 457.395,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 141,
+          "total": 240,
+          "atSeconds": 457.737,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 142,
+          "total": 240,
+          "atSeconds": 458.079,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 143,
+          "total": 240,
+          "atSeconds": 458.421,
+          "sinceSeconds": 0.342
+        },
+        {
+          "phase": "decoding",
+          "step": 144,
+          "total": 240,
+          "atSeconds": 458.753,
+          "sinceSeconds": 0.332
+        },
+        {
+          "phase": "decoding",
+          "step": 145,
+          "total": 240,
+          "atSeconds": 459.971,
+          "sinceSeconds": 1.217
+        },
+        {
+          "phase": "decoding",
+          "step": 152,
+          "total": 240,
+          "atSeconds": 460.403,
+          "sinceSeconds": 0.432
+        },
+        {
+          "phase": "decoding",
+          "step": 155,
+          "total": 240,
+          "atSeconds": 460.775,
+          "sinceSeconds": 0.372
+        },
+        {
+          "phase": "decoding",
+          "step": 158,
+          "total": 240,
+          "atSeconds": 461.138,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 161,
+          "total": 240,
+          "atSeconds": 461.852,
+          "sinceSeconds": 0.714
+        },
+        {
+          "phase": "decoding",
+          "step": 167,
+          "total": 240,
+          "atSeconds": 462.274,
+          "sinceSeconds": 0.423
+        },
+        {
+          "phase": "decoding",
+          "step": 170,
+          "total": 240,
+          "atSeconds": 462.768,
+          "sinceSeconds": 0.494
+        },
+        {
+          "phase": "decoding",
+          "step": 173,
+          "total": 240,
+          "atSeconds": 463.251,
+          "sinceSeconds": 0.483
+        },
+        {
+          "phase": "decoding",
+          "step": 176,
+          "total": 240,
+          "atSeconds": 463.744,
+          "sinceSeconds": 0.493
+        },
+        {
+          "phase": "decoding",
+          "step": 177,
+          "total": 240,
+          "atSeconds": 464.348,
+          "sinceSeconds": 0.604
+        },
+        {
+          "phase": "decoding",
+          "step": 183,
+          "total": 240,
+          "atSeconds": 464.821,
+          "sinceSeconds": 0.473
+        },
+        {
+          "phase": "decoding",
+          "step": 185,
+          "total": 240,
+          "atSeconds": 465.173,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 187,
+          "total": 240,
+          "atSeconds": 465.535,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 189,
+          "total": 240,
+          "atSeconds": 465.888,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 191,
+          "total": 240,
+          "atSeconds": 466.25,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 193,
+          "total": 240,
+          "atSeconds": 467.065,
+          "sinceSeconds": 0.815
+        },
+        {
+          "phase": "decoding",
+          "step": 199,
+          "total": 240,
+          "atSeconds": 467.557,
+          "sinceSeconds": 0.493
+        },
+        {
+          "phase": "decoding",
+          "step": 201,
+          "total": 240,
+          "atSeconds": 467.91,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 203,
+          "total": 240,
+          "atSeconds": 468.272,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 205,
+          "total": 240,
+          "atSeconds": 468.624,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 207,
+          "total": 240,
+          "atSeconds": 468.986,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 209,
+          "total": 240,
+          "atSeconds": 469.801,
+          "sinceSeconds": 0.815
+        },
+        {
+          "phase": "decoding",
+          "step": 215,
+          "total": 240,
+          "atSeconds": 470.284,
+          "sinceSeconds": 0.483
+        },
+        {
+          "phase": "decoding",
+          "step": 217,
+          "total": 240,
+          "atSeconds": 470.647,
+          "sinceSeconds": 0.363
+        },
+        {
+          "phase": "decoding",
+          "step": 219,
+          "total": 240,
+          "atSeconds": 470.999,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 221,
+          "total": 240,
+          "atSeconds": 471.362,
+          "sinceSeconds": 0.362
+        },
+        {
+          "phase": "decoding",
+          "step": 223,
+          "total": 240,
+          "atSeconds": 471.714,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 225,
+          "total": 240,
+          "atSeconds": 472.549,
+          "sinceSeconds": 0.835
+        },
+        {
+          "phase": "decoding",
+          "step": 234,
+          "total": 240,
+          "atSeconds": 472.901,
+          "sinceSeconds": 0.352
+        },
+        {
+          "phase": "decoding",
+          "step": 240,
+          "total": 240,
+          "atSeconds": 473.294,
+          "sinceSeconds": 0.392
+        },
+        {
+          "phase": "inference",
+          "step": 0,
+          "total": 0,
+          "atSeconds": 475.483,
+          "sinceSeconds": 2.189
+        }
+      ]
+    }
+  ]
+}
