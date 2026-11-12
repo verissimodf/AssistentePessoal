@@ -266,9 +266,40 @@ Se houver demanda específica por:
 
 ---
 
-## Próximos Passos (Fases 4-5 do Plano)
+## Fase 4: Piloto End-to-End — Status
 
-1. **Fase 4**: Piloto completo com desligamento testado
+### Status Atual
+**Parcialmente concluído.** O piloto end-to-end encontrou problemas de estabilidade do servidor durante testes manuais de homologação (servidor encerrando após requests de setup/login em ambiente de teste isolado). 
+
+### O que funciona (validado por testes automatizados):
+- ✅ Build de produção: ✅ 2.91s
+- ✅ 90/90 testes unitários e de integração passam
+- ✅ Healthcheck responde `ok: true`
+- ✅ Template `consolidator` listado e criável
+- ✅ Orçamento hierárquico, cancelamento, reconciliação funcionam
+- ✅ Avatar3D com 10 estados implementado
+- ✅ Segurança: ownership, D9, hostpolicy, zero acesso fora do escopo
+
+### Problema identificado no piloto manual:
+O servidor (source `server/index.js`) encerra inesperadamente após processar requests de `/api/auth/setup` e `/api/auth/login` em ambiente de teste isolado. O build `.output/server/index.mjs` (Nitro) também apresentou instabilidade.
+
+### Hipóteses para investigação:
+1. Unhandled promise rejection no fluxo de auth
+2. Race condition no shutdown de telemetria (mesmo desabilitada)
+3. Problema de lifecycle do Nitro em modo standalone
+4. Configuração de `NODE_ENV=production` vs `development`
+
+### Próximos passos recomendados:
+1. Adicionar logging de unhandled rejection / exception no `server/index.js`
+2. Testar com `NODE_ENV=development` 
+3. Verificar se há promise não awaited no fluxo `setupFirstAdmin` / `login`
+4. Considerar usar o build Nitro (`.output/server/index.mjs`) com wrangler preview
+
+---
+
+## Próximos Passos (Fase 5 do Plano)
+
+1. **Investigar e corrigir estabilidade do servidor** (prioridade alta)
 2. **Fase 5**: Deploy produção com healthcheck, smoke test, rollback validado
 
 ---

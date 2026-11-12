@@ -104,6 +104,11 @@ const IGNORED_OUTGOING_HOSTS = new Set([
 
 export async function initTelemetry() {
   if (initialized) return;
+  // Permite desativar telemetria via OTEL_ENABLED=false ou endpoint vazio
+  if (process.env.OTEL_ENABLED === "false" || !otlpEndpoint) {
+    console.log("[telemetry] OpenTelemetry desativado via configuração");
+    return;
+  }
   try {
     const ok = await loadOtelModules();
     if (!ok) {
