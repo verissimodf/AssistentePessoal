@@ -28,20 +28,34 @@ let server, base;
 let ana = {},
   bia = {};
 let ANA = null; // principal real da primeira admin (para chamadas diretas do engine)
-const req = (path, { method = "GET", body, cookie, csrf, origin = ORIGIN } = {}) =>
-  fetch(base + path, {
-    method,
-    headers: {
-      ...(origin ? { origin } : {}),
-      ...(body !== undefined ? { "content-type": "application/json" } : {}),
-      ...(cookie ? { cookie } : {}),
-      ...(csrf ? { "x-jarvis-csrf": csrf } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+const req = async (path, { method = "GET", body, cookie, csrf, origin = ORIGIN } = {}, retries = 2) => {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fetch(base + path, {
+        method,
+        headers: {
+          connection: "close",
+          ...(origin ? { origin } : {}),
+          ...(body !== undefined ? { "content-type": "application/json" } : {}),
+          ...(cookie ? { cookie } : {}),
+          ...(csrf ? { "x-jarvis-csrf": csrf } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 100 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+};
 
 before(async () => {
   server = createApp();
+  server.keepAliveTimeout = 60000;
+  server.headersTimeout = 65000;
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
   auth.setupFirstAdmin({ token: auth.ensureBootstrap().token, username: "ana", password: PW });
