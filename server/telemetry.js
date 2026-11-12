@@ -175,36 +175,183 @@ export async function shutdownTelemetry() {
   }
 }
 
+const SENSITIVE_ATTR_TOKENS = new Set([
+  "prompt",
+  "content",
+  "message",
+  "messages",
+  "body",
+  "input",
+  "output",
+  "reply",
+  "reasoning",
+  "token",
+  "secret",
+  "password",
+  "authorization",
+  "apikey",
+  "key",
+  "cookie",
+  "email",
+  "user",
+  "url",
+  "baseurl",
+  "header",
+  "headers",
+  "credential",
+  "credentials",
+  "query",
+]);
+
+function isSensitiveAttrKey(key) {
+  const normalized = String(key || "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase();
+  return normalized
+    .split(/[.\-_:\/]+/)
+    .filter(Boolean)
+    .some((part) => SENSITIVE_ATTR_TOKENS.has(part));
+}
+
+function redactPiiString(value, maxLen = 200) {
+  const cleaned = String(value ?? "")
+    .replace(/\bhttps?:\/\/[^\s"'`<>]+/gi, "[redacted-url]")
+    .replace(/\benc:[^\s"'`<>]+/gi, "[redacted-enc]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]")
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, "[redacted-token]")
+    .replace(/\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b/gi, "[redacted-email]");
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen)}…` : cleaned;
+}
+
+/** Sanitiza mensagens de erro antes de enviá-las a spans ou telemetria. */
+export function sanitizeErrorMessage(err) {
+  if (err === null || err === undefined) return "";
+  const raw = err instanceof Error ? err.message : String(err);
+  return redactPiiString(raw, 240);
+}
+
+/** Remove chaves de conteúdo/segredo/PII e higieniza strings para atributos de span sem PII. */
+export function sanitizeAttributes(attributes) {
+  const out = {};
+  if (!attributes || typeof attributes !== "object" || Array.isArray(attributes)) return out;
+  for (const [key, val] of Object.entries(attributes)) {
+    if (!key || isSensitiveAttrKey(key)) continue;
+    if (typeof val === "string") {
+      out[key] = redactPiiString(val, 200);
+    } else if (typeof val === "number") {
+      if (Number.isFinite(val)) out[key] = val;
+    } else if (typeof val === "boolean" || val === null) {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+let spanObserverForTest = null;
+/** Hook opcional somente para testes verificarem atributos e status sanitizados em spans. */
+export function __setSpanObserverForTest(fn) {
+  spanObserverForTest = typeof fn === "function" ? fn : null;
+}
+
+function wrapSpan(rawSpan, name, initialAttrs) {
+  const captured = {
+    name,
+    attributes: { ...initialAttrs },
+    events: [],
+    status: null,
+  };
+  let ended = false;
+  const emitObserved = () => {
+    if (ended) return;
+    ended = true;
+    if (spanObserverForTest) {
+      try {
+        spanObserverForTest(JSON.parse(JSON.stringify(captured)));
+      } catch {
+        // observador de teste não pode afetar o fluxo real
+      }
+    }
+  };
+  return {
+    setAttribute(key, value) {
+      const safe = sanitizeAttributes({ [key]: value });
+      if (Object.prototype.hasOwnProperty.call(safe, key)) {
+        captured.attributes[key] = safe[key];
+        rawSpan?.setAttribute?.(key, safe[key]);
+      }
+    },
+    setAttributes(attrs) {
+      const safe = sanitizeAttributes(attrs);
+      Object.assign(captured.attributes, safe);
+      if (Object.keys(safe).length) rawSpan?.setAttributes?.(safe);
+    },
+    addEvent(eventName, eventAttrs) {
+      const safeName = redactPiiString(eventName, 120);
+      const safeAttrs = sanitizeAttributes(eventAttrs);
+      captured.events.push({ name: safeName, attributes: safeAttrs });
+      rawSpan?.addEvent?.(safeName, safeAttrs);
+    },
+    setStatus(status) {
+      const safeStatus =
+        status && typeof status === "object"
+          ? {
+              ...status,
+              ...(status.message !== undefined
+                ? { message: sanitizeErrorMessage(status.message) }
+                : {}),
+            }
+          : status;
+      captured.status = safeStatus;
+      rawSpan?.setStatus?.(safeStatus);
+    },
+    recordException(err) {
+      const msg = sanitizeErrorMessage(err);
+      captured.events.push({ name: "exception", attributes: { "exception.message": msg } });
+      rawSpan?.recordException?.(new Error(msg));
+    },
+    end() {
+      emitObserved();
+      rawSpan?.end?.();
+    },
+  };
+}
+
+function runWithWrappedSpan(rawSpan, name, safeAttrs, fn) {
+  const span = wrapSpan(rawSpan, name, safeAttrs);
+  try {
+    const result = fn(span);
+    if (result && typeof result.then === "function") {
+      return result
+        .then((r) => {
+          span.setStatus({ code: 0 });
+          span.end();
+          return r;
+        })
+        .catch((err) => {
+          span.recordException(err);
+          span.setStatus({ code: 2, message: sanitizeErrorMessage(err) });
+          span.end();
+          throw err;
+        });
+    }
+    span.setStatus({ code: 0 });
+    span.end();
+    return result;
+  } catch (err) {
+    span.recordException(err);
+    span.setStatus({ code: 2, message: sanitizeErrorMessage(err) });
+    span.end();
+    throw err;
+  }
+}
+
 export function createSpan(name, fn, attributes = {}) {
+  const safeAttrs = sanitizeAttributes(attributes);
   if (!initialized || !traceApi) {
-    return fn({ end: () => {}, setStatus: () => {}, recordException: () => {} });
+    return runWithWrappedSpan(null, name, safeAttrs, fn);
   }
   const tracer = traceApi.getTracer("jarvis");
-  return tracer.startActiveSpan(name, { attributes }, (span) => {
-    try {
-      const result = fn(span);
-      if (result && typeof result.then === "function") {
-        return result
-          .then((r) => {
-            span.setStatus({ code: 0 });
-            span.end();
-            return r;
-          })
-          .catch((err) => {
-            span.recordException(err);
-            span.setStatus({ code: 2, message: err.message });
-            span.end();
-            throw err;
-          });
-      }
-      span.setStatus({ code: 0 });
-      span.end();
-      return result;
-    } catch (err) {
-      span.recordException(err);
-      span.setStatus({ code: 2, message: err.message });
-      span.end();
-      throw err;
-    }
-  });
+  return tracer.startActiveSpan(name, { attributes: safeAttrs }, (rawSpan) =>
+    runWithWrappedSpan(rawSpan, name, safeAttrs, fn),
+  );
 }

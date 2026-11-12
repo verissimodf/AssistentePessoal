@@ -2887,7 +2887,66 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
   },
   {
     version: 35,
-    name: "estúdio: jobs de vídeo WanGP e proveniência do clipe em studio_assets",
+        name: "router_ema_feedback: perfis EMA e feedback do roteador por administrador (A2b)",
+    sql: `
+CREATE TABLE IF NOT EXISTS router_param_profiles (
+  admin_id TEXT NOT NULL REFERENCES admins(id),
+  subprofile TEXT NOT NULL,
+  ema_temperature REAL NOT NULL,
+  ema_top_p REAL NOT NULL,
+  sample_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (admin_id, subprofile)
+);
+CREATE TABLE IF NOT EXISTS router_feedback_events (
+  id TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL REFERENCES admins(id),
+  conversation_id TEXT,
+  message_id TEXT,
+  subprofile TEXT NOT NULL,
+  rating INTEGER NOT NULL CHECK (rating IN (-1, 1)),
+  temperature REAL NOT NULL,
+  top_p REAL NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_router_feedback_admin ON router_feedback_events(admin_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_router_feedback_msg ON router_feedback_events(admin_id, message_id);
+`,
+    expect: [
+      {
+        table: "router_param_profiles",
+        type: "table",
+        columns: [
+          "admin_id",
+          "subprofile",
+          "ema_temperature",
+          "ema_top_p",
+          "sample_count",
+          "updated_at",
+        ],
+        primaryKey: ["admin_id", "subprofile"],
+      },
+      {
+        table: "router_feedback_events",
+        type: "table",
+        columns: [
+          "id",
+          "admin_id",
+          "conversation_id",
+          "message_id",
+          "subprofile",
+          "rating",
+          "temperature",
+          "top_p",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+    ],
+  },
+  {
+    version: 36,
+        name: "estúdio: jobs de vídeo WanGP e proveniência do clipe em studio_assets",
     sql: (db) => {
       // SQLite não altera CHECK: `ownership` é reconstruída copiando as linhas, como na v34.
       const hasOwnership = !!db
@@ -2895,7 +2954,7 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
         .get();
       const ownershipCopy = hasOwnership
         ? `INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin)
-           SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v35;`
+           SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v36;`
         : "";
       const hasAssets = !!db
         .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='studio_assets'")
@@ -2939,7 +2998,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_studio_assets_video_job
 
 ${hasOwnership ? "DROP TRIGGER IF EXISTS trg_ownership_immutable;" : ""}
 ${hasOwnership ? "DROP INDEX IF EXISTS idx_ownership_owner;" : ""}
-${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v35;" : ""}
+${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v36;" : ""}
 CREATE TABLE ownership (
   resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','kh_library','kh_notebook','kh_source','wf_definition','wf_run','wf_policy','research_project','learn_project','ci_session','ci_procedure','mm_session','pr_rule','if_integration','cal_account','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job')),
   resource_id TEXT NOT NULL,
@@ -2949,7 +3008,7 @@ CREATE TABLE ownership (
   PRIMARY KEY (resource_type, resource_id)
 );
 ${ownershipCopy}
-${hasOwnership ? "DROP TABLE ownership_v35;" : ""}
+${hasOwnership ? "DROP TABLE ownership_v36;" : ""}
 CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);
 CREATE TRIGGER trg_ownership_immutable BEFORE UPDATE ON ownership
 BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;

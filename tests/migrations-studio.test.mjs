@@ -7,7 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { migrate, MIGRATIONS } = await import("../server/migrations.js");
+const { migrate, MIGRATIONS, targetVersion } = await import("../server/migrations.js");
 
 test("v33 → v34 preserva conexões OAuth e cria studio/social", () => {
   const dir = mkdtempSync(join(tmpdir(), "jarvis-mig34-"));

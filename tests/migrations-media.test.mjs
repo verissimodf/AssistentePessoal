@@ -6,7 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { migrate, MIGRATIONS } = await import("../server/migrations.js");
+const { migrate, MIGRATIONS, targetVersion } = await import("../server/migrations.js");
 
 test("v32 → v33 preserva ownership e cria media_tasks/tutorial_jobs", () => {
   const dir = mkdtempSync(join(tmpdir(), "jarvis-mig33-"));
