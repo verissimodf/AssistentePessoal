@@ -1,0 +1,12 @@
+{
+  "model_type": "k6_lite_distill",
+  "prompt": "Plano médio, luz suave de fim de tarde; o farol gira lentamente enquanto as ondas quebram. Som de vento e mar.",
+  "negative_prompt": "",
+  "resolution": "832x480",
+  "video_length": "5s",
+  "force_fps": "24",
+  "num_inference_steps": 10,
+  "image_prompt_type": "S",
+  "image_start": "/caminho/absoluto/para/referencia.png",
+  "seed": -1
+}

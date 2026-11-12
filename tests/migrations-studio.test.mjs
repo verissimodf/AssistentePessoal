@@ -29,9 +29,9 @@ test("v33 → v34 preserva conexões OAuth e cria studio/social", () => {
       "INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin) VALUES ('integration_connection','c-1','adm-34',?,'created')",
     ).run(at);
 
-    const result = migrate(db, dir);
-    assert.ok(result.to >= 35);
-    assert.equal(result.to, targetVersion());
+    // Alvo explícito: este teste cobre a v34; versões posteriores têm teste próprio.
+    const result = migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 34) });
+    assert.equal(result.to, 34);
     const conn = db.prepare("SELECT * FROM oauth_connections WHERE id='c-1'").get();
     assert.equal(conn.email, "a@b.test");
     assert.equal(conn.account_label, "a@b.test", "conexões antigas ganham label = e-mail");

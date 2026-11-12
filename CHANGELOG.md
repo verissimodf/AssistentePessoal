@@ -2,6 +2,19 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [1.12.0] — 2026-11-12
+
+### Feature — Estúdio: imagem para vídeo com WanGP (MVP)
+
+- **Provedor local opcional**: worker Python (`wangp-worker/`) com health/readiness, catálogo fechado, submit idempotente, progresso por fase/passo, cancelamento cooperativo e recuperação por recibo.
+- **API e persistência**: migração **v35** (`studio_video_jobs`, `studio_assets.video_job_id` único, CHECK de `ownership` com `studio_video_job`); rotas `media:read`/`media:generate` com ownership, idempotência (409 em conteúdo divergente) e reconciliação no boot sem duplicar job/inferência/ativo.
+- **Importação validada**: MP4 H.264/`yuv420p`/faststart/AAC, FFprobe, SHA-256 e proveniência (preset, modelo, seed, referência); falha fechada fora do envelope.
+- **Estúdio**: modo “Imagem para vídeo”, seleção de imagem própria **ou upload de foto do dispositivo** (PNG/JPEG/WebP até 25 MB, normalizada para PNG sem metadados, lado ≤ 2048 px, dedupe por SHA-256 e ownership), preset, prompt, seed, progresso, player autenticado, “Usar na edição” (corte em executor confinado) e download; o fluxo de imagem/publicação D9 permanece.
+- **GPU**: slot único compartilhado entre imagem e vídeo (`server/gpu-slot.js`); timeouts ampliados para o job frio (`WANGP_TIMEOUT_MS=2400000`, `WANGP_JOB_TIMEOUT=2100`) e limite aplicado dentro do worker. Falha transitória de poll não mata mais a inferência (6 tentativas com backoff; 404 continua `interrupted`).
+- **Homologação real**: inferência executada em RTX 3050 6 GB (Kandinsky 6 Lite int8, 832×480/5 s/10 passos): frio 25m05s, quente 7m58s, pico de 2,6 GB de VRAM e 19,5 GB de RAM; voz XTTS segue funcionando (21,4 s durante o carregamento). Relatório em `wangp-worker/docs/homologacao-2026-11-11.json`.
+- **Docker real**: `wangp-worker/Dockerfile.real` (PyTorch cu130 + requirements do WanGP), perfil `wangp` usando código/pesos montados somente leitura e volume para `ffmpeg_bins`.
+- **Docs**: `docs/ESTUDIO_E_SOCIAL.md` (habilitar/desabilitar, desempenho, licença) e `docs/HOMOLOGACAO-WANGP.md` (inventário, medições reais, riscos e reprodução).
+
 ## [1.11.0] — 2026-10-31
 
 ### Segurança — Auditoria Completa e Remediação
