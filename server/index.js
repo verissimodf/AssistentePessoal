@@ -3537,7 +3537,7 @@ export function createApp(opts = {}) {
     peerDenied.set(ip, { at: now, n: 0 });
   }
 
-  return createServer(async (req, res) => {
+  const srv = createServer(async (req, res) => {
     const origin = req.headers.origin;
     if (!(await peerAllowed(req.socket.remoteAddress))) {
       notePeerDenied(req.socket.remoteAddress);
@@ -3676,6 +3676,9 @@ export function createApp(opts = {}) {
       return send(res, 500, { error: "internal_error" }, origin);
     }
   });
+  srv.keepAliveTimeout = 60_000;
+  srv.headersTimeout = 65_000;
+  return srv;
 }
 
 // ---------- main ----------

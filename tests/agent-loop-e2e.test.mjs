@@ -15,6 +15,14 @@ import { join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "jarvis-loop-e2e-"));
 const work = mkdtempSync(join(tmpdir(), "jarvis-loop-work-"));
+if (process.platform === "win32") {
+  const binDir = mkdtempSync(join(tmpdir(), "jarvis-loop-bin-"));
+  writeFileSync(
+    join(binDir, "touch.cmd"),
+    `@node -e "const fs = require('fs'); for (const f of process.argv.slice(1)) { fs.closeSync(fs.openSync(f, 'a')); }" %*\r\n`,
+  );
+  process.env.PATH = `${binDir};${process.env.PATH || ""}`;
+}
 process.env.JARVIS_DATA_DIR = dir;
 process.env.JARVIS_NO_LISTEN = "1";
 
