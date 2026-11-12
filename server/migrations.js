@@ -2959,6 +2959,7 @@ CREATE INDEX IF NOT EXISTS idx_router_feedback_msg ON router_feedback_events(adm
       const hasAssets = !!db
         .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='studio_assets'")
         .get();
+      const hasVideoJobCol = hasAssets && db.prepare("PRAGMA table_info(studio_assets)").all().some((col) => col.name === "video_job_id");
       return `
 CREATE TABLE IF NOT EXISTS studio_video_jobs (
   id TEXT PRIMARY KEY,
@@ -2992,10 +2993,11 @@ CREATE INDEX IF NOT EXISTS idx_video_jobs_owner ON studio_video_jobs(owner_admin
 CREATE UNIQUE INDEX IF NOT EXISTS idx_video_jobs_worker ON studio_video_jobs(worker_job_id)
   WHERE worker_job_id IS NOT NULL;
 
-${hasAssets ? "ALTER TABLE studio_assets ADD COLUMN video_job_id TEXT;" : ""}
+${hasAssets && !hasVideoJobCol ? "ALTER TABLE studio_assets ADD COLUMN video_job_id TEXT;" : ""}
 CREATE UNIQUE INDEX IF NOT EXISTS idx_studio_assets_video_job
   ON studio_assets(video_job_id) WHERE video_job_id IS NOT NULL;
 
+${hasOwnership ? "DROP TABLE IF EXISTS ownership_v36;" : ""}
 ${hasOwnership ? "DROP TRIGGER IF EXISTS trg_ownership_immutable;" : ""}
 ${hasOwnership ? "DROP INDEX IF EXISTS idx_ownership_owner;" : ""}
 ${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v36;" : ""}

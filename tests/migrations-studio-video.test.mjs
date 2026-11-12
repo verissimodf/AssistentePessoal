@@ -172,3 +172,27 @@ test("v35 → v36 (produção com feedback router) aplica studio_video_jobs e pr
     db.close();
   }
 });
+
+test("v35 → v36 é idempotente mesmo se video_job_id já existir em studio_assets", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jarvis-mig36-dupcol-"));
+  const db = new DatabaseSync(join(dir, "jarvis.db"));
+  try {
+    db.exec("PRAGMA journal_mode = WAL");
+    // Sobe até v35 (estado atual de produção)
+    migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 35) });
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 35);
+    
+    // Simula tentativa anterior que já havia adicionado a coluna video_job_id na tabela
+    db.exec("ALTER TABLE studio_assets ADD COLUMN video_job_id TEXT;");
+
+    // Migração para v36 NÃO deve falhar com "duplicate column name: video_job_id"
+    const res = migrate(db, dir);
+    assert.equal(res.to, 36);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 36);
+
+    const cols = db.prepare("PRAGMA table_info(studio_assets)").all().map((c) => c.name);
+    assert.ok(cols.includes("video_job_id"));
+  } finally {
+    db.close();
+  }
+});
