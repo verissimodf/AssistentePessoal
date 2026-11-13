@@ -298,6 +298,30 @@ export const TOOL_DEFS = {
       "Atualiza as métricas oficiais de um post já publicado (YouTube Data API / Instagram Insights).",
     params: { post_id: "string" },
   },
+  reach_search: {
+    description:
+      "Pesquisa multi-canal na internet aberta (YouTube, GitHub, Reddit, V2EX, Bilibili, Xueqiu, Web) sem custos de API. Retorna envelope v1 padronizado.",
+    params: { channel: "string", query: "string", limit: "number" },
+  },
+  reach_read: {
+    description:
+      "Lê e extrai dados limpos ou transcrições de uma URL com detecção automática de plataforma (YouTube, GitHub, Reddit, V2EX, Bilibili, Web).",
+    params: { url: "string" },
+  },
+  reach_doctor: {
+    description: "Diagnostica a saúde e prontidão operacional dos canais do Agent Reach.",
+    params: {},
+  },
+  opuscar_list_styles: {
+    description:
+      "Lista os estilos cinematográficos em código disponíveis (Lemo-Opuscar): paletas, gramática de movimento e direção.",
+    params: {},
+  },
+  opuscar_render_film: {
+    description:
+      "Gera filme determinístico em código (Canvas/WebGL) com mapa de sincronização Q-Map, legendas e normalização a -14 LUFS.",
+    params: { qmap: "object", code: "string" },
+  },
 };
 // Alias exposed in the panel
 TOOL_DEFS.read_calendar.params = {};
@@ -2103,6 +2127,66 @@ export async function callTool(name, input, ctx) {
       } catch (e) {
         if (e instanceof SocialError) return `Métricas: ${e.code}.`;
         return "Métricas: falha ao consultar o provedor.";
+      }
+    }
+    case "reach_search": {
+      const channel = String(input.channel || "web").toLowerCase();
+      const query = String(input.query || "");
+      const limit = Number(input.limit) || 5;
+      const {
+        youtubeChannel,
+        githubChannel,
+        redditChannel,
+        v2exChannel,
+        bilibiliChannel,
+        xueqiuChannel,
+        webChannel,
+        createEnvelope,
+      } = await import("./reach.js");
+
+      switch (channel) {
+        case "youtube":
+          return JSON.stringify(await youtubeChannel.search(query, { limit }));
+        case "github":
+          return JSON.stringify(await githubChannel.search(query, { limit }));
+        case "reddit":
+          return JSON.stringify(await redditChannel.search(query, { limit }));
+        case "v2ex":
+          return JSON.stringify(await v2exChannel.hot());
+        case "bilibili":
+          return JSON.stringify(await bilibiliChannel.info(query));
+        case "xueqiu":
+          return JSON.stringify(await xueqiuChannel.quote(query));
+        case "web":
+        default:
+          return JSON.stringify(await webChannel.search(query, { limit }));
+      }
+    }
+    case "reach_read": {
+      const url = String(input.url || "");
+      const { reachRead } = await import("./reach.js");
+      return JSON.stringify(await reachRead(url));
+    }
+    case "reach_doctor": {
+      const { reachDoctor } = await import("./reach.js");
+      return JSON.stringify(await reachDoctor());
+    }
+    case "opuscar_list_styles": {
+      const { listOpuscarStyles } = await import("./video/opuscar.js");
+      const styles = listOpuscarStyles();
+      return JSON.stringify(styles, null, 2);
+    }
+    case "opuscar_render_film": {
+      const { createOpuscarFilm } = await import("./video/opuscar.js");
+      try {
+        const job = await createOpuscarFilm({
+          qmap: input.qmap,
+          code: input.code,
+          adminId,
+        });
+        return `Filme Lemo-Opuscar criado com sucesso! ID: ${job.id} (${job.style}, ${job.duration}s). Estado: ${job.status}.`;
+      } catch (e) {
+        return `Erro ao criar filme Lemo-Opuscar: ${e.message}`;
       }
     }
     default:
