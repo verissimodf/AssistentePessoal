@@ -31,3 +31,10 @@
 - **Regra de Prevenção:**
   1. Testes de ferramentas que dependem de autorização devem utilizar objetos de contexto de serviço explícitos (`{ principal: { type: 'service', adminId: '...', scopes: [...] } }`) em vez de tentar reinicializar o bootstrap de admin repetidamente.
 
+## 6. Sincronização Obrigatória de Metadados de Ferramentas (`TOOL_META` em `server/diagnostics.js`)
+- **Sintoma:** `DiagnosticsError: metadado ausente para a ferramenta reach_search` / `TOOL_META sem entrada para ...` durante a coleta de diagnósticos de telemetria em `tests/telemetry-diagnostics-a5.test.mjs`.
+- **Causa Raiz:** Toda ferramenta declarada em `TOOL_DEFS` (`server/tools.js`) é auditada pelo subsistema de inventário e diagnósticos (`server/diagnostics.js`). Quando novas ferramentas são adicionadas sem sua respectiva entrada em `TOOL_META`, o pipeline de diagnósticos falha fechado.
+- **Regra de Prevenção:**
+  1. Ao introduzir qualquer nova ferramenta em `TOOL_DEFS`, registrar imediatamente a entrada correspondente em `TOOL_META` (`server/diagnostics.js`), detalhando `nome`, `portao`, `deps`, `limites` e `testes` associados.
+
+
