@@ -22,6 +22,12 @@ export const TYPES = {
   studio_asset: "studio_assets",
   social_post: "social_posts",
   studio_video_job: "studio_video_jobs",
+  // Engineering Lab (Phase 1)
+  engineering_project: "engineering_projects",
+  investigation: "investigations",
+  evidence: "evidence",
+  learning: "learnings",
+  decision: "decisions",
 };
 const DATE_COL = {
   memory: "created_at",
@@ -37,6 +43,12 @@ const DATE_COL = {
   studio_asset: "created_at",
   social_post: "updated_at",
   studio_video_job: "updated_at",
+  // Engineering Lab (Phase 1)
+  engineering_project: "created_at",
+  investigation: "started_at",
+  evidence: "created_at",
+  learning: "created_at",
+  decision: "created_at",
 };
 
 export const ownerOf = (type, id) =>

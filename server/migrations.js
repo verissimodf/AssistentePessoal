@@ -3005,6 +3005,147 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       { table: "trg_ownership_immutable", type: "trigger" },
     ],
   },
+  {
+    version: 36,
+    name: "engenharia: projetos, investigações, evidências, aprendizados, decisões",
+    sql: (db) => {
+      const hasOwnership = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ownership'")
+        .get();
+      const ownershipCopy = hasOwnership
+        ? `INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin)
+           SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v36;`
+        : "";
+      return `
+CREATE TABLE IF NOT EXISTS engineering_projects (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  name TEXT NOT NULL,
+  repo_path TEXT NOT NULL,
+  repo_type TEXT NOT NULL CHECK (repo_type IN ('git','local')),
+  default_branch TEXT NOT NULL DEFAULT 'main',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  archived_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_eng_projects_owner ON engineering_projects(owner_admin_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_eng_projects_repo ON engineering_projects(repo_path);
+
+CREATE TABLE IF NOT EXISTS investigations (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES engineering_projects(id),
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  type TEXT NOT NULL CHECK (type IN ('craft_study','craft_spec','craft_build','craft_check','trail_index','trail_query','trail_note')),
+  target TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','completed','failed','cancelled')),
+  engine_version TEXT NOT NULL,
+  config_json TEXT NOT NULL DEFAULT '{}',
+  idempotency_key TEXT,
+  evidence_digest TEXT,
+  started_at TEXT NOT NULL,
+  completed_at TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_investigations_project ON investigations(project_id, status);
+CREATE INDEX IF NOT EXISTS idx_investigations_owner ON investigations(owner_admin_id, started_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_investigations_idempotency ON investigations(project_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS evidence (
+  id TEXT PRIMARY KEY,
+  investigation_id TEXT NOT NULL REFERENCES investigations(id),
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  kind TEXT NOT NULL CHECK (kind IN ('craft_inventory','craft_spec','craft_build','craft_check','trail_index','trail_symbols','trail_callers','trail_map','trail_learnings','trail_blast','raw_output')),
+  format TEXT NOT NULL CHECK (format IN ('json','text','binary')),
+  sha256 TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  storage_path TEXT NOT NULL,
+  provenance_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_investigation ON evidence(investigation_id, kind);
+CREATE INDEX IF NOT EXISTS idx_evidence_owner ON evidence(owner_admin_id, created_at);
+
+CREATE TABLE IF NOT EXISTS learnings (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  project_id TEXT REFERENCES engineering_projects(id),
+  repo_path TEXT,
+  revision TEXT,
+  scope TEXT NOT NULL CHECK (scope IN ('user','repo')),
+  title TEXT NOT NULL,
+  body_md TEXT NOT NULL,
+  symbols_json TEXT NOT NULL DEFAULT '[]',
+  provenance TEXT NOT NULL CHECK (provenance IN ('human','agent','craft','trail')),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','promoted','archived')),
+  promoted_at TEXT,
+  promoted_by TEXT REFERENCES admins(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learnings_owner ON learnings(owner_admin_id, scope, status);
+CREATE INDEX IF NOT EXISTS idx_learnings_project ON learnings(project_id, scope);
+CREATE INDEX IF NOT EXISTS idx_learnings_repo ON learnings(repo_path, revision) WHERE repo_path IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS decisions (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  project_id TEXT REFERENCES engineering_projects(id),
+  learning_id TEXT REFERENCES learnings(id),
+  title TEXT NOT NULL,
+  body_md TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('architectural','technical','process','security','recovery')),
+  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','approved','rejected','superseded')),
+  approved_by TEXT REFERENCES admins(id),
+  approved_at TEXT,
+  superseded_by TEXT REFERENCES decisions(id),
+  evidence_ids_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_decisions_owner ON decisions(owner_admin_id, status);
+CREATE INDEX IF NOT EXISTS idx_decisions_project ON decisions(project_id, type);
+
+${hasOwnership ? "DROP TRIGGER IF EXISTS trg_ownership_immutable;" : ""}
+${hasOwnership ? "DROP INDEX IF EXISTS idx_ownership_owner;" : ""}
+${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v36;" : ""}
+CREATE TABLE ownership (
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job','engineering_project','investigation','evidence','learning','decision')),
+  resource_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  assigned_at TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
+  PRIMARY KEY (resource_type, resource_id)
+);
+${ownershipCopy}
+${hasOwnership ? "DROP TABLE ownership_v36;" : ""}
+CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);
+CREATE TRIGGER trg_ownership_immutable BEFORE UPDATE ON ownership
+BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
+`;
+    },
+    expect: [
+      { table: "engineering_projects", type: "table", columns: ["id", "owner_admin_id", "name", "repo_path", "repo_type", "default_branch", "created_at", "updated_at", "archived_at"], primaryKey: ["id"] },
+      { table: "idx_eng_projects_owner", type: "index" },
+      { table: "idx_eng_projects_repo", type: "index" },
+      { table: "investigations", type: "table", columns: ["id", "project_id", "owner_admin_id", "type", "target", "status", "engine_version", "config_json", "idempotency_key", "evidence_digest", "started_at", "completed_at", "error", "created_at"], primaryKey: ["id"] },
+      { table: "idx_investigations_project", type: "index" },
+      { table: "idx_investigations_owner", type: "index" },
+      { table: "idx_investigations_idempotency", type: "index" },
+      { table: "evidence", type: "table", columns: ["id", "investigation_id", "owner_admin_id", "kind", "format", "sha256", "bytes", "storage_path", "provenance_json", "created_at"], primaryKey: ["id"] },
+      { table: "idx_evidence_investigation", type: "index" },
+      { table: "idx_evidence_owner", type: "index" },
+      { table: "learnings", type: "table", columns: ["id", "owner_admin_id", "project_id", "repo_path", "revision", "scope", "title", "body_md", "symbols_json", "provenance", "status", "promoted_at", "promoted_by", "created_at", "updated_at"], primaryKey: ["id"] },
+      { table: "idx_learnings_owner", type: "index" },
+      { table: "idx_learnings_project", type: "index" },
+      { table: "idx_learnings_repo", type: "index" },
+      { table: "decisions", type: "table", columns: ["id", "owner_admin_id", "project_id", "learning_id", "title", "body_md", "type", "status", "approved_by", "approved_at", "superseded_by", "evidence_ids_json", "created_at", "updated_at"], primaryKey: ["id"] },
+      { table: "idx_decisions_owner", type: "index" },
+      { table: "idx_decisions_project", type: "index" },
+      { table: "ownership", type: "table", columns: ["resource_type", "resource_id", "owner_admin_id", "assigned_at", "origin"], primaryKey: ["resource_type", "resource_id"] },
+      { table: "trg_ownership_immutable", type: "trigger" },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>
@@ -3012,11 +3153,11 @@ const tableExists = (db, t) =>
 
 const V2_SCHEMA = `
 CREATE TABLE IF NOT EXISTS ownership (
-  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval')),
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job','engineering_project','investigation','evidence','learning','decision')),
   resource_id TEXT NOT NULL,
   owner_admin_id TEXT NOT NULL REFERENCES admins(id),
   assigned_at TEXT NOT NULL,
-  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed')),
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
   PRIMARY KEY (resource_type, resource_id)
 );
 CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);

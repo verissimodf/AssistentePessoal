@@ -1,0 +1,27 @@
+{
+  "craft": {
+    "commit": "52f1daa668021a84e8c72f2564cf3dfe36ccec67",
+    "tag": "early-alpha",
+    "digest": "sha256:f060202f9e3612ba536ec289a497145215bba6f8f9ef30f32bed3b53d257e762",
+    "license": "MIT OR Apache-2.0",
+    "repo": "https://github.com/storytold/craft-anything",
+    "status": "early-alpha",
+    "notes": "Ver docs/STATUS.md, docs/tool-status.md, docs/ROADMAP.md no upstream"
+  },
+  "trail": {
+    "commit": "b22055dce3c3ff22722793ed0a5a3be4491a9140",
+    "tag": "v0.28.0",
+    "digest": "sha256:821c4d33440dd972ff782a98be301ca8b3985e1327cf46c2765e0a6213684981",
+    "license": "MIT",
+    "repo": "https://github.com/trailhq/Trail-Code",
+    "status": "pre-1.0 (0.x.y)",
+    "notes": "Dual npm packages: @trailhq/trail-code + @nanonets/graft"
+  },
+  "compatibility": {
+    "craft_license_compatible": true,
+    "trail_license_compatible": true,
+    "no_gpl_viral": true,
+    "notes": "MIT/Apache-2.0 e MIT são compatíveis com uso no JARVIS"
+  },
+  "updated": "2026-11-12T00:00:00Z"
+}

@@ -11,11 +11,14 @@ export const DATA_DIR =
   process.env.JARVIS_DATA_DIR || join(dirname(fileURLToPath(import.meta.url)), "..", "data");
 mkdirSync(join(DATA_DIR, "voices"), { recursive: true });
 
-export const db = new DatabaseSync(join(DATA_DIR, "jarvis.db"));
-// WAL + busy_timeout: permite leituras concorrentes (ex.: scripts/CLI) sem "database is locked".
-db.exec("PRAGMA journal_mode = WAL;");
-db.exec("PRAGMA busy_timeout = 5000;");
-db.exec(`
+let _db = new DatabaseSync(join(DATA_DIR, "jarvis.db"));
+
+// Initialize database tables
+export function initDb() {
+  // WAL + busy_timeout: permite leituras concorrentes (ex.: scripts/CLI) sem "database is locked".
+  _db.exec("PRAGMA journal_mode = WAL;");
+  _db.exec("PRAGMA busy_timeout = 5000;");
+  _db.exec(`
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, content TEXT NOT NULL, tags TEXT DEFAULT '', embedding TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -25,6 +28,46 @@ CREATE TABLE IF NOT EXISTS approvals (id TEXT PRIMARY KEY, command TEXT, status 
 CREATE TABLE IF NOT EXISTS approval_actions (approval_id TEXT PRIMARY KEY, action TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, kind TEXT, detail TEXT);
 `);
+}
+
+// Initialize on module load for production
+initDb();
+
+function _setDbForTesting(newDb) {
+  _db = newDb;
+  return _db;
+}
+
+// Create a wrapper object that properly forwards all methods with correct `this` binding
+const _dbWrapper = new Proxy(
+  {},
+  {
+    get(_, prop) {
+      const value = _db[prop];
+      if (typeof value === "function") {
+        return value.bind(_db);
+      }
+      return value;
+    },
+    set(_, prop, value) {
+      _db[prop] = value;
+      return true;
+    },
+    deleteProperty(_, prop) {
+      return delete _db[prop];
+    },
+    ownKeys() {
+      return Reflect.ownKeys(_db);
+    },
+    getOwnPropertyDescriptor(_, prop) {
+      return Reflect.getOwnPropertyDescriptor(_db, prop);
+    },
+  },
+);
+
+export const db = _dbWrapper;
+
+export { _setDbForTesting };
 
 /** True when the structured correlation column exists on `approval_actions` (migration v9).
  *  Explicit PRAGMA check — capability is never inferred by catching generic SQL errors. */

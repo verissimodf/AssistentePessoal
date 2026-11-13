@@ -73,6 +73,11 @@ export const SCOPES = [
   "media:read",
   "media:generate",
   "media:publish",
+  // Engineering Lab (JARVIS-Engenharia): análise estática, indexação, aprendizados, decisões.
+  // Revalidação em callTool por ownership table (principal_admin_id).
+  "engineering:read",
+  "engineering:write",
+  "engineering:run",
 ];
 /** Scopes reserved for a human admin session — never grantable to a token. */
 export const ADMIN_ONLY = [
@@ -146,6 +151,32 @@ export const TOOL_SCOPES = {
   computer_plan: "computer:run",
   computer_execute: "computer:run",
   computer_use: "computer:use",
+  // Engineering Lab (JARVIS-Engenharia): análise, indexação, aprendizados, decisões.
+  // Revalidação em callTool por ownership table (principal_admin_id).
+  engineering_craft_study: "engineering:run",
+  engineering_craft_spec: "engineering:run",
+  engineering_craft_build: "engineering:run",
+  engineering_craft_check: "engineering:run",
+  engineering_craft_refine: "engineering:run",
+  engineering_trail_ask: "engineering:read",
+  engineering_trail_grep: "engineering:read",
+  engineering_trail_callers: "engineering:read",
+  engineering_trail_skeleton: "engineering:read",
+  engineering_trail_map: "engineering:read",
+  engineering_trail_check: "engineering:read",
+  engineering_trail_note: "engineering:write",
+  engineering_trail_blast: "engineering:read",
+  engineering_project_create: "engineering:write",
+  engineering_project_list: "engineering:read",
+  engineering_investigation_create: "engineering:write",
+  engineering_investigation_list: "engineering:read",
+  engineering_evidence_get: "engineering:read",
+  engineering_learning_create: "engineering:write",
+  engineering_learning_list: "engineering:read",
+  engineering_learning_promote: "engineering:write",
+  engineering_decision_create: "engineering:write",
+  engineering_decision_list: "engineering:read",
+  engineering_decision_approve: "engineering:write",
 };
 
 /** Loopback sources (all local processes look identical here). */
