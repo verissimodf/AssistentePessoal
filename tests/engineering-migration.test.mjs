@@ -15,7 +15,8 @@ const dir = mkdtempSync(join(tmpdir(), "engineering-migration-"));
 process.env.JARVIS_DATA_DIR = dir;
 process.env.JARVIS_NO_LISTEN = "1";
 
-const { migrate, backupAndVerify, currentVersion, targetVersion } = await import("../server/migrations.js");
+const { migrate, backupAndVerify, currentVersion, targetVersion } =
+  await import("../server/migrations.js");
 const { backupAndVerify: backupAndVerifyFn } = await import("../server/migrations.js");
 const { db } = await import("../server/db.js");
 
@@ -24,8 +25,9 @@ const uid = () => "test_" + Math.random().toString(36).slice(2, 10);
 
 // Shared admin for tests that need it
 const sharedAdminId = uid("shared_admin");
-db.prepare("INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)")
-  .run(sharedAdminId, sharedAdminId, "hash", now());
+db.prepare(
+  "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
+).run(sharedAdminId, sharedAdminId, "hash", now());
 
 test("targetVersion returns 36", () => {
   assert.strictEqual(targetVersion(), 36);
@@ -41,14 +43,20 @@ test("migrates fresh database from 0 to 36", () => {
   // Verify all 5 new tables exist
   const tables = ["engineering_projects", "investigations", "evidence", "learnings", "decisions"];
   for (const t of tables) {
-    const exists = testDb.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
+    const exists = testDb
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+      .get(t);
     assert.ok(exists, `Table ${t} should exist`);
   }
 
   // Verify ownership table includes new resource types
-  const ownershipCheck = testDb.prepare(`
+  const ownershipCheck = testDb
+    .prepare(
+      `
     SELECT sql FROM sqlite_master WHERE type='table' AND name='ownership'
-  `).get();
+  `,
+    )
+    .get();
   assert.ok(ownershipCheck.sql.includes("engineering_project"));
   assert.ok(ownershipCheck.sql.includes("investigation"));
   assert.ok(ownershipCheck.sql.includes("evidence"));
@@ -71,7 +79,9 @@ test("migrates fresh database from 0 to 36", () => {
     "idx_decisions_project",
   ];
   for (const idx of indexes) {
-    const exists = testDb.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?").get(idx);
+    const exists = testDb
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?")
+      .get(idx);
     assert.ok(exists, `Index ${idx} should exist`);
   }
 });
@@ -83,25 +93,50 @@ test("enforces foreign key constraints", () => {
   const evId = uid("ev");
 
   // Insert project
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO engineering_projects (id, owner_admin_id, name, repo_path, repo_type, default_branch, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(projId, adminId, "Test Project", "/tmp/test", "git", "main", now(), now());
+  `,
+  ).run(projId, adminId, "Test Project", "/tmp/test", "git", "main", now(), now());
 
   // Try to insert investigation without valid project_id - should fail
   assert.throws(() => {
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO investigations (id, project_id, owner_admin_id, type, target, engine_version, started_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(invId, "nonexistent_project", adminId, "craft_study", "target", "craft@1.0", now(), now());
+    `,
+    ).run(
+      invId,
+      "nonexistent_project",
+      adminId,
+      "craft_study",
+      "target",
+      "craft@1.0",
+      now(),
+      now(),
+    );
   }, /FOREIGN KEY constraint failed/);
 
   // Try to insert evidence without valid investigation_id - should fail
   assert.throws(() => {
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO evidence (id, investigation_id, owner_admin_id, kind, format, sha256, bytes, storage_path, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(evId, "nonexistent_inv", adminId, "craft_inventory", "json", "abc123", 100, "/path", now());
+    `,
+    ).run(
+      evId,
+      "nonexistent_inv",
+      adminId,
+      "craft_inventory",
+      "json",
+      "abc123",
+      100,
+      "/path",
+      now(),
+    );
   }, /FOREIGN KEY constraint failed/);
 });
 
@@ -110,33 +145,51 @@ test("enforces CHECK constraints on status enums", () => {
   const projId = uid("proj");
 
   // Insert project
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO engineering_projects (id, owner_admin_id, name, repo_path, repo_type, default_branch, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(projId, adminId, "Test Project", "/tmp/test", "git", "main", now(), now());
+  `,
+  ).run(projId, adminId, "Test Project", "/tmp/test", "git", "main", now(), now());
 
   // Invalid investigation status
   assert.throws(() => {
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO investigations (id, project_id, owner_admin_id, type, target, engine_version, status, started_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(uid("inv"), projId, adminId, "craft_study", "target", "craft@1.0", "invalid_status", now(), now());
+    `,
+    ).run(
+      uid("inv"),
+      projId,
+      adminId,
+      "craft_study",
+      "target",
+      "craft@1.0",
+      "invalid_status",
+      now(),
+      now(),
+    );
   }, /CHECK constraint failed/);
 
   // Invalid learning scope
   assert.throws(() => {
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO learnings (id, owner_admin_id, scope, title, body_md, provenance, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(uid("learn"), adminId, "invalid_scope", "Title", "Body", "human", now(), now());
+    `,
+    ).run(uid("learn"), adminId, "invalid_scope", "Title", "Body", "human", now(), now());
   }, /CHECK constraint failed/);
 
   // Invalid decision type
   assert.throws(() => {
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO decisions (id, owner_admin_id, title, body_md, type, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(uid("dec"), adminId, "Title", "Body", "invalid_type", now(), now());
+    `,
+    ).run(uid("dec"), adminId, "Title", "Body", "invalid_type", now(), now());
   }, /CHECK constraint failed/);
 });
 
@@ -146,39 +199,59 @@ test("enforces unique idempotency key per project", () => {
   const proj2Id = uid("proj2");
 
   // Insert projects
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO engineering_projects (id, owner_admin_id, name, repo_path, repo_type, default_branch, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(proj1Id, adminId, "Test Project", "/tmp/test", "git", "main", now(), now());
+  `,
+  ).run(proj1Id, adminId, "Test Project", "/tmp/test", "git", "main", now(), now());
 
   const inv1Id = uid("inv1");
   const inv2Id = uid("inv2");
   const inv3Id = uid("inv3");
 
   // First investigation with idempotency key
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO investigations (id, project_id, owner_admin_id, type, target, engine_version, idempotency_key, started_at, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(inv1Id, proj1Id, adminId, "craft_study", "target", "craft@1.0", "same_key", now(), now());
+  `,
+  ).run(inv1Id, proj1Id, adminId, "craft_study", "target", "craft@1.0", "same_key", now(), now());
 
   // Second with same key and project - should fail
   assert.throws(() => {
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO investigations (id, project_id, owner_admin_id, type, target, engine_version, idempotency_key, started_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(inv2Id, proj1Id, adminId, "craft_study", "target2", "craft@1.0", "same_key", now(), now());
+    `,
+    ).run(
+      inv2Id,
+      proj1Id,
+      adminId,
+      "craft_study",
+      "target2",
+      "craft@1.0",
+      "same_key",
+      now(),
+      now(),
+    );
   }, /UNIQUE constraint failed/);
 
   // Same key, different project - should succeed
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO engineering_projects (id, owner_admin_id, name, repo_path, repo_type, default_branch, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(proj2Id, adminId, "Test Project 2", "/tmp/test2", "git", "main", now(), now());
+  `,
+  ).run(proj2Id, adminId, "Test Project 2", "/tmp/test2", "git", "main", now(), now());
 
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO investigations (id, project_id, owner_admin_id, type, target, engine_version, idempotency_key, started_at, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(inv3Id, proj2Id, adminId, "craft_study", "target3", "craft@1.0", "same_key", now(), now());
+  `,
+  ).run(inv3Id, proj2Id, adminId, "craft_study", "target3", "craft@1.0", "same_key", now(), now());
 });
 
 test("verifies backupAndVerify produces valid copy", () => {
@@ -186,13 +259,17 @@ test("verifies backupAndVerify produces valid copy", () => {
 
   // Insert one test project
   const projId = uid("proj");
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO engineering_projects (id, owner_admin_id, name, repo_path, repo_type, default_branch, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(projId, adminId, "Test Project", "/tmp/test", "git", "main", now(), now());
+  `,
+  ).run(projId, adminId, "Test Project", "/tmp/test", "git", "main", now(), now());
 
   // Count before backup
-  const countBefore = db.prepare("SELECT COUNT(*) n FROM engineering_projects WHERE id = ?").get(projId).n;
+  const countBefore = db
+    .prepare("SELECT COUNT(*) n FROM engineering_projects WHERE id = ?")
+    .get(projId).n;
   assert.strictEqual(countBefore, 1);
 
   const backup = backupAndVerify(db, dir, "test");
@@ -200,7 +277,9 @@ test("verifies backupAndVerify produces valid copy", () => {
 
   // Verify backup has same data
   const backupDb = new DatabaseSync(backup, { readOnly: true });
-  const count = backupDb.prepare("SELECT COUNT(*) n FROM engineering_projects WHERE id = ?").get(projId).n;
+  const count = backupDb
+    .prepare("SELECT COUNT(*) n FROM engineering_projects WHERE id = ?")
+    .get(projId).n;
   assert.strictEqual(count, 1);
   backupDb.close();
 });
