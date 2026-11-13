@@ -444,6 +444,48 @@ export const TOOL_META = {
     limites: ["Sem dump de DOM estruturado no worker v1 (limitação documentada)."],
     testes: ["tests/computer.test.mjs"],
   },
+  reach_search: {
+    nome: "Pesquisa multicanal (Agent Reach)",
+    portao: "Escopo web (reach_search); sem aprovação.",
+    deps: "Canais públicos zero-fee (YouTube, GitHub, Reddit, V2EX, Bilibili, Xueqiu, web fallback).",
+    limites: [
+      "Conteúdo externo tratado como dado não confiável.",
+      "Envelope padronizado v1 com diagnóstico de canal.",
+    ],
+    testes: ["tests/reach.test.mjs"],
+  },
+  reach_read: {
+    nome: "Leitura direta de URL ou ID de canal (Agent Reach)",
+    portao: "Escopo web (reach_read); sem aprovação.",
+    deps: "Roteador automático de canais públicos.",
+    limites: [
+      "Somente leitura; alvos internos bloqueados por política SSRF.",
+    ],
+    testes: ["tests/reach.test.mjs"],
+  },
+  reach_doctor: {
+    nome: "Diagnóstico de conectividade dos canais (Agent Reach)",
+    portao: "Escopo web (reach_doctor); sem aprovação.",
+    deps: "Sondas de conectividade e sanidade por canal.",
+    limites: ["Verificação de integridade zero-credencial."],
+    testes: ["tests/reach.test.mjs"],
+  },
+  opuscar_list_styles: {
+    nome: "Catálogo de estilos cinematográficos (Lemo Opuscar)",
+    portao: "Escopo media:read (opuscar_list_styles); sem aprovação.",
+    deps: "Catálogo de renderização determinística.",
+    limites: ["Lista fixa de estilos validados."],
+    testes: ["tests/opuscar.test.mjs"],
+  },
+  opuscar_render_film: {
+    nome: "Renderização determinística de filme (Lemo Opuscar)",
+    portao: "Escopo media:generate (opuscar_render_film); isolamento por proprietário.",
+    deps: "Motor Canvas/WebGL determinístico com mixagem de áudio -14 LUFS.",
+    limites: [
+      "Q-Map validado estritamente; jobs isolados por adminId.",
+    ],
+    testes: ["tests/opuscar.test.mjs"],
+  },
 };
 
 const PROVIDER_NOMES = {
