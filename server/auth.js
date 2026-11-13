@@ -146,6 +146,13 @@ export const TOOL_SCOPES = {
   computer_plan: "computer:run",
   computer_execute: "computer:run",
   computer_use: "computer:use",
+  // Agent Reach: pesquisa e leitura multi-canal zero-fee
+  reach_search: "web",
+  reach_read: "web",
+  reach_doctor: "web",
+  // Lemo-Opuscar: cinema em código determinístico
+  opuscar_list_styles: "media:read",
+  opuscar_render_film: "media:generate",
 };
 
 /** Loopback sources (all local processes look identical here). */

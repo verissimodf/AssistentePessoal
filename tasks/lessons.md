@@ -12,3 +12,22 @@
 - **Causa Raiz:** `touch` e utilitários Unix não são comandos nativos do `cmd.exe` do Windows.
 - **Regra de Prevenção:**
   1. Testes de ponta a ponta que executam comandos do host através de `run_command` devem prover shims seguros de plataforma (ex.: `touch.cmd` delegando para script `node -e fs` em diretório temporário no `PATH`) para garantir paridade 100% verde tanto no Linux quanto no Windows sem depender de binários externos pré-instalados.
+
+## 3. Precisão de Ponto Flutuante em Timestamps de Legendas (.SRT)
+- **Sintoma:** Timestamp de legenda gerado com `00:00:07,799` em vez de `00:00:07,800` a partir de `seconds = 7.8`.
+- **Causa Raiz:** No JavaScript (IEEE-754), `(7.8 % 1) * 1000` resulta em `799.9999999999996`. O uso de `Math.floor()` truncava o milissegundo para 799 em vez de 800.
+- **Regra de Prevenção:**
+  1. Em geradores de formato de tempo para SRT/VTT (`hh:mm:ss,ms`), utilizar sempre `Math.round((seconds % 1) * 1000)` para calcular frações de milissegundos com arredondamento seguro.
+
+## 4. Constraint CHECK de Tipos de Recursos na Tabela Ownership
+- **Sintoma:** `CHECK constraint failed: resource_type IN (...)` ao tentar registrar novos recursos generativos com tipo não listado no DDL da tabela `ownership`.
+- **Causa Raiz:** A tabela `ownership` do JARVIS restringe estritamente `resource_type` por design de segurança Zero-Trust para prevenir injeção de tipos invisíveis ou privilégios espúrios.
+- **Regra de Prevenção:**
+  1. Novos motores ou subprocessos (como o Lemo-Opuscar) devem mapear seus artefatos a tipos de recursos canônicos já autorizados no CHECK constraint (ex.: `studio_video_job`), a menos que uma migração formal versionada seja explicitamente planejada e auditada em `server/migrations.js`.
+
+## 5. Singleton ESM e Isolamento de Estado em Suítes de Testes Node.js
+- **Sintoma:** `ensureBootstrap()` retornando `null` ou `AuthError: invalid_credentials` ao executar múltiplos testes em sequência (`node --test tests/reach.test.mjs tests/opuscar.test.mjs`).
+- **Causa Raiz:** O módulo `server/db.js` é um singleton no runtime ESM do Node. Quando múltiplos arquivos de teste rodam no mesmo processo, o primeiro inicializa o banco e consome o bootstrap. O segundo arquivo compartilha a mesma instância de banco.
+- **Regra de Prevenção:**
+  1. Testes de ferramentas que dependem de autorização devem utilizar objetos de contexto de serviço explícitos (`{ principal: { type: 'service', adminId: '...', scopes: [...] } }`) em vez de tentar reinicializar o bootstrap de admin repetidamente.
+

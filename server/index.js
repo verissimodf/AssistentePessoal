@@ -914,6 +914,85 @@ route(
   },
 );
 
+// Agent Reach: rotas da API unificada multi-canal (zero-fee)
+route("GET", "/api/reach/channels", "session", async () => {
+  const { REACH_CHANNELS } = await import("./reach.js");
+  return { channels: REACH_CHANNELS };
+});
+
+route("GET", "/api/reach/doctor", "session", async () => {
+  const { reachDoctor } = await import("./reach.js");
+  return await reachDoctor();
+});
+
+route("POST", "/api/reach/query", "web", async ({ body }) => {
+  const channel = String(body?.channel || "web").toLowerCase();
+  const query = String(body?.query || "");
+  const limit = Number(body?.limit) || 5;
+  const url = String(body?.url || "");
+  const {
+    reachRead,
+    youtubeChannel,
+    githubChannel,
+    redditChannel,
+    v2exChannel,
+    bilibiliChannel,
+    xueqiuChannel,
+    webChannel,
+  } = await import("./reach.js");
+
+  if (url) {
+    return await reachRead(url);
+  }
+
+  switch (channel) {
+    case "youtube":
+      return await youtubeChannel.search(query, { limit });
+    case "github":
+      return await githubChannel.search(query, { limit });
+    case "reddit":
+      return await redditChannel.search(query, { limit });
+    case "v2ex":
+      return await v2exChannel.hot();
+    case "bilibili":
+      return await bilibiliChannel.info(query);
+    case "xueqiu":
+      return await xueqiuChannel.quote(query);
+    case "web":
+    default:
+      return await webChannel.search(query, { limit });
+  }
+});
+
+// Lemo-Opuscar: cinema em código determinístico
+route("GET", "/api/opuscar/styles", "media:read", async () => {
+  const { listOpuscarStyles } = await import("./video/opuscar.js");
+  return { styles: listOpuscarStyles() };
+});
+
+route("GET", "/api/opuscar/jobs", "media:read", async ({ principal }) => {
+  const { listOpuscarJobs } = await import("./video/opuscar.js");
+  return { jobs: listOpuscarJobs(me(principal)) };
+});
+
+route("GET", "/api/opuscar/jobs/:id", "media:read", async ({ params, principal }) => {
+  const { getOpuscarJob } = await import("./video/opuscar.js");
+  const job = getOpuscarJob(params.id, me(principal));
+  if (!job) notFound();
+  return { job };
+});
+
+route("POST", "/api/opuscar/render", "media:generate", async ({ principal, body }) => {
+  const { createOpuscarFilm } = await import("./video/opuscar.js");
+  const adminId = me(principal);
+  const job = await createOpuscarFilm({
+    qmap: body?.qmap,
+    code: body?.code,
+    adminId,
+  });
+  return { job };
+});
+
 route("GET", "/api/social/catalog", "media:read", ({ principal }) => ({
   providers: listSocialCatalog(me(principal)),
 }));
