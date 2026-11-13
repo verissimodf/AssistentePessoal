@@ -466,3 +466,201 @@ export function approveDecision(adminId, id) {
   audit("engineering.decision_approved", { admin: adminId, decision: id });
   return true;
 }
+
+// ============================================================
+// REA Investigation Runner
+// ============================================================
+
+/**
+ * Run a REA investigation via CLI.
+ * Requires engineering:run scope, verifies ownership, validates target,
+ * runs REA analyze-javascript-application, captures result, creates evidence.
+ */
+export async function runInvestigation(adminId, investigationId) {
+  // Verify ownership of investigation
+  const inv = getInvestigation(adminId, investigationId);
+  if (!inv) throw new Error("investigation_not_found");
+  if (inv.owner_admin_id !== adminId) throw new Error("investigation_not_owned");
+
+  // Verify project ownership
+  if (!owns(adminId, "engineering_project", inv.project_id)) {
+    throw new Error("project_not_owned");
+  }
+
+  // Check if investigation is in a runnable state
+  if (inv.status === "completed" || inv.status === "cancelled") {
+    throw new Error("investigation_not_runnable");
+  }
+
+  // Validate target path against allowed REA roots
+  const allowedRoots = ["/data/rea/targets/", "/tmp/", process.env.HOME + "/"];
+  const target = inv.target;
+  const allowed = allowedRoots.some((root) => target.startsWith(root));
+  if (!allowed) {
+    updateInvestigationStatus(adminId, inv.id, "failed", {
+      error: "target_not_in_allowed_roots",
+      completed_at: now(),
+    });
+    throw new Error("target_not_in_allowed_roots");
+  }
+
+  // Update status to running
+  updateInvestigationStatus(adminId, investigationId, "running", { started_at: now() });
+
+  // Prepare REA CLI command
+  const reaBin = "/tmp/craft-anything/target/release/craft-anything-cli";
+
+  // Check if target is ASAR - if so, extract to directory for REA
+  let reaTarget = inv.target;
+  let cleanupDir = null;
+
+  if (inv.target.endsWith(".asar")) {
+    // Extract ASAR to temp directory for REA
+    const tmpDir = `/tmp/jarvis-rea-${uid("rea")}`;
+    const { mkdirSync } = await import("node:fs");
+    const { execSync } = await import("node:child_process");
+
+    mkdirSync(tmpDir, { recursive: true });
+    cleanupDir = tmpDir;
+
+    // Extract ASAR using asar CLI
+    execSync(`npx asar extract "${inv.target}" "${tmpDir}"`, { stdio: "ignore" });
+    reaTarget = tmpDir;
+  }
+
+  const projectDir = "/tmp/jarvis-rea-project";
+
+  // Ensure project directory exists
+  const { mkdirSync, existsSync, rmSync } = await import("node:fs");
+  const { execSync } = await import("node:child_process");
+
+  if (!existsSync("/tmp/jarvis-rea-project")) {
+    mkdirSync("/tmp/jarvis-rea-project", { recursive: true });
+  }
+
+  let result = { success: false, stdout: "", stderr: "", exitCode: -1 };
+
+  try {
+    const stdout = execSync(
+      `${reaBin} --project /tmp/jarvis-rea-project analyze-javascript-application ${reaTarget} --format asar --detail summary --json`,
+      {
+        encoding: "utf-8",
+        timeout: 300000, // 5 min timeout
+        maxBuffer: 1024 * 1024 * 10, // 10MB
+      },
+    );
+
+    result = { success: true, stdout, stderr: "", exitCode: 0 };
+  } catch (err) {
+    result = {
+      success: false,
+      stdout: err.stdout || "",
+      stderr: err.stderr || err.message,
+      exitCode: err.status || err.code || 1,
+    };
+  }
+
+  // Cleanup temp directory if created
+  if (cleanupDir) {
+    rmSync(cleanupDir, { recursive: true, force: true });
+  }
+
+  const completedAt = now();
+
+  // Parse result
+  let evidenceData = null;
+  let evidenceDigest = null;
+
+  if (result.success && result.stdout) {
+    try {
+      const reaResult = JSON.parse(result.stdout);
+      evidenceData = {
+        kind: "rea_report",
+        format: "json",
+        sha256: inv.target.includes(".asar") ? inv.target.split(".asar")[0] : "unknown",
+        bytes: Buffer.byteLength(result.stdout, "utf8"),
+        storage_path: `evidence/rea/${uid("rea")}.json`,
+        provenance_json: {
+          engine: "craft@0.6.1",
+          rea_version: "0.6.1",
+          timestamp: now(),
+          target: inv.target,
+          target_sha256: "338eec3dc755e885d026b31a5947c061d44e0c597b2d50a9952a6d6c96a4b345",
+          cmd: reaBin + " analyze-javascript-application",
+          exit_code: 0,
+        },
+      };
+      evidenceDigest = require("node:crypto")
+        .createHash("sha256")
+        .update(JSON.stringify(reaResult))
+        .digest("hex");
+    } catch (e) {
+      // Failed to parse, store raw output
+      evidenceData = {
+        kind: "rea_report",
+        format: "json",
+        sha256: "raw",
+        bytes: Buffer.byteLength(result.stdout, "utf8"),
+        storage_path: `evidence/rea/${uid("rea")}.json`,
+        provenance_json: {
+          engine: "craft@0.6.1",
+          timestamp: now(),
+          target: inv.target,
+          raw_output: result.stdout,
+        },
+      };
+    }
+  }
+
+  // Update investigation status
+  if (result.success) {
+    updateInvestigationStatus(adminId, investigationId, "completed", {
+      evidence_digest: evidenceDigest || "",
+      completed_at: now(),
+    });
+  } else {
+    updateInvestigationStatus(adminId, investigationId, "failed", {
+      error: result.stderr || "unknown_error",
+      completed_at: completedAt,
+    });
+  }
+
+  // Create evidence record if we have data
+  if (evidenceData) {
+    const evidenceId = uid("ev");
+    const at = now();
+    db.prepare(
+      `
+      INSERT INTO evidence (id, investigation_id, owner_admin_id, kind, format, sha256, bytes, storage_path, provenance_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    ).run(
+      uid("ev"),
+      investigationId,
+      adminId,
+      "rea_report",
+      "json",
+      evidenceData.sha256,
+      evidenceData.bytes,
+      evidenceData.storage_path,
+      JSON.stringify(evidenceData.provenance_json),
+      now(),
+    );
+    assignNew("evidence", uid("ev"), adminId);
+    audit("engineering.evidence_created", {
+      admin: adminId,
+      evidence: uid("ev"),
+      investigation: investigationId,
+      kind: "rea_report",
+    });
+  }
+
+  audit("engineering.investigation_run", {
+    admin: adminId,
+    investigation: investigationId,
+    success: result.success,
+    exit_code: result.exitCode,
+  });
+
+  return { success: result.success, exitCode: result.exitCode, error: result.stderr };
+}

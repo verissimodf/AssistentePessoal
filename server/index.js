@@ -1064,6 +1064,17 @@ route(
   },
 );
 
+// REA Investigation Runner
+route(
+  "POST",
+  "/api/engineering/investigations/:id/run",
+  "engineering:run",
+  async ({ params, principal }) => {
+    const adminId = me(principal);
+    const result = await runInvestigation(adminId, params.id);
+    return result;
+  },
+);
 // Evidence
 route("GET", "/api/engineering/evidence/:id", "engineering:read", ({ params, principal }) => {
   const ev = getEvidence(me(principal), params.id);

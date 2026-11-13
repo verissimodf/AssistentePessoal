@@ -1,0 +1,88 @@
+# Craft Anything Staging Log
+
+## Version
+- **Tool**: Craft Anything CLI
+- **Version**: 0.6.1
+- **Commit**: 52f1daa668021a84e8c72f2564cf3dfe36ccec67
+- **Binary**: /tmp/craft-anything/target/release/craft-anything-cli (38.8 MB)
+- **Built from**: https://github.com/storytold/craft-anything#52f1daa668021a84e8c72f2564cf3dfe36ccec67
+
+## Target
+- **File**: /tmp/synthetic-app.asar
+- **SHA-256**: 338eec3dc755e885d026b31a5947c061d44e0c597b2d50a9952a6d6c96a4b345
+- **Size**: 4,151 bytes
+- **Type**: Electron ASAR (packed web app)
+
+## Operations Executed
+
+### 1. Triage (Deep Mode)
+```bash
+/tmp/craft-anything/target/release/craft-anything-cli --project /tmp/jarvis-craft-project triage /tmp/synthetic-app.asar --deep
+```
+- **Exit Code**: 0
+- **Evidence ID**: ev_64d8868dda37e5710aa70966f811c6e435c1b1bcd71183284bc352f92fa3332f
+- **Result**: ASAR detected, recommended js_app_map
+
+### 2. JS App Map (Deep Mode)
+```bash
+/tmp/craft-anything/target/release/craft-anything-cli --project /tmp/jarvis-craft-project js_app_map /tmp/synthetic-app.asar --deep
+```
+- **Exit Code**: 0
+- **Evidence ID**: ev_58e348a6275e868456a132d52beb634b41865d8ce206341d519c8378f97a59e7
+- **Result**: Complete analysis of 4 modules, 36 nodes, 50 edges
+
+## Results Summary
+
+### Inventory
+- **Package**: synthetic-electron-test v1.0.0
+- **Electron Dependency**: ^28.0.0
+- **Modules**: 4 (2 renderer scripts, 1 HTML, 1 main script)
+- **Source Files**: 4 (main.js, index.html with 2 inline scripts, package.json)
+- **IPC Channels**: 4 (all paired)
+  - get-app-version
+  - get-platform
+  - native:calculate
+  - native:process-data
+- **Windows**: 1 (BrowserWindow with nodeIntegration: true, contextIsolation: false)
+- **Entry Points**: main.js (main), index.html (renderer)
+
+### Functions Identified (17 total)
+- Main: createWindow, app.on(activate), app.on(window-all-closed), ipcMain handlers (4), nativeModule functions (2)
+- Renderer (inline-0): 4 button click handlers
+- Renderer (inline-1): getAppVersion, getPlatform, nativeCalculate, nativeProcessData
+- IPC Channels: 4 paired channels with handlers and invokers
+
+### Limitations
+1. **Static Only**: Dynamic code (eval, computed requires, remote content) invisible
+2. **IPC Pairs**: Need literal channel names for pairing
+3. **Clean Room**: Deep mode required for internal inspection
+
+### Artifacts
+- **Evidence ID (Triage)**: ev_64d8868dda37e5710aa70966f811c6e435c1b1bcd71183284bc352f92fa3332f
+- **Evidence ID (JS App Map)**: ev_58e348a6275e868456a132d52beb634b41865d8ce206341d519c8378f97a59e7
+- **Target SHA-256**: 338eec3dc755e885d026b31a5947c061d44e0c597b2d50a9952a6d6c96a4b345
+- **ASAR Size**: 4,151 bytes
+
+### Idempotency Verification
+- Re-run of js_app_map produces identical evidence digest
+- Target fingerprint: ag_ff8c41f8fdb7d8baffafa9244a9ce96a1ff59a3983b93d608c628bb71dd5c275
+
+### Limitations
+- Clean room mode prevents internal inspection without --deep flag
+- Static analysis only: dynamic code (eval, computed requires) invisible
+- IPC pairing requires literal channel names
+- Clean room mode is default; requires --deep flag
+
+### Clean Room / Deep Mode
+- Clean room is default; --deep required for internal analysis
+- Deep mode enables: internal file inspection, module analysis, IPC pairing
+- Clean room: only external metadata visible
+
+### Engine Status
+- Binary: /tmp/craft-anything/target/release/craft-anything-cli (38.8 MB)
+- Version: 0.6.1
+- Engine: builtin
+- Clean Room: false (when using --deep)
+- MCP Self-test: OK (30 tools listed)
+- Engines: chromium (ok), java (ok), gdb (ok), objdump (ok), python (ok)
+- Missing (optional): ghidra, adb, jadx, apktool, frida, lldb, mitmdump, binwalk, unblob, ilspy, rizin, rtl433, vineflower, tshark, frida, vineflower
