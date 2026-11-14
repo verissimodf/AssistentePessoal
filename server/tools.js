@@ -25,6 +25,13 @@ import { assignNew, owns, tx } from "./ownership.js";
 import { visibleMemorySql } from "./memory-retention.js";
 import { sendMessage, readCalendar, describeSend, sendFingerprint } from "./comms.js";
 import { safeFetch, assertPublicHost } from "./urlpolicy.js";
+import {
+  createCrawl,
+  getCrawl,
+  cancelCrawl,
+  importCrawlToDocuments,
+  crawlToolSummary,
+} from "./crawler.js";
 import { getMailService } from "./mail-service.js";
 import { getDraftStore } from "./mail-drafts.js";
 import { runBrowserAction, validateBrowserRequest, BROWSER_OPS } from "./browser.js";
@@ -119,6 +126,41 @@ export const TOOL_DEFS = {
     description:
       "Crawl a web page (including JavaScript pages) with crawl4ai and return clean markdown.",
     params: { url: "string" },
+  },
+  crawl_web: {
+    description:
+      "Coleta web nativa no motor Crawl4AI local (fail-closed): single, recursive ou sitemap. Retorna resumo e trechos delimitados como DADO NÃO CONFIÁVEL. Orçamentos de páginas, profundidade, bytes e duração são impostos pelo backend.",
+    params: {
+      url: "string",
+      mode: "string",
+      max_pages: "number",
+      max_depth: "number",
+      max_bytes: "number",
+      same_origin: "boolean",
+      path_prefix: "string",
+      label: "string",
+      idempotency_key: "string",
+    },
+  },
+  crawl_status: {
+    description:
+      "Consulta o estado de uma coleta web (fase, progresso, erros e limites). Não retorna conteúdo.",
+    params: { run_id: "string" },
+  },
+  crawl_results: {
+    description:
+      "Lê os resultados de uma coleta web concluída ou parcial: páginas, bytes, artefatos e trechos delimitados como DADO NÃO CONFIÁVEL.",
+    params: { run_id: "string", max_chars: "number" },
+  },
+  crawl_cancel: {
+    description:
+      "Solicita o cancelamento de uma coleta web em andamento. O cancelamento é do adaptador; uma requisição já aceita pelo motor pode terminar.",
+    params: { run_id: "string" },
+  },
+  crawl_import: {
+    description:
+      "Importa páginas concluídas de uma coleta web para o acervo local de documentos. Exige autorização de escrita de documentos; o conteúdo importado permanece dado não confiável.",
+    params: { run_id: "string", max_pages: "number" },
   },
   openhands_task: {
     description: "Delegate a software task to the OpenHands autonomous coding agent.",
@@ -516,11 +558,15 @@ export function reaSlashCommand(text) {
 
 /** Roda o REA com argv fixo e grava o stdout INTEGRAL em data/rea/: `<file>.json` (Evidence
  *  válida) ou `<file>.log` (saída cru). `index.jsonl` guarda um recibo por execução. */
-function reaRun(absPath, outPath, { approvalId = null, timeoutMs = 600_000 } = {}) {
+export function reaRun(absPath, outPath, { approvalId = null, timeoutMs = 600_000 } = {}) {
   return new Promise((resolve) => {
     const argv = ["analyze-javascript-application", absPath, "--json"];
     const isWin = process.platform === "win32";
-    const child = spawn(isWin ? "rea.cmd" : "rea", argv, { shell: isWin, windowsHide: true });
+    const child = spawn(isWin ? "rea.cmd" : "rea", argv, {
+      shell: isWin,
+      windowsHide: true,
+      env: { ...process.env, PATH: process.env.PATH },
+    });
     let out = "",
       errOut = "",
       done = false,
@@ -603,31 +649,39 @@ function reaRun(absPath, outPath, { approvalId = null, timeoutMs = 600_000 } = {
 
 /** Só o resolveApproval chama, após aprovação humana; revalida config, caminho e fingerprint. */
 async function reaAnalyzeApproved(action, adminId, approvalId) {
-  const cfg = getSettings(adminId)?.integrations?.[REA_INTEGRATION_ID];
-  const v = reaResolvePath(action?.path, cfg);
+  const settings = getSettings(adminId);
+  const reaCfg = settings?.integrations?.rea;
+  if (!reaCfg?.enabled || !reaCommandOk(reaCfg)) {
+    return {
+      output: "Análise cancelada: a integração está desabilitada ou foi alterada.",
+      verify: { verifier: "artifact_integrity", ok: false },
+    };
+  }
+  const v = reaResolvePath(action?.path, reaCfg);
   const file = String(action?.file ?? "").replace(/[^A-Za-z0-9.\-]/g, "");
   if (
-    !cfg?.enabled ||
-    !reaCommandOk(cfg) ||
     !v.ok ||
     v.abs !== action?.path ||
     !file ||
     reaFingerprint(action.path, action.file) !== action.fingerprint
-  )
+  ) {
     return {
       output:
         "Análise cancelada: a integração, o caminho ou o alvo mudaram desde a aprovação. Nada foi executado.",
     };
+  }
   const run = await reaRun(v.abs, join(DATA_DIR, "rea", file), { approvalId });
-  if (run.timedOut)
+  if (run.timedOut) {
     return {
       output:
         "A análise não concluiu dentro do tempo limite; a saída parcial está gravada em data/rea/.",
     };
-  if (!run.evidence)
+  }
+  if (!run.evidence) {
     return {
       output: `REA terminou com exit ${run.code ?? "?"} sem Evidence válida; detalhes em data/rea/ (${file}.log).`,
     };
+  }
   const s = run.evidence.normalized_result?.summary ?? {};
   const st = run.evidence.normalized_result?.statistics ?? {};
   const short = [
@@ -637,11 +691,17 @@ async function reaAnalyzeApproved(action, adminId, approvalId) {
     `IPC: ${s.ipc?.operations ?? 0} operações · ${s.ipc?.main_handlers ?? 0} handlers no processo principal`,
     `Resultado integral (grafos + Evidence bruta): data/rea/${file}`,
   ].join("\n");
-  // Pós-condição: o artefato foi RELIDO do disco, é JSON válido, tem conteúdo e carrega o
-  // `evidence_id` do provedor — não basta o REA ter declarado "Evidence" na saída.
   return {
     output: `${UNTRUSTED}\n${short}`,
     verify: { verifier: "artifact_integrity", ok: !!run.artifact?.ok },
+    reaEvidence: {
+      providerEvidenceId: run.evidence.evidence_id,
+      storagePath: `rea/${file}`,
+      sha256: run.artifact?.sha256,
+      bytes: run.bytes,
+      subjectSha256: run.evidence.subject?.digest?.sha256 ?? null,
+      exitCode: run.code,
+    },
   };
 }
 
@@ -903,7 +963,10 @@ export async function crawlPage(
     return `URL recusada pela política de segurança (${reason}).`;
   }
   const cfg = (settings || getSettings()).integrations?.crawl4ai || {};
-  const base = (cfg.command || "http://192.168.2.29:11235").replace(/\/$/, "");
+  const base = (cfg.command || process.env.CRAWL4AI_URL || "http://crawl4ai:11235").replace(
+    /\/$/,
+    "",
+  );
   const r = await fetchImpl(`${base}/crawl`, {
     method: "POST",
     headers: {
@@ -1266,6 +1329,30 @@ export async function callTool(name, input, ctx) {
       ? "web:write"
       : TOOL_SCOPES[name];
   if (!scope) return `Ferramenta desconhecida: ${name}`;
+  // G10: um principal de Workforce não vale pelo escopo congelado na criação do run. Antes de
+  // cada ferramenta o backend recalcula status do run, definição atual, ferramenta permitida e
+  // proprietário ativo — redução de escopos, desabilitação ou cancelamento valem na hora.
+  if (
+    ctx.principal?.type === "bot" &&
+    typeof ctx.principal?.botId === "string" &&
+    ctx.principal.botId.startsWith("workforce:")
+  ) {
+    const { verifyRunToolAuthority, authorityDenialMessage } = await import("./workforce.js");
+    const verdict = verifyRunToolAuthority(ctx.principal.botId.slice("workforce:".length), {
+      tool: name,
+      scope,
+    });
+    if (!verdict.ok) {
+      audit("authz.tool_denied", {
+        tool: name,
+        scope,
+        reason: verdict.reason,
+        principal: who(ctx.principal),
+      });
+      return authorityDenialMessage(verdict.reason);
+    }
+    ctx.principal = { ...ctx.principal, scopes: verdict.scopes };
+  }
   if (!can(ctx.principal, scope)) {
     audit("authz.tool_denied", { tool: name, scope, principal: who(ctx.principal) });
     return `Permissão negada: a identidade desta execução não tem o escopo "${scope}".`;
@@ -1549,6 +1636,71 @@ export async function callTool(name, input, ctx) {
       return context7Docs(input.library, input.topic);
     case "crawl_page":
       return crawlPage(input.url);
+    case "crawl_web": {
+      try {
+        const { run } = await createCrawl(
+          adminId,
+          {
+            url: input?.url,
+            mode: input?.mode,
+            max_pages: input?.max_pages,
+            max_depth: input?.max_depth,
+            max_bytes: input?.max_bytes,
+            same_origin: input?.same_origin,
+            path_prefix: input?.path_prefix,
+            label: input?.label,
+            idempotency_key: input?.idempotency_key,
+          },
+          { waitMs: 45_000 },
+        );
+        audit("crawl.tool_started", { ids: [run.id], admin: adminId, status: run.status });
+        return crawlToolSummary(adminId, run.id);
+      } catch (e) {
+        if (e?.code) return `Coleta web: ${e.message}`;
+        throw e;
+      }
+    }
+    case "crawl_status": {
+      const run = getCrawl(adminId, String(input?.run_id || ""));
+      if (!run) return "Coleta não encontrada.";
+      return [
+        `Coleta ${run.id}: ${run.status} (fase ${run.phase}).`,
+        `Site: ${run.host} · modo: ${run.mode} · páginas: ${run.pages_completed}/${run.pages_requested} (falhas: ${run.pages_failed}) · bytes: ${run.bytes_collected} · artefatos: ${run.artifacts_count}.`,
+        run.error_code ? `Motivo: ${run.error_code}.` : "",
+        run.cancel_requested ? "Cancelamento solicitado (adaptador)." : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+    case "crawl_results": {
+      const run = getCrawl(adminId, String(input?.run_id || ""));
+      if (!run) return "Coleta não encontrada.";
+      const maxChars = Number(input?.max_chars);
+      return crawlToolSummary(adminId, run.id, {
+        includeExcerpts: true,
+        maxChars: Number.isFinite(maxChars) ? Math.min(20_000, Math.max(1_000, maxChars)) : 8_000,
+      });
+    }
+    case "crawl_cancel": {
+      try {
+        const run = cancelCrawl(adminId, String(input?.run_id || ""));
+        return `Cancelamento solicitado: ${run.status} (motor: ${run.engine_cancel}).`;
+      } catch (e) {
+        if (e?.code) return `Coleta web: ${e.message}`;
+        throw e;
+      }
+    }
+    case "crawl_import": {
+      try {
+        const out = await importCrawlToDocuments(adminId, String(input?.run_id || ""), {
+          maxPages: input?.max_pages,
+        });
+        return `Importadas ${out.pages} página(s) para o documento "${out.document.name}" (${out.document.id}). O conteúdo permanece dado não confiável.`;
+      } catch (e) {
+        if (e?.code || e?.status) return `Coleta web: ${e.message}`;
+        throw e;
+      }
+    }
     case "openhands_task": {
       // Delegação externa: nunca enviada antes da aprovação humana (mesmo mecanismo do cli_agent).
       const cfg = s.integrations?.openhands;

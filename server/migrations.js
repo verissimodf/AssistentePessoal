@@ -2887,7 +2887,7 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
   },
   {
     version: 35,
-        name: "router_ema_feedback: perfis EMA e feedback do roteador por administrador (A2b)",
+    name: "router_ema_feedback: perfis EMA e feedback do roteador por administrador (A2b)",
     sql: `
 CREATE TABLE IF NOT EXISTS router_param_profiles (
   admin_id TEXT NOT NULL REFERENCES admins(id),
@@ -2946,7 +2946,7 @@ CREATE INDEX IF NOT EXISTS idx_router_feedback_msg ON router_feedback_events(adm
   },
   {
     version: 36,
-        name: "estúdio: jobs de vídeo WanGP e proveniência do clipe em studio_assets",
+    name: "estúdio: jobs de vídeo WanGP e proveniência do clipe em studio_assets",
     sql: (db) => {
       // SQLite não altera CHECK: `ownership` é reconstruída copiando as linhas, como na v34.
       const hasOwnership = !!db
@@ -2959,7 +2959,12 @@ CREATE INDEX IF NOT EXISTS idx_router_feedback_msg ON router_feedback_events(adm
       const hasAssets = !!db
         .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='studio_assets'")
         .get();
-      const hasVideoJobCol = hasAssets && db.prepare("PRAGMA table_info(studio_assets)").all().some((col) => col.name === "video_job_id");
+      const hasVideoJobCol =
+        hasAssets &&
+        db
+          .prepare("PRAGMA table_info(studio_assets)")
+          .all()
+          .some((col) => col.name === "video_job_id");
       return `
 CREATE TABLE IF NOT EXISTS studio_video_jobs (
   id TEXT PRIMARY KEY,
@@ -3066,6 +3071,450 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       { table: "trg_ownership_immutable", type: "trigger" },
     ],
   },
+  {
+    version: 36,
+    name: "engenharia: projetos, investigações, evidências, aprendizados, decisões",
+    sql: (db) => {
+      const hasOwnership = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ownership'")
+        .get();
+      const ownershipCopy = hasOwnership
+        ? `INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin)
+           SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v36;`
+        : "";
+      return `
+CREATE TABLE IF NOT EXISTS engineering_projects (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  name TEXT NOT NULL,
+  repo_path TEXT NOT NULL,
+  repo_type TEXT NOT NULL CHECK (repo_type IN ('git','local')),
+  default_branch TEXT NOT NULL DEFAULT 'main',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  archived_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_eng_projects_owner ON engineering_projects(owner_admin_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_eng_projects_repo ON engineering_projects(repo_path);
+
+CREATE TABLE IF NOT EXISTS investigations (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES engineering_projects(id),
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  type TEXT NOT NULL CHECK (type IN ('craft_study','craft_spec','craft_build','craft_check','trail_index','trail_query','trail_note','rea_analyze')),
+  target TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','completed','failed','cancelled')),
+  engine_version TEXT NOT NULL,
+  config_json TEXT NOT NULL DEFAULT '{}',
+  idempotency_key TEXT,
+  evidence_digest TEXT,
+  started_at TEXT NOT NULL,
+  completed_at TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_investigations_project ON investigations(project_id, status);
+CREATE INDEX IF NOT EXISTS idx_investigations_owner ON investigations(owner_admin_id, started_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_investigations_idempotency ON investigations(project_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS evidence (
+  id TEXT PRIMARY KEY,
+  investigation_id TEXT NOT NULL REFERENCES investigations(id),
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  kind TEXT NOT NULL CHECK (kind IN ('craft_inventory','craft_spec','craft_build','craft_check','trail_index','trail_symbols','trail_callers','trail_map','trail_learnings','trail_blast','raw_output','rea_report')),
+  format TEXT NOT NULL CHECK (format IN ('json','text','binary')),
+  sha256 TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  storage_path TEXT NOT NULL,
+  provenance_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_investigation ON evidence(investigation_id, kind);
+CREATE INDEX IF NOT EXISTS idx_evidence_owner ON evidence(owner_admin_id, created_at);
+
+CREATE TABLE IF NOT EXISTS learnings (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  project_id TEXT REFERENCES engineering_projects(id),
+  repo_path TEXT,
+  revision TEXT,
+  scope TEXT NOT NULL CHECK (scope IN ('user','repo')),
+  title TEXT NOT NULL,
+  body_md TEXT NOT NULL,
+  symbols_json TEXT NOT NULL DEFAULT '[]',
+  provenance TEXT NOT NULL CHECK (provenance IN ('human','agent','craft','trail','rea')),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','promoted','archived')),
+  promoted_at TEXT,
+  promoted_by TEXT REFERENCES admins(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learnings_owner ON learnings(owner_admin_id, scope, status);
+CREATE INDEX IF NOT EXISTS idx_learnings_project ON learnings(project_id, scope);
+CREATE INDEX IF NOT EXISTS idx_learnings_repo ON learnings(repo_path, revision) WHERE repo_path IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS decisions (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  project_id TEXT REFERENCES engineering_projects(id),
+  learning_id TEXT REFERENCES learnings(id),
+  title TEXT NOT NULL,
+  body_md TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('architectural','technical','process','security','recovery')),
+  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','approved','rejected','superseded')),
+  approved_by TEXT REFERENCES admins(id),
+  approved_at TEXT,
+  superseded_by TEXT REFERENCES decisions(id),
+  evidence_ids_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_decisions_owner ON decisions(owner_admin_id, status);
+CREATE INDEX IF NOT EXISTS idx_decisions_project ON decisions(project_id, type);
+
+${hasOwnership ? "DROP TRIGGER IF EXISTS trg_ownership_immutable;" : ""}
+${hasOwnership ? "DROP INDEX IF EXISTS idx_ownership_owner;" : ""}
+${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v36;" : ""}
+CREATE TABLE ownership (
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job','engineering_project','investigation','evidence','learning','decision')),
+  resource_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  assigned_at TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
+  PRIMARY KEY (resource_type, resource_id)
+);
+${ownershipCopy}
+${hasOwnership ? "DROP TABLE ownership_v36;" : ""}
+CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);
+CREATE TRIGGER trg_ownership_immutable BEFORE UPDATE ON ownership
+BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
+`;
+    },
+    expect: [
+      {
+        table: "engineering_projects",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "name",
+          "repo_path",
+          "repo_type",
+          "default_branch",
+          "created_at",
+          "updated_at",
+          "archived_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_eng_projects_owner", type: "index" },
+      { table: "idx_eng_projects_repo", type: "index" },
+      {
+        table: "investigations",
+        type: "table",
+        columns: [
+          "id",
+          "project_id",
+          "owner_admin_id",
+          "type",
+          "target",
+          "status",
+          "engine_version",
+          "config_json",
+          "idempotency_key",
+          "evidence_digest",
+          "started_at",
+          "completed_at",
+          "error",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_investigations_project", type: "index" },
+      { table: "idx_investigations_owner", type: "index" },
+      { table: "idx_investigations_idempotency", type: "index" },
+      {
+        table: "evidence",
+        type: "table",
+        columns: [
+          "id",
+          "investigation_id",
+          "owner_admin_id",
+          "kind",
+          "format",
+          "sha256",
+          "bytes",
+          "storage_path",
+          "provenance_json",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_evidence_investigation", type: "index" },
+      { table: "idx_evidence_owner", type: "index" },
+      {
+        table: "learnings",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "project_id",
+          "repo_path",
+          "revision",
+          "scope",
+          "title",
+          "body_md",
+          "symbols_json",
+          "provenance",
+          "status",
+          "promoted_at",
+          "promoted_by",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_learnings_owner", type: "index" },
+      { table: "idx_learnings_project", type: "index" },
+      { table: "idx_learnings_repo", type: "index" },
+      {
+        table: "decisions",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "project_id",
+          "learning_id",
+          "title",
+          "body_md",
+          "type",
+          "status",
+          "approved_by",
+          "approved_at",
+          "superseded_by",
+          "evidence_ids_json",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_decisions_owner", type: "index" },
+      { table: "idx_decisions_project", type: "index" },
+      {
+        table: "ownership",
+        type: "table",
+        columns: ["resource_type", "resource_id", "owner_admin_id", "assigned_at", "origin"],
+        primaryKey: ["resource_type", "resource_id"],
+      },
+      { table: "trg_ownership_immutable", type: "trigger" },
+    ],
+  },
+  {
+    // Coleta web nativa (Crawl4AI). Tabelas novas e isoladas por proprietário; a tabela
+    // `ownership` é recriada apenas para estender o CHECK com crawl_run/crawl_artifact.
+    version: 37,
+    name: "crawler: execuções, páginas, artefatos e eventos de coleta web",
+    sql: (db) => {
+      const hasOwnership = tableExists(db, "ownership");
+      const ownershipCopy = hasOwnership
+        ? `INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin)
+           SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v37;`
+        : "";
+      return `
+CREATE TABLE IF NOT EXISTS crawl_runs (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  correlation_id TEXT,
+  idempotency_key TEXT,
+  request_hash TEXT NOT NULL,
+  request_json TEXT NOT NULL,
+  config_json TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','completed','partial','failed','cancelled')),
+  phase TEXT NOT NULL DEFAULT 'queued' CHECK (phase IN ('queued','discovering','crawling','finalizing','done')),
+  seed_url TEXT NOT NULL,
+  seed_host TEXT NOT NULL,
+  pages_requested INTEGER NOT NULL DEFAULT 1 CHECK (pages_requested >= 1),
+  pages_completed INTEGER NOT NULL DEFAULT 0 CHECK (pages_completed >= 0),
+  pages_failed INTEGER NOT NULL DEFAULT 0 CHECK (pages_failed >= 0),
+  bytes_collected INTEGER NOT NULL DEFAULT 0 CHECK (bytes_collected >= 0),
+  artifacts_count INTEGER NOT NULL DEFAULT 0 CHECK (artifacts_count >= 0),
+  error_code TEXT,
+  error_detail TEXT,
+  cancel_requested INTEGER NOT NULL DEFAULT 0 CHECK (cancel_requested IN (0,1)),
+  lease_owner TEXT,
+  lease_until TEXT,
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_crawl_runs_idem
+  ON crawl_runs(owner_admin_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_crawl_runs_owner ON crawl_runs(owner_admin_id, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_crawl_runs_lease ON crawl_runs(status, lease_until);
+
+CREATE TABLE IF NOT EXISTS crawl_pages (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES crawl_runs(id) ON DELETE CASCADE,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  url TEXT NOT NULL,
+  url_hash TEXT NOT NULL,
+  host TEXT NOT NULL,
+  depth INTEGER NOT NULL DEFAULT 0 CHECK (depth >= 0),
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','fetching','completed','failed','blocked','skipped')),
+  http_status INTEGER,
+  title TEXT,
+  content_sha256 TEXT,
+  bytes INTEGER NOT NULL DEFAULT 0 CHECK (bytes >= 0),
+  excerpt TEXT,
+  links_json TEXT NOT NULL DEFAULT '[]',
+  error_code TEXT,
+  fetched_at TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (run_id, url_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_crawl_pages_run ON crawl_pages(run_id, depth, created_at);
+CREATE INDEX IF NOT EXISTS idx_crawl_pages_owner ON crawl_pages(owner_admin_id, run_id);
+
+CREATE TABLE IF NOT EXISTS crawl_artifacts (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES crawl_runs(id) ON DELETE CASCADE,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  kind TEXT NOT NULL CHECK (kind IN ('page_markdown','index','sitemap','links')),
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0 CHECK (size >= 0),
+  sha256 TEXT NOT NULL,
+  storage_path TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','missing')),
+  created_at TEXT NOT NULL,
+  UNIQUE (run_id, kind, name)
+);
+CREATE INDEX IF NOT EXISTS idx_crawl_artifacts_run ON crawl_artifacts(run_id, kind);
+CREATE INDEX IF NOT EXISTS idx_crawl_artifacts_owner ON crawl_artifacts(owner_admin_id, created_at);
+
+CREATE TABLE IF NOT EXISTS crawl_events (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES crawl_runs(id) ON DELETE CASCADE,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  seq INTEGER NOT NULL CHECK (seq >= 1),
+  kind TEXT NOT NULL,
+  detail_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  UNIQUE (run_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_crawl_events_run ON crawl_events(run_id, seq);
+
+${hasOwnership ? "DROP TRIGGER IF EXISTS trg_ownership_immutable;" : ""}
+${hasOwnership ? "DROP INDEX IF EXISTS idx_ownership_owner;" : ""}
+${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v37;" : ""}
+CREATE TABLE ownership (
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','kh_library','kh_notebook','kh_source','wf_definition','wf_run','wf_policy','research_project','learn_project','ci_session','ci_procedure','mm_session','pr_rule','if_integration','cal_account','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job','engineering_project','investigation','evidence','learning','decision','computer_use_session','crawl_run','crawl_artifact')),
+  resource_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  assigned_at TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
+  PRIMARY KEY (resource_type, resource_id)
+);
+${ownershipCopy}
+${hasOwnership ? "DROP TABLE ownership_v37;" : ""}
+CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);
+CREATE TRIGGER IF NOT EXISTS trg_ownership_immutable BEFORE UPDATE ON ownership
+BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
+`;
+    },
+    expect: [
+      {
+        table: "crawl_runs",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "correlation_id",
+          "idempotency_key",
+          "request_hash",
+          "request_json",
+          "config_json",
+          "status",
+          "phase",
+          "seed_url",
+          "seed_host",
+          "pages_requested",
+          "pages_completed",
+          "pages_failed",
+          "bytes_collected",
+          "artifacts_count",
+          "error_code",
+          "error_detail",
+          "cancel_requested",
+          "lease_owner",
+          "lease_until",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_crawl_runs_idem", type: "index" },
+      { table: "idx_crawl_runs_owner", type: "index" },
+      {
+        table: "crawl_pages",
+        type: "table",
+        columns: [
+          "id",
+          "run_id",
+          "owner_admin_id",
+          "url",
+          "url_hash",
+          "host",
+          "depth",
+          "status",
+          "http_status",
+          "title",
+          "content_sha256",
+          "bytes",
+          "excerpt",
+          "links_json",
+          "error_code",
+          "fetched_at",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "crawl_artifacts",
+        type: "table",
+        columns: [
+          "id",
+          "run_id",
+          "owner_admin_id",
+          "kind",
+          "name",
+          "mime",
+          "size",
+          "sha256",
+          "storage_path",
+          "status",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "crawl_events",
+        type: "table",
+        columns: ["id", "run_id", "owner_admin_id", "seq", "kind", "detail_json", "created_at"],
+        primaryKey: ["id"],
+      },
+      {
+        table: "ownership",
+        type: "table",
+        columns: ["resource_type", "resource_id", "owner_admin_id", "assigned_at", "origin"],
+        primaryKey: ["resource_type", "resource_id"],
+      },
+      { table: "trg_ownership_immutable", type: "trigger" },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>
@@ -3073,11 +3522,11 @@ const tableExists = (db, t) =>
 
 const V2_SCHEMA = `
 CREATE TABLE IF NOT EXISTS ownership (
-  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval')),
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job','engineering_project','investigation','evidence','learning','decision')),
   resource_id TEXT NOT NULL,
   owner_admin_id TEXT NOT NULL REFERENCES admins(id),
   assigned_at TEXT NOT NULL,
-  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed')),
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
   PRIMARY KEY (resource_type, resource_id)
 );
 CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);

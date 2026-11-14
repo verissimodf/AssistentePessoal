@@ -218,7 +218,9 @@ function buildMeta(out) {
         ? {
             injection: {
               detected: true,
-              ...(out.reflex.injection.reason ? { reason: cap(out.reflex.injection.reason, 32) } : {}),
+              ...(out.reflex.injection.reason
+                ? { reason: cap(out.reflex.injection.reason, 32) }
+                : {}),
               obfuscated: Boolean(out.reflex.injection.obfuscated),
             },
           }
@@ -545,10 +547,7 @@ export function switchAssistantMessageVersion(
       JSON.stringify(meta),
       row.id,
     );
-    db.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").run(
-      at,
-      row.conversation_id,
-    );
+    db.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").run(at, row.conversation_id);
     return {
       ok: true,
       conversationId: row.conversation_id,

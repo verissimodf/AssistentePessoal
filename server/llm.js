@@ -352,7 +352,10 @@ const safeJson = (s) => {
 
 function extractUsageTokens(outOrRaw) {
   const usage =
-    outOrRaw?.usage || outOrRaw?.raw?.usage || outOrRaw?.raw?.usage_metadata || outOrRaw?.usage_metadata;
+    outOrRaw?.usage ||
+    outOrRaw?.raw?.usage ||
+    outOrRaw?.raw?.usage_metadata ||
+    outOrRaw?.usage_metadata;
   if (usage) {
     return {
       inputTokens: usage.prompt_tokens ?? usage.input_tokens ?? 0,
@@ -543,6 +546,19 @@ export async function runAgent({
 }) {
   if (!principal)
     throw new Error("runAgent requires a principal (identity responsible for this run)");
+  // Tetos do backend: nem o chamador (Workforce, workflow, bot) nem o modelo escolhem um
+  // orçamento maior. Deadline e chamadas de ferramenta são sempre limitados aqui.
+  deadlineMs = Math.min(
+    PROVIDER_TIMEOUT_CEILING_MS,
+    Math.max(
+      PROVIDER_TIMEOUT_FLOOR_MS,
+      Math.trunc(Number(deadlineMs) || 0) || RUN_DEFAULT_DEADLINE_MS,
+    ),
+  );
+  maxToolCalls = Math.min(
+    100,
+    Math.max(1, Math.trunc(Number(maxToolCalls) || 0) || RUN_DEFAULT_MAX_TOOL_CALLS),
+  );
   const { TOOL_DEFS, callTool, recall } = await import("./tools.js");
   const adminId = principal.adminId || null;
   const s = getSettings(adminId);
@@ -622,13 +638,28 @@ export async function runAgent({
 
   // Smart Multi-Provider Router with resilient fallback
   const candidateProviders = [{ id: agent.provider, cfg, model }];
-  const otherProviders = Object.keys(s.providers || {}).filter(
+  // Fallback externo exige opt-in duplo: o agente declara `allowFallback: true` E o provedor
+  // de destino declara `allowFallback: true`. Ollama local é a exceção: não há egresso de
+  // dados nem custo por token, então permanece disponível como último recurso local.
+  const fallbackAuthorized = (id) =>
+    id === "ollama" ||
+    (agent.allowFallback === true &&
+      (s.providers?.[id]?.allowFallback === true || s.integrations?.[id]?.allowFallback === true));
+  const configuredFallbacks = Object.keys(s.providers || {}).filter(
     (pId) => pId !== agent.provider && (s.providers[pId]?.enabled || s.providers[pId]?.apiKey),
   );
-  if (agent.provider !== "ollama" && !otherProviders.includes("ollama")) {
-    otherProviders.push("ollama");
+  if (agent.provider !== "ollama" && !configuredFallbacks.includes("ollama")) {
+    configuredFallbacks.push("ollama");
   }
-  for (const fbId of otherProviders) {
+  const blockedFallbacks = configuredFallbacks.filter((id) => !fallbackAuthorized(id));
+  if (blockedFallbacks.length) {
+    audit("provider_fallback_blocked", {
+      status: "blocked",
+      reason: "policy_denied",
+      count: blockedFallbacks.length,
+    });
+  }
+  for (const fbId of configuredFallbacks.filter(fallbackAuthorized)) {
     const fbCfg = providerConfig(fbId, adminId);
     candidateProviders.push({
       id: fbId,
@@ -641,12 +672,11 @@ export async function runAgent({
     let lastError = null;
     const hasRagContext = Boolean(
       memoryBlock ||
-        currentConvo.some(
-          (m) =>
-            m?.role === "tool" ||
-            (typeof m?.content === "string" &&
-              /<(?:memory_context|tool_result)\b/i.test(m.content)),
-        ),
+      currentConvo.some(
+        (m) =>
+          m?.role === "tool" ||
+          (typeof m?.content === "string" && /<(?:memory_context|tool_result)\b/i.test(m.content)),
+      ),
     );
     const routeDecision = resolveTaskSamplingProfile(currentConvo, {
       hasTools: tools.length > 0,
@@ -662,7 +692,11 @@ export async function runAgent({
       // Orçamento da tentativa = tempo restante do run. Um provedor morto não pode consumir
       // todo o deadline antes de o fallback ser tentado.
       if (state.cancelled) throw new Error("cancelled_by_user");
-      const attemptMs = attemptTimeoutMs(deadlineMs - (callStart - startedAt));
+      const remainingMs = deadlineMs - (callStart - startedAt);
+      // Deadline já esgotado: não abre uma tentativa "curta" de 1 s nem registra uma falha
+      // de provedor — o run termina no orçamento global.
+      if (remainingMs <= 0) throw new Error("run_deadline_exhausted");
+      const attemptMs = attemptTimeoutMs(remainingMs);
       // Duas causas de abort: o orçamento da tentativa e o cancelamento do usuário.
       const attemptSignal = AbortSignal.any([
         AbortSignal.timeout(attemptMs),
@@ -736,7 +770,14 @@ export async function runAgent({
     if (activeIsAnthropic) convo.push({ role: "assistant", content: out.raw.content });
     else convo.push(out.raw);
     const results = [];
+    let toolBudgetHit = false;
     for (const c of out.calls) {
+      // O teto vale para CADA chamada, não só para o próximo passo: um provedor pode devolver
+      // dezenas de tool_use em uma única resposta e não pode furar o orçamento.
+      if (toolCalls >= maxToolCalls) {
+        toolBudgetHit = true;
+        break;
+      }
       toolCalls++;
       // Anti-ciclo: a mesma chamada repetida não pode girar para sempre.
       const key = `${c.name}:${JSON.stringify(c.input)}`;
@@ -756,6 +797,7 @@ export async function runAgent({
       used.push({ name: c.name, input: c.input, output });
       results.push({ c, output });
     }
+    if (toolBudgetHit) return stop("Limite de chamadas de ferramenta atingido.");
     if (activeIsAnthropic)
       convo.push({
         role: "user",
@@ -785,28 +827,38 @@ export async function embed(
 ) {
   const s = getSettings(adminId);
   if (s.providers?.ollama?.enabled) {
-    const base = providerConfig("ollama", adminId).baseUrl.replace(/\/v1$/, "");
-    // O modelo de EMBEDDINGS é dedicado e independente do modelo de chat (P2-B).
-    const r = await fetchFn(`${base}/api/embed`, {
-      method: "POST",
-      body: JSON.stringify({
-        model: s.providers.ollama.embedModel || "nomic-embed-text",
-        input: text,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (r.ok) return (await r.json()).embeddings?.[0];
+    try {
+      const base = providerConfig("ollama", adminId).baseUrl.replace(/\/v1$/, "");
+      // O modelo de EMBEDDINGS é dedicado e independente do modelo de chat (P2-B).
+      const r = await fetchFn(`${base}/api/embed`, {
+        method: "POST",
+        body: JSON.stringify({
+          model: s.providers.ollama.embedModel || "nomic-embed-text",
+          input: text,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (r.ok) return (await r.json()).embeddings?.[0];
+    } catch {
+      // Ollama offline (modo local sem GPU/serviço): tenta o próximo provedor; se nenhum
+      // existir, o chamador usa a busca lexical — embeddings são enriquecimento, não requisito.
+    }
   }
   if (s.providers?.openai?.enabled && s.providers.openai.apiKey) {
-    const r = await fetch("https://api.openai.com/v1/embeddings", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${s.providers.openai.apiKey}`,
-      },
-      body: JSON.stringify({ model: "text-embedding-3-small", input: text }),
-    });
-    if (r.ok) return (await r.json()).data[0].embedding;
+    try {
+      const r = await fetchFn("https://api.openai.com/v1/embeddings", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${s.providers.openai.apiKey}`,
+        },
+        body: JSON.stringify({ model: "text-embedding-3-small", input: text }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (r.ok) return (await r.json()).data[0].embedding;
+    } catch {
+      // Provedor remoto indisponível: busca lexical continua funcionando.
+    }
   }
   return null;
 }
@@ -961,7 +1013,8 @@ export function recordRouterFeedback({
   temperature = null,
   topP = null,
 }) {
-  if (!adminId) throw new LlmConfigError("admin_session_required", "adminId required", { status: 403 });
+  if (!adminId)
+    throw new LlmConfigError("admin_session_required", "adminId required", { status: 403 });
   const numericRating = Number(rating);
   if (numericRating !== 1 && numericRating !== -1) {
     throw new LlmConfigError("invalid_rating", "rating must be 1 or -1", { status: 400 });
@@ -1181,11 +1234,13 @@ export function resolveTaskSamplingProfile(
   if (learned && Number(learned.sample_count) >= EMA_MIN_SAMPLES) {
     rawTemp = round4(
       (1 - EMA_MAX_LEARNED_WEIGHT) * base.temperature +
-        EMA_MAX_LEARNED_WEIGHT * clampNum(Number(learned.ema_temperature), MIN_SAFE_TEMPERATURE, MAX_SAFE_TEMPERATURE),
+        EMA_MAX_LEARNED_WEIGHT *
+          clampNum(Number(learned.ema_temperature), MIN_SAFE_TEMPERATURE, MAX_SAFE_TEMPERATURE),
     );
     rawTopP = round4(
       (1 - EMA_MAX_LEARNED_WEIGHT) * base.top_p +
-        EMA_MAX_LEARNED_WEIGHT * clampNum(Number(learned.ema_top_p), MIN_SAFE_TOP_P, MAX_SAFE_TOP_P),
+        EMA_MAX_LEARNED_WEIGHT *
+          clampNum(Number(learned.ema_top_p), MIN_SAFE_TOP_P, MAX_SAFE_TOP_P),
     );
   }
   const sampling = supportsSampling
@@ -1208,14 +1263,16 @@ export function resolveTaskSamplingProfile(
  * Classificação determinística de intenção de tarefa sem latência adicional (v1.5.0).
  * Avalia o perfil ideal da requisição para otimização de custo, latência e especialização.
  */
-export function classifyTaskIntent(prompt, { hasTools = false, isVoice = false, messages = null } = {}) {
+export function classifyTaskIntent(
+  prompt,
+  { hasTools = false, isVoice = false, messages = null } = {},
+) {
   const input = Array.isArray(messages) && messages.length ? messages : prompt;
   return resolveTaskSamplingProfile(input, { hasTools, isVoice }).profile;
 }
 
 // ---------- Provider Telemetry & Health Metrics (v1.6.0 & v1.7.0) ----------
-const EMPTY_SUBPROFILE_COUNTS = () =>
-  Object.fromEntries(SAFE_SUBPROFILES.map((sub) => [sub, 0]));
+const EMPTY_SUBPROFILE_COUNTS = () => Object.fromEntries(SAFE_SUBPROFILES.map((sub) => [sub, 0]));
 
 const providerTelemetry = {
   providers: {},

@@ -29,16 +29,20 @@ Jobs interrompidos por restart viram `failed: interrupted`; a fila é retomada n
 
 ### Instalação do motor (sd-server persistente)
 
-Produção usa o serviço `studio-sd` do `docker-compose.yml` (rede `studio_internal`, modelo
-carregado uma vez, GPU via CDI quando o backend Vulkan aparece; sem GPU ele cai para CPU):
+Produção usa o serviço `studio-sd` do `docker-compose.yml` (rede `studio_internal`,
+modelo carregado uma vez, backend CUDA compilado na imagem e GPU via CDI):
 
 ```bash
-# 1) Binário Vulkan (Ubuntu 26.04) para a imagem do Estúdio
-./deploy/studio-sd/prepare.sh        # baixa para deploy/studio-sd/runtime/ (ignorado no Git)
-# 2) Modelo (exemplo: sd-turbo, ~4.9 GB)
+# 1) Modelo SDXL-Turbo fp16 (~6,5 GB)
 mkdir -p /opt/laytech-ai/models/studio
-curl -L -o /opt/laytech-ai/models/studio/sd-turbo.safetensors \
-  https://huggingface.co/stabilityai/sd-turbo/resolve/main/sd_turbo.safetensors
+curl -L -o /opt/laytech-ai/models/studio/sd_xl_turbo_1.0_fp16.safetensors \
+  https://huggingface.co/stabilityai/sdxl-turbo/resolve/main/sd_xl_turbo_1.0_fp16.safetensors
+# 2) Converta para GGUF q8_0 (~4,2 GB) usando a própria imagem
+docker run --rm --device nvidia.com/gpu=all --entrypoint /opt/sd/sd-cli \
+  -v /opt/laytech-ai/models/studio:/models -w /models \
+  assistente-pessoal-studio-sd:1.12.0-cuda \
+  -M convert -m /models/sd_xl_turbo_1.0_fp16.safetensors \
+  -o /models/sd_xl_turbo_1.0_fp16.q8_0.gguf --type q8_0
 # 3) Suba o serviço
 docker compose up -d --build studio-sd
 ```
@@ -47,17 +51,20 @@ No `.env`:
 
 ```env
 STUDIO_SD_URL=http://studio-sd:7870
-STUDIO_DEFAULT_MODEL=sd-turbo
+STUDIO_DEFAULT_MODEL=sd-xl-turbo
+STUDIO_MODEL_FILE=/models/sd_xl_turbo_1.0_fp16.q8_0.gguf
+STUDIO_MAX_VRAM=6
+STUDIO_EXTRA_ARGS=--vae-tiling --eager-load
 STUDIO_TIMEOUT_MS=300000
 ```
 
-Alternativa sem container (host Linux com Vulkan): `deploy/systemd/jarvis-studio.service`
-(escuta em `172.30.0.1:7870`, gateway da rede `studio_internal`) e `STUDIO_SD_URL`
-apontando para esse endereço. Não rode os dois ao mesmo tempo.
+No host de referência (RTX 3060 12 GB) uma imagem 1024×1024/4 passos leva ~6 s com
+Ollama e Whisper carregados; o modelo permanece na VRAM entre jobs (`--eager-load`).
+`STUDIO_MAX_VRAM=6` reserva espaço para os outros serviços.
 
-No host de referência (RTX 3050, 4 vCPU no container) uma imagem 512×512/4 passos leva
-~20 s; o modelo permanece carregado entre jobs. Modelos irmãos do arquivo configurado
-aparecem automaticamente no catálogo.
+Alternativa sem container: `deploy/systemd/jarvis-studio.service` (unidade legada,
+escuta em `172.30.0.1:7870`) e `STUDIO_SD_URL` apontando para esse endereço. Não rode
+os dois ao mesmo tempo.
 
 ## Estúdio de vídeo (`/estudio` → “Imagem para vídeo”)
 

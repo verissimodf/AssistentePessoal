@@ -260,15 +260,30 @@ class SharedAudioEngine {
   private source: MediaStreamAudioSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
   private refCount = 0;
+  private acquiring: Promise<{
+    ctx: AudioContext;
+    analyser: AnalyserNode;
+    stream: MediaStream;
+  }> | null = null;
 
-  async acquire(): Promise<{ ctx: AudioContext; analyser: AnalyserNode; stream: MediaStream }> {
-    this.refCount++;
-    if (this.ctx && this.analyser && this.stream && this.stream.active) {
-      if (this.ctx.state === "suspended") {
-        await this.ctx.resume();
-      }
-      return { ctx: this.ctx, analyser: this.analyser, stream: this.stream };
-    }
+  private teardown() {
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.source?.disconnect();
+    this.ctx?.close().catch(() => {});
+    this.stream = null;
+    this.source = null;
+    this.analyser = null;
+    this.ctx = null;
+  }
+
+  private async init(): Promise<{
+    ctx: AudioContext;
+    analyser: AnalyserNode;
+    stream: MediaStream;
+  }> {
+    // Um contexto/stream anterior pode ter sido encerrado pelo navegador (device removido,
+    // aba suspensa). Nunca reutiliza recurso morto nem deixa o antigo aberto.
+    if (this.ctx || this.stream) this.teardown();
 
     const AudioContextClass =
       window.AudioContext ||
@@ -277,36 +292,57 @@ class SharedAudioEngine {
       throw new Error("AudioContext not supported in this environment");
     }
 
-    this.ctx = new AudioContextClass();
-    this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 512;
-    this.analyser.smoothingTimeConstant = 0.2;
+    const ctx = new AudioContextClass();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.2;
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(analyser);
+      this.ctx = ctx;
+      this.analyser = analyser;
+      this.stream = stream;
+      this.source = source;
+      return { ctx, analyser, stream };
+    } catch (e) {
+      // Inicialização parcial nunca vira recurso compartilhado: fecha o que foi criado.
+      stream?.getTracks().forEach((t) => t.stop());
+      ctx.close().catch(() => {});
+      throw e;
+    }
+  }
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
-
-    this.source = this.ctx.createMediaStreamSource(this.stream);
-    this.source.connect(this.analyser);
-
-    return { ctx: this.ctx, analyser: this.analyser, stream: this.stream };
+  async acquire(): Promise<{ ctx: AudioContext; analyser: AnalyserNode; stream: MediaStream }> {
+    if (this.ctx && this.analyser && this.stream && this.stream.active) {
+      this.refCount++;
+      if (this.ctx.state === "suspended") {
+        await this.ctx.resume();
+      }
+      return { ctx: this.ctx, analyser: this.analyser, stream: this.stream };
+    }
+    // Aquisições concorrentes compartilham a mesma inicialização; o contador só cresce quando
+    // existe um recurso válido (falha de permissão não deixa referência órfã).
+    if (!this.acquiring) {
+      this.acquiring = this.init().finally(() => {
+        this.acquiring = null;
+      });
+    }
+    const res = await this.acquiring;
+    this.refCount++;
+    return res;
   }
 
   release() {
     this.refCount = Math.max(0, this.refCount - 1);
-    if (this.refCount === 0) {
-      this.stream?.getTracks().forEach((t) => t.stop());
-      this.source?.disconnect();
-      this.ctx?.close().catch(() => {});
-      this.stream = null;
-      this.source = null;
-      this.analyser = null;
-      this.ctx = null;
-    }
+    if (this.refCount === 0) this.teardown();
   }
 
   isAcquired(): boolean {

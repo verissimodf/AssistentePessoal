@@ -1,0 +1,92 @@
+# Trail-Code Staging Log
+
+## Version
+- **Tool**: Trail-Code CLI
+- **Version**: 0.28.0 (0.29.0 available)
+- **Binary**: /opt/laytech-ai/AssistentePessoal/node_modules/.bin/trail (symlink to ../@trailhq/trail-code/dist/bin/trail.js)
+- **Installed from**: npm @trailhq/trail-code@0.28.0
+- **Package**: @trailhq/trail-code@0.28.0
+- **Git Commit**: b22055dce3c3ff22722793ed0a5a3be4491a9140
+- **Tag**: v0.28.0
+- **Digest**: sha256:821c4d33440dd972ff782a98be301ca8b3985e1327cf46c2765e0a6213684981
+- **License**: MIT
+- **Repo**: https://github.com/trailhq/Trail-Code
+- **Dual npm packages**: @trailhq/trail-code + @nanonets/graft
+
+## Target
+- **Directory**: /tmp/synthetic-electron-app
+- **Files**: main.js, index.html, package.json
+- **Language**: JavaScript/TypeScript
+
+## Operations Executed
+
+### 1. Initialize
+```bash
+cd /tmp/synthetic-electron-app && DO_NOT_TRACK=1 /opt/laytech-ai/AssistentePessoal/node_modules/.bin/trail init --yes
+```
+- **Exit Code**: 0
+- **Result**: Initialized Trail-Code, wired agents (claude, agents, adal, grok, hermes, kiro, windsurf)
+- **Graph**: 2 nodes, 2 edges from 1 file
+- **Learnings**: .trail/learnings/ initialized
+
+### 2. Build (Index)
+```bash
+cd /tmp/synthetic-electron-app && DO_NOT_TRACK=1 /opt/laytech-ai/AssistentePessoal/node_modules/.bin/trail build
+```
+- **Exit Code**: 0
+- **Result**: Parsed 1/1 files (main.js), 2 nodes, 2 edges, 1 card
+- **Cache**: /tmp/synthetic-electron-app/.trail/cache (git-ignored)
+- **Parsed**: 0 of 1 files (1 replayed from cache)
+
+### 3. Map Query
+```bash
+cd /tmp/synthetic-electron-app && DO_NOT_TRACK=1 /opt/laytech-ai/AssistentePessoal/node_modules/.bin/trail map
+```
+- **Exit Code**: 0
+- **Result**: 1 file, 1 symbol, 2 edges
+- **Hotspot**: createWindow (main.js, L4-L15, 1 incoming edge)
+- **Tokens Saved**: ~230 (83% savings vs reading full file)
+
+### 4. Ask Query
+```bash
+cd /tmp/synthetic-electron-app && DO_NOT_TRACK=1 /opt/laytech-ai/AssistentePessoal/node_modules/.bin/trail ask "How does the IPC communication work between main and renderer?"
+```
+- **Exit Code**: 0
+- **Result**: 2 hits (main.js file, createWindow function)
+- **Recommendation**: Use `trail grep` for literal occurrences, `trail skeleton` for file API, `trail callers` for who-uses
+
+## Results Summary
+
+### Code Graph
+- **Files**: 1 (main.js)
+- **Symbols**: 1 (createWindow)
+- **Edges**: 2
+- **Language**: JavaScript
+- **Cache**: .trail/cache (git-ignored)
+
+### Index Status
+- **Parsed**: 0 of 1 files (1 replayed from cache)
+- **Cache Location**: /tmp/synthetic-electron-app/.trail/cache
+- **Git-Ignored**: .trail/cache/ automatically added to .gitignore
+
+### Agents Wired
+- claude (.claude/, .trail/)
+- agents (AGENTS.md, opencode.json)
+- adal (.adal/skills/trail/SKILL.md)
+- grok (.grok/skills/trail/SKILL.md, .grok/config.toml)
+- hermes (AGENTS.md)
+- kiro (.kiro/steering/trail.md, .kiro/settings/mcp.json)
+- windsurf (.windsurf/rules/trail.md)
+
+### Version Check
+- **Current**: 0.28.0
+- **Available**: 0.29.0
+- **Upgrade Command**: `trail upgrade`
+
+### Telemetry
+- **DO_NOT_TRACK**: 1 (disabled)
+
+### Limitations
+- Not a git repo (learnings stay local)
+- No past sessions to analyze yet
+- No learnings saved yet

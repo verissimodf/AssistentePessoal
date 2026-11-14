@@ -13,49 +13,107 @@ const SINGLE_LETTER_RUN_G = /(?<![A-Za-z0-9])[A-Za-z](?:[._-][A-Za-z])+(?![A-Za-
 
 const CONFUSABLE_MAP = {
   // Cyrillic
-  "\u0410": "A", "\u0430": "a",
-  "\u0412": "B", "\u0432": "b",
-  "\u0421": "C", "\u0441": "c",
-  "\u0415": "E", "\u0435": "e",
-  "\u0401": "E", "\u0451": "e",
-  "\u041D": "H", "\u04BB": "h",
-  "\u0406": "I", "\u0456": "i",
-  "\u0407": "I", "\u0457": "i",
-  "\u0408": "J", "\u0458": "j",
-  "\u041A": "K", "\u043A": "k",
-  "\u041C": "M", "\u043C": "m",
-  "\u041E": "O", "\u043E": "o",
-  "\u0420": "P", "\u0440": "p",
-  "\u0405": "S", "\u0455": "s",
-  "\u0422": "T", "\u0442": "t",
-  "\u0425": "X", "\u0445": "x",
-  "\u0423": "Y", "\u0443": "y",
+  "\u0410": "A",
+  "\u0430": "a",
+  "\u0412": "B",
+  "\u0432": "b",
+  "\u0421": "C",
+  "\u0441": "c",
+  "\u0415": "E",
+  "\u0435": "e",
+  "\u0401": "E",
+  "\u0451": "e",
+  "\u041D": "H",
+  "\u04BB": "h",
+  "\u0406": "I",
+  "\u0456": "i",
+  "\u0407": "I",
+  "\u0457": "i",
+  "\u0408": "J",
+  "\u0458": "j",
+  "\u041A": "K",
+  "\u043A": "k",
+  "\u041C": "M",
+  "\u043C": "m",
+  "\u041E": "O",
+  "\u043E": "o",
+  "\u0420": "P",
+  "\u0440": "p",
+  "\u0405": "S",
+  "\u0455": "s",
+  "\u0422": "T",
+  "\u0442": "t",
+  "\u0425": "X",
+  "\u0445": "x",
+  "\u0423": "Y",
+  "\u0443": "y",
   // Greek
-  "\u0391": "A", "\u03B1": "a",
+  "\u0391": "A",
+  "\u03B1": "a",
   "\u0392": "B",
-  "\u0395": "E", "\u03B5": "e",
+  "\u0395": "E",
+  "\u03B5": "e",
   "\u0396": "Z",
   "\u0397": "H",
-  "\u0399": "I", "\u03B9": "i",
-  "\u039A": "K", "\u03BA": "k",
+  "\u0399": "I",
+  "\u03B9": "i",
+  "\u039A": "K",
+  "\u03BA": "k",
   "\u039C": "M",
-  "\u039D": "N", "\u03BD": "v",
-  "\u039F": "O", "\u03BF": "o",
-  "\u03A1": "P", "\u03C1": "p",
-  "\u03A4": "T", "\u03C4": "t",
-  "\u03A5": "Y", "\u03C5": "u",
-  "\u03A7": "X", "\u03C7": "x",
+  "\u039D": "N",
+  "\u03BD": "v",
+  "\u039F": "O",
+  "\u03BF": "o",
+  "\u03A1": "P",
+  "\u03C1": "p",
+  "\u03A4": "T",
+  "\u03C4": "t",
+  "\u03A5": "Y",
+  "\u03C5": "u",
+  "\u03A7": "X",
+  "\u03C7": "x",
   // Latin small caps / script lookalikes
-  "\u1D00": "a", "\u0299": "b", "\u1D04": "c", "\u1D05": "d", "\u1D07": "e",
-  "\uA730": "f", "\u0262": "g", "\u029C": "h", "\u026A": "i", "\u1D0A": "j",
-  "\u1D0B": "k", "\u029F": "l", "\u1D0D": "m", "\u0274": "n", "\u1D0F": "o",
-  "\u1D18": "p", "\u0280": "r", "\uA731": "s", "\u1D1B": "t", "\u1D1C": "u",
-  "\u1D20": "v", "\u1D21": "w", "\u028F": "y", "\u1D22": "z",
-  "\u0261": "g", "\u0131": "i", "\u017F": "s", "\u2113": "l",
+  "\u1D00": "a",
+  "\u0299": "b",
+  "\u1D04": "c",
+  "\u1D05": "d",
+  "\u1D07": "e",
+  "\uA730": "f",
+  "\u0262": "g",
+  "\u029C": "h",
+  "\u026A": "i",
+  "\u1D0A": "j",
+  "\u1D0B": "k",
+  "\u029F": "l",
+  "\u1D0D": "m",
+  "\u0274": "n",
+  "\u1D0F": "o",
+  "\u1D18": "p",
+  "\u0280": "r",
+  "\uA731": "s",
+  "\u1D1B": "t",
+  "\u1D1C": "u",
+  "\u1D20": "v",
+  "\u1D21": "w",
+  "\u028F": "y",
+  "\u1D22": "z",
+  "\u0261": "g",
+  "\u0131": "i",
+  "\u017F": "s",
+  "\u2113": "l",
   // Dashes & quotes not folded by NFKC
-  "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-",
-  "\u2018": "'", "\u2019": "'", "\u2032": "'",
-  "\u201C": '"', "\u201D": '"', "\u2033": '"',
+  "\u2010": "-",
+  "\u2011": "-",
+  "\u2012": "-",
+  "\u2013": "-",
+  "\u2014": "-",
+  "\u2212": "-",
+  "\u2018": "'",
+  "\u2019": "'",
+  "\u2032": "'",
+  "\u201C": '"',
+  "\u201D": '"',
+  "\u2033": '"',
 };
 
 const CONFUSABLE_CLASS = `[${Object.keys(CONFUSABLE_MAP)
@@ -120,7 +178,10 @@ export function normalizeForSecurityCheck(input) {
   return { cleaned, canonical, squashed };
 }
 
-function applyRawNeutralizers(s, { blockTag = null, maskRoleHeaders = false, extraEndMarker = null } = {}) {
+function applyRawNeutralizers(
+  s,
+  { blockTag = null, maskRoleHeaders = false, extraEndMarker = null } = {},
+) {
   let out = s.replace(MODEL_CONTROL_G, "");
   out = out.replace(/```/g, "'''");
   out = out.replace(OVERRIDE_PHRASE_RE, "[blocked-instruction]");
@@ -132,19 +193,28 @@ function applyRawNeutralizers(s, { blockTag = null, maskRoleHeaders = false, ext
     out = out.replace(tagRe, "&lt;");
   }
   if (extraEndMarker) {
-    const gMarker = new RegExp(extraEndMarker.source, extraEndMarker.flags.includes("g") ? extraEndMarker.flags : `${extraEndMarker.flags}g`);
+    const gMarker = new RegExp(
+      extraEndMarker.source,
+      extraEndMarker.flags.includes("g") ? extraEndMarker.flags : `${extraEndMarker.flags}g`,
+    );
     out = out.replace(gMarker, "[blocked-marker]");
   }
   return out;
 }
 
-function matchesDangerInView(view, { blockTag = null, maskRoleHeaders = false, extraEndMarker = null } = {}) {
+function matchesDangerInView(
+  view,
+  { blockTag = null, maskRoleHeaders = false, extraEndMarker = null } = {},
+) {
   if (MODEL_CONTROL_TEST.test(view) || /```/.test(view) || OVERRIDE_PHRASE_TEST.test(view)) {
     return true;
   }
   if (maskRoleHeaders && ROLE_HEADER_TEST.test(view)) return true;
   if (blockTag && new RegExp(`<\\/?\\s*${blockTag}\\b`, "i").test(view)) return true;
-  if (extraEndMarker && new RegExp(extraEndMarker.source, extraEndMarker.flags.replace("g", "")).test(view)) {
+  if (
+    extraEndMarker &&
+    new RegExp(extraEndMarker.source, extraEndMarker.flags.replace("g", "")).test(view)
+  ) {
     return true;
   }
   return false;

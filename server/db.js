@@ -15,6 +15,10 @@ export const db = new DatabaseSync(join(DATA_DIR, "jarvis.db"));
 // WAL + busy_timeout: permite leituras concorrentes (ex.: scripts/CLI) sem "database is locked".
 db.exec("PRAGMA journal_mode = WAL;");
 db.exec("PRAGMA busy_timeout = 5000;");
+// WAL com synchronous=NORMAL mantém durabilidade de commit no SO sem fsync a cada transação;
+// o checkpoint automático limita o crescimento do WAL em gravações concorrentes de longa duração.
+db.exec("PRAGMA synchronous = NORMAL;");
+db.exec("PRAGMA wal_autocheckpoint = 1000;");
 db.exec(`
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, content TEXT NOT NULL, tags TEXT DEFAULT '', embedding TEXT, created_at TEXT NOT NULL);
@@ -52,6 +56,20 @@ export const schema = {
     .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='document_chunks'")
     .get(),
 };
+
+/** Métricas de runtime do SQLite (somente leitura) para diagnóstico de contenção de escrita. */
+export function dbRuntimeStats() {
+  const get = (pragma) => db.prepare(pragma).get() || {};
+  return {
+    journalMode: String(get("PRAGMA journal_mode").journal_mode || ""),
+    busyTimeoutMs: Number(get("PRAGMA busy_timeout").timeout || 0),
+    synchronous: Number(get("PRAGMA synchronous").synchronous || 0),
+    walAutocheckpoint: Number(get("PRAGMA wal_autocheckpoint").wal_autocheckpoint || 0),
+    pageCount: Number(get("PRAGMA page_count").page_count || 0),
+    freelistCount: Number(get("PRAGMA freelist_count").freelist_count || 0),
+    schemaVersion: Number(get("PRAGMA user_version").user_version || 0),
+  };
+}
 
 export const now = () => new Date().toISOString();
 export const uid = () => randomUUID();
@@ -106,6 +124,8 @@ export const AUDIT_REASONS = new Set([
   "integration_disabled",
   "channel_disabled",
   "policy_denied",
+  // Coleta web nativa: cancelamento solicitado pelo proprietário ou encerramento de execução.
+  "crawl_cancelled",
   // Navegador (browser_action): recusas e falhas SEMPRE vêm de constantes do código (nunca de
   // texto do usuário/modelo), por isso podem entrar no conjunto fechado de motivos auditáveis.
   "blocked_destination",
@@ -132,6 +152,14 @@ export const AUDIT_REASONS = new Set([
   // crawl_page: redirecionamento para destino não público e resposta vazia do crawl4ai.
   "redirect_blocked",
   "crawl_no_result",
+  // G10 — revalidação de autoridade de execução (Workforce) por chamada de ferramenta.
+  "run_missing",
+  "run_cancelled",
+  "run_not_active",
+  "definition_missing",
+  "definition_disabled",
+  "tool_not_permitted",
+  "scope_revoked",
 ]);
 export const AUDIT_AGENTS = new Set([
   "cli_agent",

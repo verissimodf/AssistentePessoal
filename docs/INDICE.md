@@ -21,6 +21,7 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | [`OPERACAO-FILA-STT-OAUTH-RETENCAO.md`](OPERACAO-FILA-STT-OAUTH-RETENCAO.md) | operação da fila, retenção, OAuth e STT local                                   |
 | [`PAINEL.md`](PAINEL.md)                                                     | áreas administrativas do painel (ledger de execução)                            |
 | [`NAVEGADOR.md`](NAVEGADOR.md)                                               | ferramenta de navegador, worker isolado e política de rede                      |
+| [`COLETA-WEB-NATIVA.md`](COLETA-WEB-NATIVA.md)                               | coleta web nativa (Crawl4AI): contrato, política, orçamentos, operação e rollback |
 
 ## Operação e segurança
 

@@ -118,7 +118,9 @@ function truncateForSpeech(text, maxChars) {
  * sem alterar a resposta original exibida no chat.
  */
 export function formatForSpeech(markdown, { maxChars = MAX_SPEECH_CHARS } = {}) {
-  const raw = String(markdown ?? "").replace(/\r\n?/g, "\n").trim();
+  const raw = String(markdown ?? "")
+    .replace(/\r\n?/g, "\n")
+    .trim();
   if (!raw) return "";
 
   let out = raw;
@@ -184,7 +186,11 @@ export function formatForSpeech(markdown, { maxChars = MAX_SPEECH_CHARS } = {}) 
 }
 
 export async function tts(text, lang, adminId, { signal: clientSignal } = {}) {
-  const spokenText = formatForSpeech(text) || String(text ?? "").trim().slice(0, MAX_SPEECH_CHARS);
+  const spokenText =
+    formatForSpeech(text) ||
+    String(text ?? "")
+      .trim()
+      .slice(0, MAX_SPEECH_CHARS);
   const s = getSettings(adminId);
   const v = s.voice || {};
   if (v.tts === "elevenlabs") {

@@ -210,7 +210,6 @@ test("voice: /api/tts devolve 503 estruturado com estado de aquecimento (nunca 5
   }
 });
 
-
 test("A4 formatForSpeech: preserva português simples e remove Markdown visual", () => {
   const plain = "Olá! A reunião em São Paulo começa às 14h30, com café e pão de queijo.";
   assert.equal(formatForSpeech(plain), plain);

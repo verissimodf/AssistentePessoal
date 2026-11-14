@@ -326,13 +326,19 @@ test("resiliência multi-provider: runAgent realiza fallback transparente e audi
 
     const principal = { type: "bot", adminId, scopes: ["chat", "web", "memories:read"] };
     updateSettings(
-      { providers: { openai: { enabled: true, apiKey: "sk-mock-key" } } },
+      {
+        providers: {
+          openai: { enabled: true, apiKey: "sk-mock-key", allowFallback: true },
+        },
+      },
       { adminId },
     );
     const res = await runAgent({
       messages: [{ role: "user", content: "Olá Jarvis" }],
       principal,
       maxSteps: 2,
+      // G07: fallback externo exige opt-in duplo (agente + provedor de destino).
+      agentOverride: { name: "fallback-test", provider: "ollama", allowFallback: true },
     });
 
     assert.ok(
