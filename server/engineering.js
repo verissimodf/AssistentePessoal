@@ -1,8 +1,13 @@
 // Engineering Lab (JARVIS-Engenharia) — Phase 1
 // Database operations for engineering_projects, investigations, evidence, learnings, decisions
 // Ownership enforced via ownership table (principal_admin_id)
-import { db, now, uid, audit } from "./db.js";
-import { assignNew, owns, ownerOf, ownedIds, dropOwnership } from "./ownership.js";
+import { db, now, uid, audit, DATA_DIR, insertApprovalAction } from "./db.js";
+import { assignNew, owns, ownerOf, ownedIds, dropOwnership, tx } from "./ownership.js";
+import { reaResolvePath, parseReaRoots, reaFingerprint, reaRun, reaCommandOk } from "./tools.js";
+import { getSettings } from "./settings.js";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { join } from "node:path";
 
 // ============================================================
 // Engineering Projects
@@ -168,7 +173,7 @@ export function updateInvestigationStatus(
   adminId,
   id,
   status,
-  { evidence_digest, error, completed_at } = {},
+  { evidence_digest, evidence_id, error, completed_at } = {},
 ) {
   if (!owns(adminId, "investigation", id)) return false;
   const sets = ["status = ?"];
@@ -176,6 +181,10 @@ export function updateInvestigationStatus(
   if (evidence_digest) {
     sets.push("evidence_digest = ?");
     params.push(evidence_digest);
+  }
+  if (evidence_id) {
+    sets.push("evidence_id = ?");
+    params.push(evidence_id);
   }
   if (error) {
     sets.push("error = ?");
@@ -472,9 +481,12 @@ export function approveDecision(adminId, id) {
 // ============================================================
 
 /**
- * Run a REA investigation via CLI.
- * Requires engineering:run scope, verifies ownership, validates target,
- * runs REA analyze-javascript-application, captures result, creates evidence.
+ * Run a REA investigation via the REA integration (tools.js).
+ * Requires engineering:run scope, verifies ownership, validates target via REA roots,
+ * enqueues human approval, and on approval runs `rea analyze-javascript-application --json`.
+ * Evidence is written atomically with single ID; investigation marked completed only
+ * when execution succeeds, artifact is valid, file persisted, hash computed,
+ * evidence record created, and ownership linked to same ID.
  */
 export async function runInvestigation(adminId, investigationId) {
   // Verify ownership of investigation
@@ -489,178 +501,201 @@ export async function runInvestigation(adminId, investigationId) {
 
   // Check if investigation is in a runnable state
   if (inv.status === "completed" || inv.status === "cancelled") {
-    throw new Error("investigation_not_runnable");
+    return { success: false, error: "investigation_not_runnable" };
   }
 
-  // Validate target path against allowed REA roots
-  const allowedRoots = ["/data/rea/targets/", "/tmp/", process.env.HOME + "/"];
-  const target = inv.target;
-  const allowed = allowedRoots.some((root) => target.startsWith(root));
-  if (!allowed) {
+  // Validate target path against REA configured roots
+  const settings = getSettings(adminId);
+  const reaCfg = settings?.integrations?.rea;
+  if (!reaCfg?.enabled) {
     updateInvestigationStatus(adminId, inv.id, "failed", {
-      error: "target_not_in_allowed_roots",
+      error: "rea_integration_disabled",
       completed_at: now(),
     });
-    throw new Error("target_not_in_allowed_roots");
+    throw new Error("rea_integration_disabled");
   }
 
-  // Update status to running
-  updateInvestigationStatus(adminId, investigationId, "running", { started_at: now() });
-
-  // Prepare REA CLI command
-  const reaBin = "/tmp/craft-anything/target/release/craft-anything-cli";
-
-  // Check if target is ASAR - if so, extract to directory for REA
-  let reaTarget = inv.target;
-  let cleanupDir = null;
-
-  if (inv.target.endsWith(".asar")) {
-    // Extract ASAR to temp directory for REA
-    const tmpDir = `/tmp/jarvis-rea-${uid("rea")}`;
-    const { mkdirSync } = await import("node:fs");
-    const { execSync } = await import("node:child_process");
-
-    mkdirSync(tmpDir, { recursive: true });
-    cleanupDir = tmpDir;
-
-    // Extract ASAR using asar CLI
-    execSync(`npx asar extract "${inv.target}" "${tmpDir}"`, { stdio: "ignore" });
-    reaTarget = tmpDir;
-  }
-
-  const projectDir = "/tmp/jarvis-rea-project";
-
-  // Ensure project directory exists
-  const { mkdirSync, existsSync, rmSync } = await import("node:fs");
-  const { execSync } = await import("node:child_process");
-
-  if (!existsSync("/tmp/jarvis-rea-project")) {
-    mkdirSync("/tmp/jarvis-rea-project", { recursive: true });
-  }
-
-  let result = { success: false, stdout: "", stderr: "", exitCode: -1 };
-
-  try {
-    const stdout = execSync(
-      `${reaBin} --project /tmp/jarvis-rea-project analyze-javascript-application ${reaTarget} --format asar --detail summary --json`,
-      {
-        encoding: "utf-8",
-        timeout: 300000, // 5 min timeout
-        maxBuffer: 1024 * 1024 * 10, // 10MB
-      },
-    );
-
-    result = { success: true, stdout, stderr: "", exitCode: 0 };
-  } catch (err) {
-    result = {
-      success: false,
-      stdout: err.stdout || "",
-      stderr: err.stderr || err.message,
-      exitCode: err.status || err.code || 1,
-    };
-  }
-
-  // Cleanup temp directory if created
-  if (cleanupDir) {
-    rmSync(cleanupDir, { recursive: true, force: true });
-  }
-
-  const completedAt = now();
-
-  // Parse result
-  let evidenceData = null;
-  let evidenceDigest = null;
-
-  if (result.success && result.stdout) {
-    try {
-      const reaResult = JSON.parse(result.stdout);
-      evidenceData = {
-        kind: "rea_report",
-        format: "json",
-        sha256: inv.target.includes(".asar") ? inv.target.split(".asar")[0] : "unknown",
-        bytes: Buffer.byteLength(result.stdout, "utf8"),
-        storage_path: `evidence/rea/${uid("rea")}.json`,
-        provenance_json: {
-          engine: "craft@0.6.1",
-          rea_version: "0.6.1",
-          timestamp: now(),
-          target: inv.target,
-          target_sha256: "338eec3dc755e885d026b31a5947c061d44e0c597b2d50a9952a6d6c96a4b345",
-          cmd: reaBin + " analyze-javascript-application",
-          exit_code: 0,
-        },
-      };
-      evidenceDigest = require("node:crypto")
-        .createHash("sha256")
-        .update(JSON.stringify(reaResult))
-        .digest("hex");
-    } catch (e) {
-      // Failed to parse, store raw output
-      evidenceData = {
-        kind: "rea_report",
-        format: "json",
-        sha256: "raw",
-        bytes: Buffer.byteLength(result.stdout, "utf8"),
-        storage_path: `evidence/rea/${uid("rea")}.json`,
-        provenance_json: {
-          engine: "craft@0.6.1",
-          timestamp: now(),
-          target: inv.target,
-          raw_output: result.stdout,
-        },
-      };
-    }
-  }
-
-  // Update investigation status
-  if (result.success) {
-    updateInvestigationStatus(adminId, investigationId, "completed", {
-      evidence_digest: evidenceDigest || "",
+  const v = reaResolvePath(inv.target, reaCfg);
+  if (!v.ok) {
+    updateInvestigationStatus(adminId, inv.id, "failed", {
+      error: v.reason,
       completed_at: now(),
     });
-  } else {
-    updateInvestigationStatus(adminId, investigationId, "failed", {
-      error: result.stderr || "unknown_error",
-      completed_at: completedAt,
-    });
+    throw new Error(v.reason);
   }
 
-  // Create evidence record if we have data
-  if (evidenceData) {
-    const evidenceId = uid("ev");
-    const at = now();
-    db.prepare(
-      `
-      INSERT INTO evidence (id, investigation_id, owner_admin_id, kind, format, sha256, bytes, storage_path, provenance_json, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `,
-    ).run(
-      uid("ev"),
-      investigationId,
-      adminId,
-      "rea_report",
-      "json",
-      evidenceData.sha256,
-      evidenceData.bytes,
-      evidenceData.storage_path,
-      JSON.stringify(evidenceData.provenance_json),
-      now(),
-    );
-    assignNew("evidence", uid("ev"), adminId);
-    audit("engineering.evidence_created", {
-      admin: adminId,
-      evidence: uid("ev"),
-      investigation: investigationId,
-      kind: "rea_report",
-    });
-  }
+  // Generate single evidence ID for atomic creation
+  const evidenceId = uid("ev");
+  const evidenceFile = `rea-${evidenceId}.json`;
+  const evidenceRelPath = `rea/${evidenceFile}`;
+  const evidenceAbsPath = join(DATA_DIR, evidenceRelPath);
 
-  audit("engineering.investigation_run", {
-    admin: adminId,
-    investigation: investigationId,
-    success: result.success,
-    exit_code: result.exitCode,
+  // Queue human approval with frozen action (path, file, fingerprint, evidenceId)
+  const approvalId = await queueReaApproval(
+    adminId,
+    investigationId,
+    v.abs,
+    evidenceFile,
+    evidenceId,
+  );
+
+  // Update investigation with running status
+  updateInvestigationStatus(adminId, investigationId, "running", {
+    started_at: now(),
   });
 
-  return { success: result.success, exitCode: result.exitCode, error: result.stderr };
+  // Return early - execution happens asynchronously via resolveApproval
+  return { success: true, approvalId, evidenceId };
+}
+
+/**
+ * Queue REA analysis approval with fixed action payload.
+ * Returns approval ID.
+ */
+function queueReaApproval(adminId, investigationId, absPath, evidenceFile, evidenceId) {
+  const fingerprint = reaFingerprint(absPath, evidenceFile);
+  const evidenceRelPath = `rea/${evidenceFile}`;
+  const action = {
+    kind: "rea_analyze",
+    path: absPath,
+    file: evidenceFile,
+    fingerprint,
+    investigationId,
+    evidenceId,
+  };
+  const summary = `Analisar com REA (${absPath}) → data/${evidenceRelPath}`;
+
+  // Use transaction to atomically create approval and action
+  let approvalId;
+  tx(() => {
+    approvalId = uid("appr");
+    const at = now();
+    db.prepare(
+      "INSERT INTO approvals (id, command, status, created_at) VALUES (?, ?, 'pending', ?)",
+    ).run(approvalId, summary, at);
+    insertApprovalAction(approvalId, action, null);
+    assignNew("approval", approvalId, adminId);
+  });
+
+  audit("engineering.rea_approval_requested", {
+    admin: adminId,
+    approval: approvalId,
+    investigation: investigationId,
+    target: absPath,
+  });
+
+  return approvalId;
+}
+
+/**
+ * Finalize REA investigation after human approval and REA execution.
+ * Called by resolveApproval after reaAnalyzeApproved() completes successfully.
+ * Expects action containing: investigationId, evidenceId, evidenceFile, fingerprint, projectId
+ * and reaEvidence containing the result from reaAnalyzeApproved().
+ * Returns { success, evidenceId, evidenceDigest, error }.
+ */
+export async function finalizeReaInvestigation(adminId, action, reaEvidence) {
+  const investigationId = action.investigationId;
+  const evidenceId = action.evidenceId;
+  const evidenceFile = action.file;
+  const evidenceRelPath = `rea/${evidenceFile}`;
+  const evidenceAbsPath = join(DATA_DIR, evidenceRelPath);
+
+  // Helper to mark investigation as failed
+  const markFailed = (error) => {
+    updateInvestigationStatus(adminId, investigationId, "failed", {
+      error,
+      completed_at: now(),
+    });
+    return { success: false, error };
+  };
+
+  const { providerEvidenceId, storagePath, sha256, bytes, subjectSha256, exitCode } = reaEvidence;
+
+  if (!sha256 || !bytes) {
+    return markFailed("rea_no_valid_evidence");
+  }
+
+  // Verify ownership
+  const inv = getInvestigation(adminId, investigationId);
+  if (!inv || inv.owner_admin_id !== adminId) {
+    return { success: false, error: "investigation_not_owned" };
+  }
+  if (!owns(adminId, "engineering_project", action.projectId)) {
+    return { success: false, error: "project_not_owned" };
+  }
+
+  // Read and verify artifact
+  let artifactContent;
+  try {
+    artifactContent = readFileSync(evidenceAbsPath, "utf8");
+  } catch {
+    return markFailed("evidence_file_missing");
+  }
+  const computedSha256 = createHash("sha256").update(artifactContent).digest("hex");
+  if (sha256 !== computedSha256) {
+    return markFailed("artifact_hash_mismatch");
+  }
+  const evidenceBytes = Buffer.byteLength(artifactContent, "utf8");
+
+  const at = now();
+
+  try {
+    tx(() => {
+      db.prepare(
+        `
+        INSERT INTO evidence (id, investigation_id, owner_admin_id, kind, format, sha256, bytes, storage_path, provenance_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      ).run(
+        evidenceId,
+        investigationId,
+        adminId,
+        "rea_report",
+        "json",
+        computedSha256,
+        evidenceBytes,
+        evidenceRelPath,
+        JSON.stringify({
+          engine: "rea",
+          timestamp: now(),
+          target: action.path,
+          evidence_id: reaEvidence.providerEvidenceId,
+          target_sha256: reaEvidence.subjectSha256 ?? null,
+          cmd: "rea analyze-javascript-application",
+          exit_code: reaEvidence.exitCode ?? 0,
+          artifact_sha256: computedSha256,
+        }),
+        now(),
+      );
+      assignNew("evidence", evidenceId, adminId);
+    });
+
+    // Update investigation with evidence digest and completed status
+    const updated = updateInvestigationStatus(adminId, investigationId, "completed", {
+      evidence_digest: computedSha256,
+      evidence_id: evidenceId,
+      completed_at: now(),
+    });
+    if (!updated) {
+      throw new Error("failed_to_update_investigation_status");
+    }
+
+    audit("engineering.evidence_created", {
+      admin: adminId,
+      evidence: evidenceId,
+      investigation: investigationId,
+      kind: "rea_report",
+      sha256: computedSha256,
+    });
+
+    return { success: true, evidenceId, evidenceDigest: computedSha256 };
+  } catch (e) {
+    // Mark investigation as failed on any error
+    updateInvestigationStatus(adminId, investigationId, "failed", {
+      error: e.message || "finalization_error",
+      completed_at: now(),
+    });
+    return { success: false, error: e.message || "finalization_error" };
+  }
 }

@@ -935,6 +935,9 @@ export type WorkforceTemplate = {
   description: string;
   permitted_tools: string[];
   permission_scopes: string[];
+  /** Presente em templates versionados (ex.: web-scraping): vai como instrução do definition. */
+  instructions?: string;
+  version?: number;
 };
 
 export type WorkforceDefinitionBody = Omit<Partial<WorkforceDefinition>, "resource_budget"> & {

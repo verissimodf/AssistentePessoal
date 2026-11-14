@@ -22,6 +22,9 @@ export default tseslint.config(
       "deploy/services/cal.diy/**",
       "deploy/services/appflowy/**",
       "deploy/studio-sd/runtime/**",
+      // Worktrees de agentes (checkouts completos aninhados) não são código do painel: sem
+      // isto o lint reprova arquivos de outra árvore que nem faz parte deste checkout.
+      ".claude/**",
     ],
   },
   {

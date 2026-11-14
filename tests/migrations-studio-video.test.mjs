@@ -30,7 +30,8 @@ test("v34 → v35 cria jobs de vídeo e preserva ownership e ativos", () => {
        VALUES('a-35','adm-35','j-35','image','a.png','/tmp/a.png','image/png',10,'{}',?)`,
     ).run(at);
 
-    const result = migrate(db, dir);
+    // Alvo explícito: este teste cobre v34 → v35; versões posteriores têm teste próprio.
+    const result = migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 35) });
     assert.equal(result.to, 35);
 
     const cols = db

@@ -145,10 +145,13 @@ let currentPlayback: {
 } | null = null;
 
 /**
- * Interrompe imediatamente qualquer reprodução de áudio/TTS em andamento.
- * Utilizado pelo mecanismo de Barge-In quando o usuário começa a falar.
+ * Geração da fala atual. Toda nova fala (ou interrupção) incrementa o token; respostas
+ * assíncronas antigas (fetch de TTS, retry de aquecimento) comparam o token antes de tocar
+ * qualquer áudio — uma fala cancelada nunca "ressuscita" depois de outra começar.
  */
-export function stopSpeaking() {
+let speakGeneration = 0;
+
+function clearPlayback() {
   if (currentPlayback) {
     try {
       currentPlayback.stop();
@@ -164,6 +167,15 @@ export function stopSpeaking() {
       /* speech synthesis is best-effort */
     }
   }
+}
+
+/**
+ * Interrompe imediatamente qualquer reprodução de áudio/TTS em andamento.
+ * Utilizado pelo mecanismo de Barge-In quando o usuário começa a falar.
+ */
+export function stopSpeaking() {
+  speakGeneration++;
+  clearPlayback();
 }
 
 /** P2-A: reconhece o estado de aquecimento do TTS local (cold-start do XTTS). */
@@ -190,31 +202,39 @@ export async function speak(
   signal?: AbortSignal,
 ): Promise<void> {
   stopSpeaking();
+  // O token é capturado DEPOIS de interromper a fala anterior: qualquer chamada mais nova
+  // (ou um barge-in) incrementa a geração e invalida esta execução.
+  const generation = speakGeneration;
+  const stale = () => generation !== speakGeneration || !!signal?.aborted;
   if (signal?.aborted) return;
 
   const plain = text.replace(/[*_#`>\u005B\u005D()]/g, "");
 
   if (engine !== "browser" && (await ping())) {
+    if (stale()) return;
     try {
       let blob: Blob;
       try {
         blob = await api<Blob>("/api/tts", {
           method: "POST",
           body: JSON.stringify({ text: plain, lang }),
+          signal: signal ?? null,
         });
       } catch (e) {
+        if (stale()) return;
         // Cold-start: o modelo local ainda está carregando — espera e tenta UMA vez.
         if (!isVoiceWarmingUp(String((e as Error)?.message ?? e))) throw e;
         await new Promise((r) =>
           setTimeout(r, warmingRetryDelay(String((e as Error)?.message ?? e))),
         );
-        if (signal?.aborted) return;
+        if (stale()) return;
         blob = await api<Blob>("/api/tts", {
           method: "POST",
           body: JSON.stringify({ text: plain, lang }),
+          signal: signal ?? null,
         });
       }
-      if (signal?.aborted) return;
+      if (stale()) return;
 
       const audioUrl = URL.createObjectURL(blob);
       const audio = new Audio(audioUrl);
@@ -226,6 +246,7 @@ export async function speak(
 
       return new Promise<void>((resolve) => {
         let finished = false;
+        let playback: { stop: () => void } | null = null;
         const cleanup = () => {
           if (finished) return;
           finished = true;
@@ -235,11 +256,12 @@ export async function speak(
           audio.currentTime = 0;
           URL.revokeObjectURL(audioUrl);
           ctx?.close().catch(() => {});
-          currentPlayback = null;
+          if (currentPlayback === playback) currentPlayback = null;
           resolve();
         };
+        playback = { stop: cleanup };
 
-        currentPlayback = { stop: cleanup };
+        currentPlayback = playback;
         signal?.addEventListener("abort", cleanup, { once: true });
 
         if (ctx) {
@@ -248,6 +270,7 @@ export async function speak(
             const an = ctx.createAnalyser();
             src.connect(an);
             an.connect(ctx.destination);
+            ctx.resume().catch(() => {});
             const buf = new Uint8Array(an.frequencyBinCount);
 
             const loop = () => {
@@ -267,13 +290,17 @@ export async function speak(
         audio.play().catch(() => cleanup());
       });
     } catch (e) {
+      // Abortar a fala não é falha de TTS: nunca cai para a voz do navegador nesse caso.
+      if (stale()) return;
       console.warn("Local TTS failed, using browser voice", e);
     }
   }
 
+  if (stale()) return;
   return new Promise<void>((resolve) => {
     let finished = false;
     let timer: NodeJS.Timeout | null = null;
+    let playback: { stop: () => void } | null = null;
 
     const cleanup = () => {
       if (finished) return;
@@ -285,11 +312,12 @@ export async function speak(
       } catch {
         /* cancellation still resolves the playback promise */
       }
-      currentPlayback = null;
+      if (currentPlayback === playback) currentPlayback = null;
       resolve();
     };
+    playback = { stop: cleanup };
 
-    currentPlayback = { stop: cleanup };
+    currentPlayback = playback;
     signal?.addEventListener("abort", cleanup, { once: true });
 
     if (typeof window === "undefined" || !window.speechSynthesis) {

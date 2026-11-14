@@ -76,7 +76,7 @@ não basta. O fallback local (Ollama) continua sendo o caminho seguro quando um 
 | Odysseus                       | HTTP           | `http://odysseus:8000/v1`                                         | não exposto como ferramenta de agente                                |
 | OpenHands Agent Canvas         | HTTP local     | `http://openhands:8000` (Docker) / `http://127.0.0.1:8085` (host) | chave de sessão no `.env`; execução segue aprovação humana           |
 | Context7                       | MCP            | `http://127.0.0.1:8000/mcp`                                       | ferramenta `context7_docs`                                           |
-| crawl4ai                       | HTTP           | `http://<ip-crawl4ai>:11235`                                      | ferramenta `crawl_page` (fail-closed egress)                         |
+| crawl4ai                       | HTTP           | `http://crawl4ai:11235` (DNS de serviço)                          | coleta nativa (`crawl_web`…) — ver `docs/COLETA-WEB-NATIVA.md`       |
 | Headroom                       | HTTP           | `http://headroom:8787/v1`                                         | imagem `0.42.0`, token em `.env`; somente loopback publicado no host |
 | Playwright                     | worker isolado | socket Unix e profile Docker `browser`                            | desligado por padrão; sem fallback local                             |
 | REA                            | CLI            | `rea-agents` na imagem                                            | ferramenta `rea_analyze` com aprovação                               |

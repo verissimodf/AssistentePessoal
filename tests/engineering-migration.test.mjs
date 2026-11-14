@@ -29,14 +29,14 @@ db.prepare(
   "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
 ).run(sharedAdminId, sharedAdminId, "hash", now());
 
-test("targetVersion returns 36", () => {
-  assert.strictEqual(targetVersion(), 36);
+test("targetVersion returns 37", () => {
+  assert.strictEqual(targetVersion(), 37);
 });
 
-test("migrates fresh database from 0 to 36", () => {
+test("migrates fresh database from 0 to 37", () => {
   const result = migrate(testDb, freshDir);
   assert.strictEqual(result.from, 0);
-  assert.strictEqual(result.to, 36);
+  assert.strictEqual(result.to, 37);
   assert.ok(result.backup);
   assert.ok(existsSync(result.backup));
 

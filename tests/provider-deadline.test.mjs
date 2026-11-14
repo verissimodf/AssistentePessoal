@@ -107,3 +107,45 @@ test("provedor lento mas vivo ainda responde quando há orçamento", async () =>
   );
   assert.match(out.reply, /ok do provedor lento/);
 });
+
+test("G07: fallback externo sem opt-in duplo é recusado, auditado e não envia dados", async () => {
+  const { updateSettings } = await import("../server/settings.js");
+  updateSettings(
+    { providers: { openai: { enabled: true, apiKey: "sk-mock-nao-autorizado" } } },
+    { adminId: principal.adminId },
+  );
+  let chatAttempts = 0;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("/chat/completions")) {
+      chatAttempts++;
+      throw new Error("Falha temporária de conexão com o provedor primário (503)");
+    }
+    // Catálogo de modelos: responde para não mascarar o teste com erro de configuração.
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ data: [] }),
+      text: async () => JSON.stringify({ data: [] }),
+    };
+  };
+  await assert.rejects(
+    withKeepAlive(() =>
+      runAgent({
+        messages: [{ role: "user", content: "oi" }],
+        autonomy: "confirm",
+        principal,
+        deadlineMs: 10_000,
+        agentOverride: { name: "sem-optin", provider: "ollama" },
+      }),
+    ),
+    /provedor/i,
+  );
+  assert.equal(chatAttempts, 1, "o provedor externo não pode ser chamado sem autorização");
+  const blocked = db
+    .prepare(
+      "SELECT detail FROM audit WHERE kind = 'provider_fallback_blocked' ORDER BY id DESC LIMIT 1",
+    )
+    .get();
+  assert.ok(blocked, "a recusa do fallback precisa deixar trilha de auditoria");
+  assert.equal(JSON.parse(blocked.detail).reason, "policy_denied");
+});

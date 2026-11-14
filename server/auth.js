@@ -104,6 +104,13 @@ export const TOOL_SCOPES = {
   // unreachable ("Ferramenta desconhecida"). Network fetchers → "web"; delegation → "host:run".
   context7_docs: "web",
   crawl_page: "web",
+  // Coleta web nativa: leitura/controle da própria coleta sob o escopo web; a importação para
+  // o acervo exige a autorização de escrita de documentos.
+  crawl_web: "web",
+  crawl_status: "web",
+  crawl_results: "web",
+  crawl_cancel: "web",
+  crawl_import: "documents:write",
   openhands_task: "host:run",
   // REA: análise estática de artefatos — abre um analisador local sobre o alvo; mesmo
   // portão de execução das demais delegações (host:run + aprovação humana sempre).

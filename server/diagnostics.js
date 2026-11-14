@@ -10,7 +10,7 @@
 //    contradições são rejeitadas e o inventário inteiro falha fechado).
 //  - Isolamento por proprietário: contagens ligadas a recursos usam o administrador solicitante;
 //    conteúdo (mensagens, memórias, instruções de agentes, saídas de aprovações) nunca é exposto.
-import { db, agents } from "./db.js";
+import { db, agents, dbRuntimeStats } from "./db.js";
 import { SCOPES, ADMIN_ONLY, TOOL_SCOPES } from "./auth.js";
 import { TOOL_DEFS } from "./tools.js";
 import { DEFAULT_AGENT } from "./llm.js";
@@ -317,6 +317,47 @@ export const TOOL_META = {
       "Sem teste automatizado dedicado; verificação dinâmica pertence à etapa 4 (não executada).",
     ],
     testes: [],
+  },
+  crawl_web: {
+    nome: "Coleta web nativa (Crawl4AI)",
+    portao: "Escopo web; motor interno configurado pelo operador; egress fail-closed obrigatório.",
+    deps: "Integração crawl4ai global habilitada, token do motor e versão pinada 0.9.2.",
+    limites: [
+      "Recursivo é orquestrado pelo adaptador (BFS), não pelo deep crawl da engine.",
+      "Cancelamento é do adaptador; a engine pode concluir a página em curso.",
+      "Importação para documentos exige documents:write e é uma ação separada.",
+    ],
+    testes: ["tests/crawler.test.mjs", "tests/crawler-http.test.mjs"],
+  },
+  crawl_status: {
+    nome: "Status de coleta web",
+    portao: "Escopo web; ownership da execução.",
+    deps: "Mesmas do crawl_web (somente leitura de estado).",
+    limites: ["Estado local do adaptador; não consulta o motor ao vivo."],
+    testes: ["tests/crawler.test.mjs", "tests/crawler-http.test.mjs"],
+  },
+  crawl_results: {
+    nome: "Resultados de coleta web",
+    portao: "Escopo web; ownership da execução e dos artefatos.",
+    deps: "Execução de coleta concluída ou parcial.",
+    limites: ["Trechos são dados externos não confiáveis, truncados e sem HTML ativo."],
+    testes: ["tests/crawler.test.mjs", "tests/crawler-http.test.mjs"],
+  },
+  crawl_cancel: {
+    nome: "Cancelamento de coleta web",
+    portao: "Escopo web; ownership da execução.",
+    deps: "Execução em andamento.",
+    limites: ["Aborta a requisição em curso; não há endpoint de cancelamento na engine 0.9.2."],
+    testes: ["tests/crawler.test.mjs", "tests/crawler-http.test.mjs"],
+  },
+  crawl_import: {
+    nome: "Importação de coleta para documentos",
+    portao: "Escopo documents:write (autorização de escrita do acervo).",
+    deps: "Execução com páginas concluídas.",
+    limites: [
+      "Requer autorização de escrita; o documento importado preserva a marca de dado externo.",
+    ],
+    testes: ["tests/crawler.test.mjs", "tests/crawler-http.test.mjs"],
   },
   openhands_task: {
     nome: "Tarefa OpenHands",
@@ -833,6 +874,7 @@ export function buildInventory(ctx) {
         buildTime: ctx.buildTime || null,
         node: ctx.nodeVersion || null,
         uptimeSegundos: Math.round(ctx.uptimeSeconds || 0),
+        banco: ctx.bancoRuntime || null,
       },
     ),
   );
@@ -1628,6 +1670,12 @@ export function collectDiagnostics({
     bancoOk = false;
   }
   const schemaVersion = Number(db.prepare("PRAGMA user_version").get().user_version);
+  let bancoRuntime = null;
+  try {
+    bancoRuntime = dbRuntimeStats();
+  } catch {
+    bancoRuntime = null;
+  }
 
   const conta = (sql, ...args) => db.prepare(sql).get(...args).n;
   const conversas = conta("SELECT COUNT(*) AS n FROM conversations WHERE admin_id = ?", adminId);
@@ -1730,6 +1778,7 @@ export function collectDiagnostics({
     nodeVersion: process.version,
     uptimeSeconds: process.uptime(),
     bancoOk,
+    bancoRuntime,
     telegram: { enabled: !!telegram.enabled, hasKey: !!telegram.hasKey },
     email: {
       transporte:

@@ -72,6 +72,8 @@ import {
   getInvestigation,
   updateInvestigationStatus,
   cancelInvestigation,
+  runInvestigation,
+  finalizeReaInvestigation,
   createEvidence,
   getEvidence,
   listEvidenceByInvestigation,
@@ -104,6 +106,20 @@ import {
   mptTaskSnapshot,
   rememberMptTask,
 } from "./tools.js";
+import {
+  createCrawl,
+  getCrawl,
+  listCrawls,
+  listCrawlPages,
+  listCrawlArtifacts,
+  readCrawlArtifact,
+  cancelCrawl,
+  reconcileCrawl,
+  importCrawlToDocuments,
+  cleanupCrawls,
+  recoverCrawls,
+  crawlEngineConfig,
+} from "./crawler.js";
 import {
   getMoneyPrinterClient,
   fetchMoneyPrinterFile,
@@ -1072,6 +1088,9 @@ route(
   async ({ params, principal }) => {
     const adminId = me(principal);
     const result = await runInvestigation(adminId, params.id);
+    if (!result.success) {
+      throw new AuthError(400, result.error || "run_failed");
+    }
     return result;
   },
 );
@@ -1162,7 +1181,8 @@ route(
     const adminId = me(principal);
     const ok = approveDecision(adminId, params.id);
     if (!ok) notFound();
-    return { ok: true };
+    const decision = getDecision(adminId, params.id);
+    return { ok: true, decision };
   },
 );
 
@@ -1240,12 +1260,43 @@ route("POST", "/api/oauth/:provider/disconnect", "session", ({ principal, params
   if (!disconnectOAuth(principal.adminId, params.provider)) notFound();
   return { ok: true };
 });
-route("POST", "/api/approvals/:id", "session", ({ params, body, principal }) => {
-  if (!owns(principal?.adminId, "approval", params.id)) throw new AuthError(404, "not_found"); // foreign/legacy/unknown look the same
-  return resolveApproval(params.id, !!body.approve, principal, {
+route("POST", "/api/approvals/:id", "session", async ({ params, body, principal }) => {
+  if (!owns(principal?.adminId, "approval", params.id)) throw new AuthError(404, "not_found");
+  const adminId = me(principal);
+  const approve = !!body.approve;
+
+  // Resolve the approval (runs reaAnalyzeApproved for rea_analyze)
+  const result = await resolveApproval(params.id, !!body.approve, principal, {
     confirmWrite: body.confirmWrite === true,
     fingerprint: typeof body.fingerprint === "string" ? body.fingerprint : null,
   });
+
+  // If REA analysis was approved and succeeded, finalize the Engineering investigation
+  if (approve && result.reaEvidence) {
+    const actionRow = db
+      .prepare("SELECT action FROM approval_actions WHERE approval_id = ?")
+      .get(params.id);
+    if (actionRow?.action) {
+      try {
+        const action = JSON.parse(actionRow.action);
+        if (action.kind === "rea_analyze") {
+          const finalizeResult = await finalizeReaInvestigation(
+            adminId,
+            action,
+            result.reaEvidence,
+          );
+          if (!finalizeResult.success) {
+            // Finalization failed - investigation remains in failed state
+            console.error("finalizeReaInvestigation failed:", finalizeResult.error);
+          }
+        }
+      } catch (e) {
+        console.error("finalizeReaInvestigation error:", e);
+      }
+    }
+  }
+
+  return result;
 });
 const pendingBrowserAction = (id) => {
   const row = db.prepare("SELECT status FROM approvals WHERE id = ?").get(id);
@@ -1738,6 +1789,76 @@ route("POST", "/api/documents/:id/reindex", "documents:write", async ({ params, 
   if (!r) notFound();
   return r;
 });
+
+// ---------- coleta web nativa (Crawl4AI) ----------
+// Motor configurado apenas pelo operador em `integrations.crawl4ai` (global). O contrato da
+// requisição é fechado no adaptador; nenhum script/hook/proxy/sessão crua chega ao motor.
+route("GET", "/api/crawl/status", "web", ({ principal }) => {
+  const cfg = crawlEngineConfig(me(principal));
+  return {
+    enabled: cfg.enabled,
+    available: cfg.available,
+    reasons: cfg.reasons,
+    engineVersion: cfg.engineVersion,
+    egressPolicy: cfg.egressPolicy || null,
+    engineImage: cfg.engineImage || null,
+    limits: { maxPages: 50, maxDepth: 5, maxBytes: 25_000_000, maxDurationMs: 300_000 },
+  };
+});
+route("POST", "/api/crawl/runs", "web", ({ body, principal }) =>
+  createCrawl(me(principal), body, { waitMs: 0 }),
+);
+route("GET", "/api/crawl/runs", "web", ({ query, principal }) =>
+  listCrawls(me(principal), {
+    limit: query.get("limit") ?? undefined,
+    offset: query.get("offset") ?? undefined,
+  }),
+);
+route("GET", "/api/crawl/runs/:id", "web", ({ params, principal }) => {
+  const run = getCrawl(me(principal), params.id);
+  if (!run) notFound();
+  return run;
+});
+route("GET", "/api/crawl/runs/:id/pages", "web", ({ params, query, principal }) => {
+  const items = listCrawlPages(me(principal), params.id, {
+    limit: query.get("limit") ?? undefined,
+    offset: query.get("offset") ?? undefined,
+  });
+  if (!items) notFound();
+  return { items };
+});
+route("GET", "/api/crawl/runs/:id/artifacts", "web", ({ params, principal }) => {
+  const items = listCrawlArtifacts(me(principal), params.id);
+  if (!items) notFound();
+  return { items };
+});
+route("GET", "/api/crawl/artifacts/:id", "web", ({ params, principal }) => {
+  const artifact = readCrawlArtifact(me(principal), params.id);
+  if (!artifact) notFound();
+  const type = /^text\/|^application\/json/.test(artifact.mime)
+    ? artifact.mime
+    : "application/octet-stream";
+  return { __raw: artifact.content, __type: type };
+});
+route("POST", "/api/crawl/runs/:id/cancel", "web", ({ params, principal }) =>
+  cancelCrawl(me(principal), params.id),
+);
+route("POST", "/api/crawl/runs/:id/reconcile", "web", ({ params, principal }) =>
+  reconcileCrawl(me(principal), params.id),
+);
+route(
+  "POST",
+  "/api/crawl/runs/:id/import",
+  "documents:write",
+  async ({ body, params, principal }) =>
+    importCrawlToDocuments(me(principal), params.id, { maxPages: body?.max_pages }),
+);
+route("POST", "/api/crawl/cleanup", "session", ({ body }) =>
+  cleanupCrawls({
+    olderThanDays: body?.older_than_days,
+    keepPerOwner: body?.keep_per_owner,
+  }),
+);
 
 // ---------- skills (Hub Global de Skills: catalog, search & injection) ----------
 route("GET", "/api/skills", "skills:read", ({ query, principal }) => {
@@ -3921,6 +4042,16 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
     recoverWorkforceRuns();
     recoverKhJobs();
     recoverWfRuns();
+    // Coleta web: execuções órfãs viram partial/failed sem reexecutar efeito externo; a
+    // retenção roda diariamente e remove artefatos isolados por proprietário.
+    recoverCrawls();
+    setInterval(() => {
+      try {
+        cleanupCrawls();
+      } catch {
+        audit("crawl.cleanup_failed", { status: "failed" });
+      }
+    }, 24 * 3600_000).unref();
     // Tick do Workflow Studio: retoma runs de aprovações resolvidas e waits expirados;
     // tick da Computer Intelligence: ações verification_pending após resolução D9.
     setInterval(() => tickWfRuns().catch(() => {}), 20_000).unref();
