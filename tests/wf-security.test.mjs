@@ -28,7 +28,11 @@ let server, base;
 let ana = {},
   bia = {};
 let ANA = null; // principal real da primeira admin (para chamadas diretas do engine)
-const req = async (path, { method = "GET", body, cookie, csrf, origin = ORIGIN } = {}, retries = 2) => {
+const req = async (
+  path,
+  { method = "GET", body, cookie, csrf, origin = ORIGIN } = {},
+  retries = 2,
+) => {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       return await fetch(base + path, {

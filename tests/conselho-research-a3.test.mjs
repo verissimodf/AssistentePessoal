@@ -101,14 +101,24 @@ test("A3 Critic Pass em research: rebaixa claim rejeitada pelo crítico e tolera
         if (prompt.includes("evidências em JSON"))
           return {
             answer: JSON.stringify({
-              evidences: [{ quote: "O prazo final confirmado no edital é março de 2027.", type: "direct", location: "p1" }],
+              evidences: [
+                {
+                  quote: "O prazo final confirmado no edital é março de 2027.",
+                  type: "direct",
+                  location: "p1",
+                },
+              ],
             }),
           };
         if (prompt.includes('{"claims"'))
           return {
             answer: JSON.stringify({
               claims: [
-                { statement: "O prazo confirmado é março de 2027.", evidence: [1], status: "supported" },
+                {
+                  statement: "O prazo confirmado é março de 2027.",
+                  evidence: [1],
+                  status: "supported",
+                },
                 { statement: "Há multa automática de 50%.", evidence: [1], status: "supported" },
               ],
               conflicts: [],
@@ -148,7 +158,10 @@ test("A3 Conselho opt-in + tolerância a falha parcial + versões reversíveis v
   const p1 = await startMockProvider(async (body) => {
     callsP1++;
     const userMsg = body.messages?.at(-1)?.content || "";
-    if (String(userMsg).includes("CONSELHO_SINTESE") || body.messages?.some((m) => String(m.content).includes("CONSELHO_SINTESE"))) {
+    if (
+      String(userMsg).includes("CONSELHO_SINTESE") ||
+      body.messages?.some((m) => String(m.content).includes("CONSELHO_SINTESE"))
+    ) {
       return { text: "Consenso final: PostgreSQL com índices parciais e pool limitado." };
     }
     return { text: "Parecer Provedor 1: Use PostgreSQL com índice parcial." };
@@ -208,24 +221,23 @@ test("A3 Conselho opt-in + tolerância a falha parcial + versões reversíveis v
 
   // Custo registrado com request_type = 'conselho'
   const consCost = db
-    .prepare("SELECT request_type FROM cost_entries WHERE admin_id = ? AND request_type = 'conselho'")
+    .prepare(
+      "SELECT request_type FROM cost_entries WHERE admin_id = ? AND request_type = 'conselho'",
+    )
     .all(adminA);
   assert.ok(consCost.length >= 1, "deve registrar request_type = 'conselho'");
 
   // Isolamento de ownership na troca de versão -> adminB recebe 404
-  const crossSwitch = await fetch(
-    `${base}/api/conversations/${convId}/messages/${msgId}/version`,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: ORIGIN,
-        cookie: sessB.cookie,
-        "x-jarvis-csrf": sessB.csrf,
-      },
-      body: JSON.stringify({ versionId: groqVer.id }),
+  const crossSwitch = await fetch(`${base}/api/conversations/${convId}/messages/${msgId}/version`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: ORIGIN,
+      cookie: sessB.cookie,
+      "x-jarvis-csrf": sessB.csrf,
     },
-  );
+    body: JSON.stringify({ versionId: groqVer.id }),
+  });
   assert.equal(crossSwitch.status, 404);
 
   // AdminA alterna para member:groq

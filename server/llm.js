@@ -352,7 +352,10 @@ const safeJson = (s) => {
 
 function extractUsageTokens(outOrRaw) {
   const usage =
-    outOrRaw?.usage || outOrRaw?.raw?.usage || outOrRaw?.raw?.usage_metadata || outOrRaw?.usage_metadata;
+    outOrRaw?.usage ||
+    outOrRaw?.raw?.usage ||
+    outOrRaw?.raw?.usage_metadata ||
+    outOrRaw?.usage_metadata;
   if (usage) {
     return {
       inputTokens: usage.prompt_tokens ?? usage.input_tokens ?? 0,
@@ -669,12 +672,11 @@ export async function runAgent({
     let lastError = null;
     const hasRagContext = Boolean(
       memoryBlock ||
-        currentConvo.some(
-          (m) =>
-            m?.role === "tool" ||
-            (typeof m?.content === "string" &&
-              /<(?:memory_context|tool_result)\b/i.test(m.content)),
-        ),
+      currentConvo.some(
+        (m) =>
+          m?.role === "tool" ||
+          (typeof m?.content === "string" && /<(?:memory_context|tool_result)\b/i.test(m.content)),
+      ),
     );
     const routeDecision = resolveTaskSamplingProfile(currentConvo, {
       hasTools: tools.length > 0,
@@ -1011,7 +1013,8 @@ export function recordRouterFeedback({
   temperature = null,
   topP = null,
 }) {
-  if (!adminId) throw new LlmConfigError("admin_session_required", "adminId required", { status: 403 });
+  if (!adminId)
+    throw new LlmConfigError("admin_session_required", "adminId required", { status: 403 });
   const numericRating = Number(rating);
   if (numericRating !== 1 && numericRating !== -1) {
     throw new LlmConfigError("invalid_rating", "rating must be 1 or -1", { status: 400 });
@@ -1231,11 +1234,13 @@ export function resolveTaskSamplingProfile(
   if (learned && Number(learned.sample_count) >= EMA_MIN_SAMPLES) {
     rawTemp = round4(
       (1 - EMA_MAX_LEARNED_WEIGHT) * base.temperature +
-        EMA_MAX_LEARNED_WEIGHT * clampNum(Number(learned.ema_temperature), MIN_SAFE_TEMPERATURE, MAX_SAFE_TEMPERATURE),
+        EMA_MAX_LEARNED_WEIGHT *
+          clampNum(Number(learned.ema_temperature), MIN_SAFE_TEMPERATURE, MAX_SAFE_TEMPERATURE),
     );
     rawTopP = round4(
       (1 - EMA_MAX_LEARNED_WEIGHT) * base.top_p +
-        EMA_MAX_LEARNED_WEIGHT * clampNum(Number(learned.ema_top_p), MIN_SAFE_TOP_P, MAX_SAFE_TOP_P),
+        EMA_MAX_LEARNED_WEIGHT *
+          clampNum(Number(learned.ema_top_p), MIN_SAFE_TOP_P, MAX_SAFE_TOP_P),
     );
   }
   const sampling = supportsSampling
@@ -1258,14 +1263,16 @@ export function resolveTaskSamplingProfile(
  * Classificação determinística de intenção de tarefa sem latência adicional (v1.5.0).
  * Avalia o perfil ideal da requisição para otimização de custo, latência e especialização.
  */
-export function classifyTaskIntent(prompt, { hasTools = false, isVoice = false, messages = null } = {}) {
+export function classifyTaskIntent(
+  prompt,
+  { hasTools = false, isVoice = false, messages = null } = {},
+) {
   const input = Array.isArray(messages) && messages.length ? messages : prompt;
   return resolveTaskSamplingProfile(input, { hasTools, isVoice }).profile;
 }
 
 // ---------- Provider Telemetry & Health Metrics (v1.6.0 & v1.7.0) ----------
-const EMPTY_SUBPROFILE_COUNTS = () =>
-  Object.fromEntries(SAFE_SUBPROFILES.map((sub) => [sub, 0]));
+const EMPTY_SUBPROFILE_COUNTS = () => Object.fromEntries(SAFE_SUBPROFILES.map((sub) => [sub, 0]));
 
 const providerTelemetry = {
   providers: {},

@@ -1688,12 +1688,16 @@ route("GET", "/api/conversations/:id", "chat", ({ params, query, principal }) =>
 route("DELETE", "/api/conversations/:id", "chat", ({ params, principal }) =>
   deleteConversation(me(principal), params.id),
 );
-route("POST", "/api/conversations/:id/messages/:messageId/version", "chat", ({ params, body, principal }) =>
-  switchAssistantMessageVersion(me(principal), {
-    conversationId: params.id,
-    messageId: params.messageId,
-    versionId: body?.versionId,
-  }),
+route(
+  "POST",
+  "/api/conversations/:id/messages/:messageId/version",
+  "chat",
+  ({ params, body, principal }) =>
+    switchAssistantMessageVersion(me(principal), {
+      conversationId: params.id,
+      messageId: params.messageId,
+      versionId: body?.versionId,
+    }),
 );
 
 const MEM_OWNED = `SELECT m.id, m.content, m.tags, m.created_at FROM memories m

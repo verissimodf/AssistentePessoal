@@ -158,7 +158,9 @@ test("v35 → v36 (produção com feedback router) aplica studio_video_jobs e pr
     assert.equal(db.prepare("PRAGMA user_version").get().user_version, 36);
 
     // Confirma que os dados de router feedback foram preservados intactos
-    const profile = db.prepare("SELECT * FROM router_param_profiles WHERE admin_id = 'adm-36'").get();
+    const profile = db
+      .prepare("SELECT * FROM router_param_profiles WHERE admin_id = 'adm-36'")
+      .get();
     assert.equal(profile.subprofile, "general");
     assert.equal(profile.sample_count, 5);
 
@@ -182,7 +184,7 @@ test("v35 → v36 é idempotente mesmo se video_job_id já existir em studio_ass
     // Sobe até v35 (estado atual de produção)
     migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 35) });
     assert.equal(db.prepare("PRAGMA user_version").get().user_version, 35);
-    
+
     // Simula tentativa anterior que já havia adicionado a coluna video_job_id na tabela
     db.exec("ALTER TABLE studio_assets ADD COLUMN video_job_id TEXT;");
 
@@ -191,7 +193,10 @@ test("v35 → v36 é idempotente mesmo se video_job_id já existir em studio_ass
     assert.equal(res.to, 36);
     assert.equal(db.prepare("PRAGMA user_version").get().user_version, 36);
 
-    const cols = db.prepare("PRAGMA table_info(studio_assets)").all().map((c) => c.name);
+    const cols = db
+      .prepare("PRAGMA table_info(studio_assets)")
+      .all()
+      .map((c) => c.name);
     assert.ok(cols.includes("video_job_id"));
   } finally {
     db.close();

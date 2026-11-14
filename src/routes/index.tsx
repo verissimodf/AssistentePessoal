@@ -372,9 +372,7 @@ export function ChatPage() {
         rating,
       });
       setMsgs((prev) =>
-        prev.map((x, idx) =>
-          idx === i ? { ...x, meta: { ...x.meta, feedback: rating } } : x,
-        ),
+        prev.map((x, idx) => (idx === i ? { ...x, meta: { ...x.meta, feedback: rating } } : x)),
       );
     } catch (e) {
       toast.error((e as Error).message);
@@ -642,55 +640,58 @@ export function ChatPage() {
                     )}
                   </details>
                 )}
-                {m.role === "assistant" && !m.placeholder && (m.id || (m.meta?.versions?.length ?? 0) > 1) && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/50 pt-2 text-xs">
-                    {(m.meta?.versions?.length ?? 0) > 1 && (
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="hud-label text-[10px]">{t("chat_versions")}:</span>
-                        {m.meta?.versions?.map((v) => {
-                          const activeIdVal = m.meta?.activeVersionId ?? m.meta?.versions?.[0]?.id;
-                          const isActive = v.id === activeIdVal;
-                          return (
-                            <Button
-                              key={v.id}
-                              type="button"
-                              size="sm"
-                              variant={isActive ? "default" : "outline"}
-                              onClick={() => selectVersion(i, v.id)}
-                              className="h-6 px-2 text-[11px]"
-                            >
-                              {v.label}
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {m.id && (
-                      <div className="ml-auto flex items-center gap-1">
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant={m.meta?.feedback === 1 ? "default" : "ghost"}
-                          onClick={() => rateMessage(i, 1)}
-                          aria-label={t("chat_feedback_up")}
-                          className="h-6 w-6"
-                        >
-                          <ThumbsUp className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant={m.meta?.feedback === -1 ? "destructive" : "ghost"}
-                          onClick={() => rateMessage(i, -1)}
-                          aria-label={t("chat_feedback_down")}
-                          className="h-6 w-6"
-                        >
-                          <ThumbsDown className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )}
+                {m.role === "assistant" &&
+                  !m.placeholder &&
+                  (m.id || (m.meta?.versions?.length ?? 0) > 1) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/50 pt-2 text-xs">
+                      {(m.meta?.versions?.length ?? 0) > 1 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="hud-label text-[10px]">{t("chat_versions")}:</span>
+                          {m.meta?.versions?.map((v) => {
+                            const activeIdVal =
+                              m.meta?.activeVersionId ?? m.meta?.versions?.[0]?.id;
+                            const isActive = v.id === activeIdVal;
+                            return (
+                              <Button
+                                key={v.id}
+                                type="button"
+                                size="sm"
+                                variant={isActive ? "default" : "outline"}
+                                onClick={() => selectVersion(i, v.id)}
+                                className="h-6 px-2 text-[11px]"
+                              >
+                                {v.label}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {m.id && (
+                        <div className="ml-auto flex items-center gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant={m.meta?.feedback === 1 ? "default" : "ghost"}
+                            onClick={() => rateMessage(i, 1)}
+                            aria-label={t("chat_feedback_up")}
+                            className="h-6 w-6"
+                          >
+                            <ThumbsUp className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant={m.meta?.feedback === -1 ? "destructive" : "ghost"}
+                            onClick={() => rateMessage(i, -1)}
+                            aria-label={t("chat_feedback_down")}
+                            className="h-6 w-6"
+                          >
+                            <ThumbsDown className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 {m.meta?.pending?.map((p, k) =>
                   !p.status || p.status === "pending" ? (
                     <div

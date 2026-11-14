@@ -2887,7 +2887,7 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
   },
   {
     version: 35,
-        name: "router_ema_feedback: perfis EMA e feedback do roteador por administrador (A2b)",
+    name: "router_ema_feedback: perfis EMA e feedback do roteador por administrador (A2b)",
     sql: `
 CREATE TABLE IF NOT EXISTS router_param_profiles (
   admin_id TEXT NOT NULL REFERENCES admins(id),
@@ -2946,7 +2946,7 @@ CREATE INDEX IF NOT EXISTS idx_router_feedback_msg ON router_feedback_events(adm
   },
   {
     version: 36,
-        name: "estúdio: jobs de vídeo WanGP e proveniência do clipe em studio_assets",
+    name: "estúdio: jobs de vídeo WanGP e proveniência do clipe em studio_assets",
     sql: (db) => {
       // SQLite não altera CHECK: `ownership` é reconstruída copiando as linhas, como na v34.
       const hasOwnership = !!db
@@ -2959,7 +2959,12 @@ CREATE INDEX IF NOT EXISTS idx_router_feedback_msg ON router_feedback_events(adm
       const hasAssets = !!db
         .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='studio_assets'")
         .get();
-      const hasVideoJobCol = hasAssets && db.prepare("PRAGMA table_info(studio_assets)").all().some((col) => col.name === "video_job_id");
+      const hasVideoJobCol =
+        hasAssets &&
+        db
+          .prepare("PRAGMA table_info(studio_assets)")
+          .all()
+          .some((col) => col.name === "video_job_id");
       return `
 CREATE TABLE IF NOT EXISTS studio_video_jobs (
   id TEXT PRIMARY KEY,

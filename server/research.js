@@ -519,8 +519,7 @@ export async function nodeResearchSynthesis(node, nodeExec, ctx) {
       ? []
       : refIndices.map((n) => evidence[Number(n) - 1]?.id).filter(Boolean);
     const anyDirect =
-      !criticRejected &&
-      evRefs.some((id) => evidence.find((e) => e.id === id)?.type === "direct");
+      !criticRejected && evRefs.some((id) => evidence.find((e) => e.id === id)?.type === "direct");
     const status = criticRejected
       ? "inferred"
       : anyDirect
