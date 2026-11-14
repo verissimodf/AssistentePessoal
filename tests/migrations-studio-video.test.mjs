@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const { migrate, MIGRATIONS } = await import("../server/migrations.js");
 
-test("v34 → v35 cria jobs de vídeo e preserva ownership e ativos", () => {
+test("v34 → v36 cria jobs de vídeo e preserva ownership e ativos", () => {
   const dir = mkdtempSync(join(tmpdir(), "jarvis-mig35-"));
   const db = new DatabaseSync(join(dir, "jarvis.db"));
   try {
@@ -30,9 +30,9 @@ test("v34 → v35 cria jobs de vídeo e preserva ownership e ativos", () => {
        VALUES('a-35','adm-35','j-35','image','a.png','/tmp/a.png','image/png',10,'{}',?)`,
     ).run(at);
 
-    // Alvo explícito: este teste cobre v34 → v35; versões posteriores têm teste próprio.
-    const result = migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 35) });
-    assert.equal(result.to, 35);
+    // Alvo explícito: este teste cobre v34 → v36; versões posteriores têm teste próprio.
+    const result = migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 36) });
+    assert.equal(result.to, 36);
 
     const cols = db
       .prepare("PRAGMA table_info(studio_video_jobs)")
@@ -128,6 +128,71 @@ test("v34 → v35 cria jobs de vídeo e preserva ownership e ativos", () => {
           .run(at, at),
       /CHECK/i,
     );
+  } finally {
+    db.close();
+  }
+});
+
+test("v35 → v36 (produção com feedback router) aplica studio_video_jobs e preserva tabelas de feedback", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jarvis-mig36-"));
+  const db = new DatabaseSync(join(dir, "jarvis.db"));
+  try {
+    db.exec("PRAGMA journal_mode = WAL");
+    // Sobe até v35 (estado atual de produção)
+    migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 35) });
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 35);
+    const at = new Date().toISOString();
+    db.prepare(
+      "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
+    ).run("adm-36", "adm36", "scrypt$00$00", at);
+    db.prepare(
+      "INSERT INTO router_param_profiles (admin_id, subprofile, ema_temperature, ema_top_p, sample_count, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run("adm-36", "general", 0.7, 0.9, 5, at);
+    db.prepare(
+      "INSERT INTO router_feedback_events (id, admin_id, message_id, subprofile, rating, temperature, top_p, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run("fb-1", "adm-36", "msg-1", "general", 1, 0.7, 0.9, at);
+
+    // Aplica até a migração v36 (versões posteriores têm teste próprio)
+    const res = migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 36) });
+    assert.equal(res.to, 36);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 36);
+
+    // Confirma que os dados de router feedback foram preservados intactos
+    const profile = db.prepare("SELECT * FROM router_param_profiles WHERE admin_id = 'adm-36'").get();
+    assert.equal(profile.subprofile, "general");
+    assert.equal(profile.sample_count, 5);
+
+    const event = db.prepare("SELECT * FROM router_feedback_events WHERE id = 'fb-1'").get();
+    assert.equal(event.rating, 1);
+
+    // Confirma que o tipo studio_video_job é aceito em ownership
+    db.prepare(
+      "INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin) VALUES ('studio_video_job','v-36','adm-36',?,'created')",
+    ).run(at);
+  } finally {
+    db.close();
+  }
+});
+
+test("v35 → v36 é idempotente mesmo se video_job_id já existir em studio_assets", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jarvis-mig36-dupcol-"));
+  const db = new DatabaseSync(join(dir, "jarvis.db"));
+  try {
+    db.exec("PRAGMA journal_mode = WAL");
+    // Sobe até v35 (estado atual de produção)
+    migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 35) });
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 35);
+    
+    // Simula tentativa anterior que já havia adicionado a coluna video_job_id na tabela
+    db.exec("ALTER TABLE studio_assets ADD COLUMN video_job_id TEXT;");
+
+    // Migração para v36 NÃO deve falhar com "duplicate column name: video_job_id"
+    const res = migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 36) });
+    assert.equal(res.to, 36);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 36);
+
+    const cols = db.prepare("PRAGMA table_info(studio_assets)").all().map((c) => c.name);
+    assert.ok(cols.includes("video_job_id"));
   } finally {
     db.close();
   }

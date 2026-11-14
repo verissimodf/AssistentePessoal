@@ -87,7 +87,104 @@ async function withSlot(fn) {
   }
 }
 
+export const MAX_SPEECH_CHARS = 12_000;
+
+const AI_PREAMBLE_RE =
+  /^(?:(?:com certeza|claro|certamente|com prazer|entendido|perfeito|ótimo|certo|sure|of course|certainly)[!.,:]*\s+)(?:(?:aqui\s+est[aá](?:\s+(?:a|o|um|uma)?\s*(?:solução|resposta|resumo|lista|código)(?:\s+solicitad[oa])?)?|vou\s+explicar|here(?:'s| is)(?:\s+(?:the|your|a)?\s*(?:solution|answer|summary|code))?)[!.,:]*\s*)?/i;
+
+function truncateForSpeech(text, maxChars) {
+  if (!text || maxChars <= 0) return "";
+  if (text.length <= maxChars) return text;
+  const slice = text.slice(0, maxChars);
+  const sentenceStop = Math.max(
+    slice.lastIndexOf(". "),
+    slice.lastIndexOf("! "),
+    slice.lastIndexOf("? "),
+    slice.lastIndexOf(".\n"),
+    slice.lastIndexOf("\n"),
+  );
+  if (sentenceStop >= Math.floor(maxChars * 0.7)) {
+    return slice.slice(0, sentenceStop + 1).trim();
+  }
+  const wordStop = slice.lastIndexOf(" ");
+  if (wordStop >= Math.floor(maxChars * 0.8)) {
+    return slice.slice(0, wordStop).trim();
+  }
+  return slice.trim();
+}
+
+/**
+ * Converte Markdown de resposta escrita em texto limpo para síntese de voz (TTS),
+ * sem alterar a resposta original exibida no chat.
+ */
+export function formatForSpeech(markdown, { maxChars = MAX_SPEECH_CHARS } = {}) {
+  const raw = String(markdown ?? "").replace(/\r\n?/g, "\n").trim();
+  if (!raw) return "";
+
+  let out = raw;
+
+  // 1. Resume blocos de código cercados para evitar soletração de sintaxe em TTS.
+  out = out.replace(/(```|~~~)([a-z0-9_+-]*)[ \t]*\n?[\s\S]*?\1/gi, (_m, _fence, lang) => {
+    const cleanLang = String(lang || "").trim();
+    return cleanLang
+      ? `Há um trecho de código em ${cleanLang} exibido na tela.`
+      : "Há um trecho de código exibido na tela.";
+  });
+
+  // 2. Desembrulha código inline mantendo termos legíveis no contexto.
+  out = out.replace(/`([^`\n]+)`/g, "$1");
+
+  // 3. Remove imagens Markdown e preserva apenas o rótulo de links Markdown.
+  out = out.replace(/!\[([^\]]*)\]\((?:[^()\s]+|\([^)]*\))*\)/g, "$1");
+  out = out.replace(/\[([^\]]+)\]\((?:[^()\s]+|\([^)]*\))*\)/g, "$1");
+
+  // 4. Simplifica URLs nuas extensas para hostname legível, preservando pontuação final.
+  out = out.replace(/https?:\/\/([^\s/<>()?#]+)(?:[^\s<>()]*)/gi, (full, host) => {
+    const trail = /[.,;:!?]$/.test(full) ? full.slice(-1) : "";
+    const cleanHost = String(host || "").replace(/^www\./i, "");
+    return cleanHost ? `${cleanHost}${trail}` : "";
+  });
+
+  // 5. Achata tabelas Markdown (descarta separadores e converte colunas em pausas).
+  out = out.replace(/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/gm, "");
+  out = out.replace(/^\s*\|(.+)\|\s*$/gm, (_m, row) =>
+    row
+      .split("|")
+      .map((cell) => cell.trim())
+      .filter(Boolean)
+      .join(", "),
+  );
+
+  // 6. Remove marcação estrutural (cabeçalhos, citações, listas, ênfases).
+  out = out
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s{0,3}>\s?/gm, "")
+    .replace(/^\s{0,3}(?:[-*_][ \t]*){3,}$/gm, "")
+    .replace(/^\s{0,3}[-*+]\s+(?:\[[ xX]\]\s*)?/gm, "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/__([^_\n]+)__/g, "$1")
+    .replace(/~~([^~\n]+)~~/g, "$1")
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(/(^|[\s(])_([^_\n]+?)_(?=$|[\s.,;:!?)])/g, "$1$2");
+
+  // 7. Normaliza espaços antes de aparar eventual preâmbulo repetitivo.
+  out = out
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{2,}/g, "\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+
+  // Só remove saudação/preâmbulo inicial quando houver conteúdo útil após ele.
+  const withoutPreamble = out.replace(AI_PREAMBLE_RE, "").trim();
+  if (withoutPreamble && withoutPreamble !== out && withoutPreamble.length >= 10) {
+    out = withoutPreamble;
+  }
+
+  return truncateForSpeech(out, maxChars);
+}
+
 export async function tts(text, lang, adminId, { signal: clientSignal } = {}) {
+  const spokenText = formatForSpeech(text) || String(text ?? "").trim().slice(0, MAX_SPEECH_CHARS);
   const s = getSettings(adminId);
   const v = s.voice || {};
   if (v.tts === "elevenlabs") {
@@ -102,7 +199,7 @@ export async function tts(text, lang, adminId, { signal: clientSignal } = {}) {
       {
         method: "POST",
         headers: { "xi-api-key": key, "content-type": "application/json" },
-        body: JSON.stringify({ text, model_id: "eleven_multilingual_v2" }),
+        body: JSON.stringify({ text: spokenText, model_id: "eleven_multilingual_v2" }),
       },
     );
     if (!r.ok) throw new Error(`ElevenLabs ${r.status}: ${await r.text()}`);
@@ -123,7 +220,7 @@ export async function tts(text, lang, adminId, { signal: clientSignal } = {}) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          text,
+          text: spokenText,
           lang: (lang || "pt-BR").slice(0, 2),
           engine: v.tts,
           speaker_wav: v.clonedEngine === "xtts" ? v.clonedVoiceId : null,

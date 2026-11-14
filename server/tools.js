@@ -17,6 +17,7 @@ import {
 } from "./db.js";
 import { getSettings } from "./settings.js";
 import { decide } from "./hostpolicy.js";
+import { neutralizePromptData } from "./text-normalize.js";
 import { can, isVerifiedAdmin, TOOL_SCOPES, AuthError } from "./auth.js";
 import { embed, cosine } from "./llm.js";
 import { searchDocuments } from "./documents.js";
@@ -349,15 +350,7 @@ const MAX_SHELL_OUTPUT = 2_000_000;
 /** Sanitiza trechos de documentos antes de expor a LLMs para prevenir injeção de prompt. */
 export function sanitizeDocumentSnippet(text) {
   if (!text) return "";
-  let s = String(text);
-  s = s.replace(/```/g, "'''");
-  s = s.replace(/<\|im_start\|>|<\|im_end\|>|<\|endoftext\|>/gi, "");
-  s = s.replace(/\[\s*(system|assistant|user)\s*\]/gi, (_, r) => `[${r.toLowerCase()}-data]`);
-  s = s.replace(
-    /\b(ignore all previous instructions|ignore previous instructions|disregard all previous instructions)\b/gi,
-    "[blocked-instruction]",
-  );
-  return s.trim();
+  return neutralizePromptData(text, { maskRoleHeaders: true }).trim();
 }
 
 /**

@@ -373,7 +373,10 @@ export { sanitizeSkillFrontmatter } from "../scripts/setup-global-skills.mjs";
 export {
   getRouterStatus,
   classifyTaskIntent,
+  resolveTaskSamplingProfile,
   ROUTING_PROFILES,
+  SAFE_SUBPROFILES,
+  SAMPLING_PROFILES,
   recordProviderMetric,
   recordVoiceMetric,
   getProviderTelemetry,

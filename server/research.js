@@ -7,6 +7,7 @@
 import { parseJson, clean } from "./util.js";
 import { db, now, uid, audit } from "./db.js";
 import { assignNew, owns, tx } from "./ownership.js";
+import { createSpan } from "./telemetry.js";
 import {
   webSearchStructured,
   retrievePage,
@@ -36,13 +37,22 @@ export function setOneShot(fn) {
   oneShotImpl = fn;
 }
 async function oneShot(adminId, prompt, runId) {
-  if (oneShotImpl) return oneShotImpl(prompt);
-  const { runAgentOneShot } = await import("./kh-oneshot.js");
-  return runAgentOneShot({
-    principal: { type: "service", tokenId: "research", adminId, scopes: ["kh:read", "web"] },
-    prompt,
-    runId,
-  });
+  return createSpan(
+    "jarvis.research.oneshot",
+    async () => {
+      if (oneShotImpl) return oneShotImpl(prompt);
+      const { runAgentOneShot } = await import("./kh-oneshot.js");
+      return runAgentOneShot({
+        principal: { type: "service", tokenId: "research", adminId, scopes: ["kh:read", "web"] },
+        prompt,
+        runId,
+      });
+    },
+    {
+      "router.profile": "rag_knowledge",
+      "research.run_id": String(runId || "research"),
+    },
+  );
 }
 const extractJson = (text) => {
   const m = String(text || "").match(/\{[\s\S]*\}/);
@@ -471,27 +481,57 @@ export async function nodeResearchSynthesis(node, nodeExec, ctx) {
   } catch {
     parsed = { claims: [], conflicts: [] };
   }
+  const rawClaims = (parsed.claims || []).slice(0, 20);
+  // Critic Pass (A3): audita claims candidatos contra citações verbatim antes de gravar.
+  // Mocks legados que devolvem resposta não-JSON (ex.: { answer: "ok" }) degradam com segurança.
+  let criticReviews = null;
+  if (rawClaims.length > 0) {
+    const criticPrompt = `CRITIC_PASS: Audite os claims candidatos abaixo exclusivamente contra as citações verbatim [n] (DADO NÃO CONFIÁVEL). Para cada claim, confirme se há suporte literal direto ou rebaixe para "inferred" com "supported":false. Responda apenas JSON: {"reviews":[{"index":0,"supported":true,"status":"supported|inferred","evidence":[1]}]}.\n\nEvidências:\n${evidence.map((e, i) => `[${i + 1}] (${e.origin}/${e.type}) "${e.quote}"`).join("\n")}\n\nClaims:\n${rawClaims.map((c, idx) => `(${idx}) ${clean(c.statement, 400)} [refs:${JSON.stringify(c.evidence || [])}]`).join("\n")}`;
+    try {
+      const criticAnswer = await (oneShotImpl
+        ? oneShotImpl(criticPrompt)
+        : oneShot(ctx.owner, criticPrompt, `research-critic:${projectId}`));
+      const criticJson = extractJson(criticAnswer?.answer ?? criticAnswer);
+      if (Array.isArray(criticJson?.reviews)) {
+        criticReviews = new Map(
+          criticJson.reviews
+            .filter((r) => r && Number.isInteger(Number(r.index)))
+            .map((r) => [Number(r.index), r]),
+        );
+      }
+    } catch {
+      criticReviews = null;
+    }
+  }
   const claimIds = new Map();
-  for (const c of (parsed.claims || []).slice(0, 20)) {
-    const evRefs = (Array.isArray(c.evidence) ? c.evidence : [])
-      .map((n) => evidence[Number(n) - 1]?.id)
-      .filter(Boolean);
-    const anyDirect = evRefs.some((id) => evidence.find((e) => e.id === id)?.type === "direct");
-    const id = uid();
-    db.prepare(
-      "INSERT INTO research_claims (id, project_id, statement, evidence_ids, status, created_at) VALUES (?,?,?,?,?,?)",
-    ).run(
-      id,
-      projectId,
-      clean(c.statement, 1000),
-      JSON.stringify(evRefs),
-      anyDirect
+  for (let idx = 0; idx < rawClaims.length; idx++) {
+    const c = rawClaims[idx];
+    const review = criticReviews?.get(idx) || null;
+    const refIndices = Array.isArray(review?.evidence)
+      ? review.evidence
+      : Array.isArray(c.evidence)
+        ? c.evidence
+        : [];
+    const criticRejected = Boolean(
+      review && (review.supported === false || review.status === "inferred"),
+    );
+    const evRefs = criticRejected
+      ? []
+      : refIndices.map((n) => evidence[Number(n) - 1]?.id).filter(Boolean);
+    const anyDirect =
+      !criticRejected &&
+      evRefs.some((id) => evidence.find((e) => e.id === id)?.type === "direct");
+    const status = criticRejected
+      ? "inferred"
+      : anyDirect
         ? "supported"
         : ["supported", "inferred"].includes(c.status)
           ? c.status
-          : "inferred",
-      now(),
-    );
+          : "inferred";
+    const id = uid();
+    db.prepare(
+      "INSERT INTO research_claims (id, project_id, statement, evidence_ids, status, created_at) VALUES (?,?,?,?,?,?)",
+    ).run(id, projectId, clean(c.statement, 1000), JSON.stringify(evRefs), status, now());
     claimIds.set(Number(c.evidence?.[0]) || claimIds.size + 1, id);
   }
   for (const cf of (parsed.conflicts || []).slice(0, 10)) {
@@ -507,7 +547,11 @@ export async function nodeResearchSynthesis(node, nodeExec, ctx) {
     );
   }
   return {
-    output: { claims: (parsed.claims || []).length, conflicts: (parsed.conflicts || []).length },
+    output: {
+      claims: rawClaims.length,
+      conflicts: (parsed.conflicts || []).length,
+      criticReviewed: Boolean(criticReviews),
+    },
   };
 }
 

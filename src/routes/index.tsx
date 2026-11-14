@@ -10,7 +10,10 @@ import {
   RotateCcw,
   Send,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
+  Users,
   Wrench,
   X,
 } from "lucide-react";
@@ -37,8 +40,11 @@ import {
   listConversations,
   loadSettings,
   openConversation,
+  sendRouterFeedback,
+  switchMessageVersion,
   type Citation,
   type ConversationSummary,
+  type MessageVersion,
   type PendingAction,
   type ReflexRun,
   type Settings,
@@ -78,10 +84,14 @@ type Meta = {
   pending?: PendingAction[] | undefined;
   citations?: Citation[] | undefined;
   reflex?: ReflexRun | undefined;
+  versions?: MessageVersion[] | undefined;
+  activeVersionId?: string | undefined;
+  feedback?: 1 | -1 | undefined;
   /** Progresso ao vivo do streaming (placeholder), ex.: "Chamando document_search". */
   progress?: string | undefined;
 };
 type Msg = {
+  id?: string | undefined;
   role: "user" | "assistant";
   content: string;
   meta?: Meta | undefined;
@@ -109,6 +119,7 @@ export function ChatPage() {
   // Seleção de modelo por conversa: fixada na criação; nunca altera as outras conversas.
   const [agents, setAgents] = useState<{ id: string; name: string }[]>([]);
   const [pin, setPin] = useState<string>("");
+  const [conselhoOn, setConselhoOn] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const sl = speechLang(lang);
 
@@ -143,7 +154,7 @@ export function ChatPage() {
       setPin(conversation.agent_id || "");
       setMsgs(
         messages.map((m) => {
-          const msg: Msg = { role: m.role, content: m.content };
+          const msg: Msg = { id: m.id, role: m.role, content: m.content };
           if (m.meta)
             msg.meta = {
               reasoning: m.meta.reasoning,
@@ -151,6 +162,9 @@ export function ChatPage() {
               pending: m.meta.pending,
               citations: m.meta.citations,
               reflex: m.meta.reflex,
+              versions: m.meta.versions,
+              activeVersionId: m.meta.activeVersionId,
+              feedback: m.meta.feedback,
             };
           return msg;
         }),
@@ -224,34 +238,47 @@ export function ChatPage() {
     try {
       const ac = new AbortController();
       streamAbortRef.current = ac;
+      const onStreamProgress: Parameters<typeof chatConversationStream>[4] = (e) => {
+        if (e.type !== "progress") return;
+        setMsgs((m) =>
+          m.map((x) =>
+            x.placeholder
+              ? {
+                  ...x,
+                  meta: {
+                    ...x.meta,
+                    progress: e.tool
+                      ? `${t("chat_tool")}: ${e.tool}`
+                      : `${t("chat_step")} ${e.step}`,
+                  },
+                }
+              : x,
+          ),
+        );
+      };
       const r =
-        (await chatConversationStream(
-          activeId,
-          content,
-          clientMsgId,
-          pin || undefined,
-          (e) => {
-            if (e.type !== "progress") return;
-            setMsgs((m) =>
-              m.map((x) =>
-                x.placeholder
-                  ? {
-                      ...x,
-                      meta: {
-                        ...x.meta,
-                        progress: e.tool
-                          ? `${t("chat_tool")}: ${e.tool}`
-                          : `${t("chat_step")} ${e.step}`,
-                      },
-                    }
-                  : x,
-              ),
-            );
-          },
-          ac.signal,
-        )) ||
+        (await (conselhoOn
+          ? chatConversationStream(
+              activeId,
+              content,
+              clientMsgId,
+              pin || undefined,
+              onStreamProgress,
+              ac.signal,
+              { conselho: true },
+            )
+          : chatConversationStream(
+              activeId,
+              content,
+              clientMsgId,
+              pin || undefined,
+              onStreamProgress,
+              ac.signal,
+            ))) ||
         // Stream indisponível (demo, rede ou build antigo): fallback no /api/chat, como antes.
-        (await chatConversation(activeId, content, clientMsgId, pin || undefined));
+        (await (conselhoOn
+          ? chatConversation(activeId, content, clientMsgId, pin || undefined, { conselho: true })
+          : chatConversation(activeId, content, clientMsgId, pin || undefined)));
       if (r.conversation) {
         const conv = r.conversation;
         setActiveId(conv.id);
@@ -262,6 +289,7 @@ export function ChatPage() {
       setMsgs((m) => [
         ...m.filter((x) => !x.placeholder),
         {
+          id: r.assistantMessageId,
           role: "assistant",
           content: r.reply,
           meta: {
@@ -270,6 +298,9 @@ export function ChatPage() {
             pending: r.pending,
             citations: r.citations,
             reflex: r.reflex ?? undefined,
+            versions: r.versions,
+            activeVersionId: r.activeVersionId,
+            feedback: r.feedback,
           },
         },
       ]);
@@ -330,6 +361,51 @@ export function ChatPage() {
     onWake: voice,
     onBargeIn: handleBargeIn,
   });
+
+  const rateMessage = async (i: number, rating: 1 | -1) => {
+    const msg = msgs[i];
+    if (!msg?.id) return;
+    try {
+      await sendRouterFeedback({
+        conversationId: activeId,
+        messageId: msg.id,
+        rating,
+      });
+      setMsgs((prev) =>
+        prev.map((x, idx) =>
+          idx === i ? { ...x, meta: { ...x.meta, feedback: rating } } : x,
+        ),
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const selectVersion = async (i: number, versionId: string) => {
+    const msg = msgs[i];
+    if (!msg?.id || !activeId) return;
+    try {
+      const res = await switchMessageVersion(activeId, msg.id, versionId);
+      setMsgs((prev) =>
+        prev.map((x, idx) =>
+          idx === i
+            ? {
+                ...x,
+                content: res.content,
+                meta: {
+                  ...x.meta,
+                  versions: res.versions,
+                  activeVersionId: res.activeVersionId,
+                },
+              }
+            : x,
+        ),
+      );
+      toast.success(t("chat_version_switched"));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const decide = async (id: string, approve: boolean, i: number, k: number) => {
     try {
@@ -566,6 +642,55 @@ export function ChatPage() {
                     )}
                   </details>
                 )}
+                {m.role === "assistant" && !m.placeholder && (m.id || (m.meta?.versions?.length ?? 0) > 1) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/50 pt-2 text-xs">
+                    {(m.meta?.versions?.length ?? 0) > 1 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="hud-label text-[10px]">{t("chat_versions")}:</span>
+                        {m.meta?.versions?.map((v) => {
+                          const activeIdVal = m.meta?.activeVersionId ?? m.meta?.versions?.[0]?.id;
+                          const isActive = v.id === activeIdVal;
+                          return (
+                            <Button
+                              key={v.id}
+                              type="button"
+                              size="sm"
+                              variant={isActive ? "default" : "outline"}
+                              onClick={() => selectVersion(i, v.id)}
+                              className="h-6 px-2 text-[11px]"
+                            >
+                              {v.label}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {m.id && (
+                      <div className="ml-auto flex items-center gap-1">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant={m.meta?.feedback === 1 ? "default" : "ghost"}
+                          onClick={() => rateMessage(i, 1)}
+                          aria-label={t("chat_feedback_up")}
+                          className="h-6 w-6"
+                        >
+                          <ThumbsUp className="h-3 w-3" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant={m.meta?.feedback === -1 ? "destructive" : "ghost"}
+                          onClick={() => rateMessage(i, -1)}
+                          aria-label={t("chat_feedback_down")}
+                          className="h-6 w-6"
+                        >
+                          <ThumbsDown className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {m.meta?.pending?.map((p, k) =>
                   !p.status || p.status === "pending" ? (
                     <div
@@ -637,6 +762,19 @@ export function ChatPage() {
             aria-label={t("mic")}
           >
             {state === "speaking" ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={conselhoOn ? "default" : "outline"}
+            onClick={() => setConselhoOn((prev) => !prev)}
+            title={t("chat_conselho_help")}
+            aria-label={t("chat_conselho")}
+            aria-pressed={conselhoOn}
+            className="h-10 gap-1.5 px-2.5 text-xs"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{t("chat_conselho")}</span>
           </Button>
           <textarea
             value={input}

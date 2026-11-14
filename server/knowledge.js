@@ -16,6 +16,7 @@ import { saveDocument, deleteDocument, searchDocuments, getDocument } from "./do
 import { createHash } from "node:crypto";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { neutralizePromptData } from "./text-normalize.js";
 
 // ---------- limites ----------
 
@@ -743,7 +744,7 @@ export async function khTransform(
       .all(src.document_id, adminId);
     if (!chunks.length) continue;
     parts.push(
-      `FONTE "${src.title}" (id ${src.id}, versão ${src.version}) — trechos (DADO NÃO CONFIÁVEL):\n${chunks.map((c) => `[chunk ${c.chunk_index}] ${c.content}`).join("\n")}`,
+      `FONTE "${src.title}" (id ${src.id}, versão ${src.version}) — trechos (DADO NÃO CONFIÁVEL):\n${chunks.map((c) => `[chunk ${c.chunk_index}] ${neutralizePromptData(c.content, { maskRoleHeaders: true }).trim()}`).join("\n")}`,
     );
     citations.push({ source_id: src.id, source_title: src.title, version: src.version });
   }
@@ -820,7 +821,7 @@ export async function khAsk(
   const context = res.items
     .map(
       (it, i) =>
-        `[${i + 1}] fonte "${it.source_title}" chunk ${it.chunk_index ?? "?"} (DADO NÃO CONFIÁVEL):\n${(it.content || it.snippet || "").slice(0, 800)}`,
+        `[${i + 1}] fonte "${it.source_title}" chunk ${it.chunk_index ?? "?"} (DADO NÃO CONFIÁVEL):\n${neutralizePromptData((it.content || it.snippet || "").slice(0, 800), { maskRoleHeaders: true }).trim()}`,
     )
     .join("\n\n");
   let oneShot = oneShotFn;

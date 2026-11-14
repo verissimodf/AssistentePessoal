@@ -463,6 +463,17 @@ export type ConversationSummary = {
   created_at: string;
   updated_at: string;
 };
+export type MessageVersion = {
+  id: string;
+  label: string;
+  reply: string;
+  provider: string;
+  model: string;
+  createdAt: string;
+};
+export type ChatOptions = {
+  conselho?: boolean | undefined;
+};
 export type ConversationMessage = {
   id: string;
   role: "user" | "assistant";
@@ -474,6 +485,9 @@ export type ConversationMessage = {
     pending?: PendingAction[];
     citations?: Citation[];
     reflex?: ReflexRun;
+    versions?: MessageVersion[];
+    activeVersionId?: string;
+    feedback?: 1 | -1;
   } | null;
 };
 export type ChatExchange = ChatReply & {
@@ -483,6 +497,9 @@ export type ChatExchange = ChatReply & {
   duplicate?: boolean;
   citations?: Citation[];
   reflex?: ReflexRun | null;
+  versions?: MessageVersion[];
+  activeVersionId?: string;
+  feedback?: 1 | -1;
 };
 
 /** Conversas do administrador, mais recentes primeiro (vazio no modo demonstração). */
@@ -521,6 +538,7 @@ export async function chatConversation(
   message: string,
   clientMsgId: string,
   agentId?: string,
+  options?: ChatOptions,
 ): Promise<ChatExchange> {
   if (await ping())
     return api<ChatExchange>("/api/chat", {
@@ -530,6 +548,7 @@ export async function chatConversation(
         message,
         clientMsgId,
         agentId,
+        ...(options?.conselho ? { options: { conselho: true } } : {}),
       }),
     });
   await new Promise((r) => setTimeout(r, 700));
@@ -562,6 +581,7 @@ export async function chatConversationStream(
   agentId: string | undefined,
   onEvent: (e: ChatStreamEvent) => void,
   signal?: AbortSignal,
+  options?: ChatOptions,
 ): Promise<ChatExchange | null> {
   if (!(await ping())) return null;
   const h: Record<string, string> = { "content-type": "application/json" };
@@ -576,6 +596,7 @@ export async function chatConversationStream(
         message,
         clientMsgId,
         agentId,
+        ...(options?.conselho ? { options: { conselho: true } } : {}),
       }),
       credentials: "include",
       ...(signal ? { signal } : {}),
@@ -614,6 +635,44 @@ export async function chatConversationStream(
     throw new Error(`stream_incomplete:${lastError}`); // run falhou no meio: propagar para retry
   }
   return exchange;
+}
+
+/** Envia avaliação 👍 (+1) ou 👎 (-1) do usuário para aprendizado EMA do roteador (A2b). */
+export async function sendRouterFeedback(params: {
+  conversationId?: string | null | undefined;
+  messageId: string;
+  rating: 1 | -1;
+}): Promise<{ ok: boolean; rating: 1 | -1 }> {
+  return api<{ ok: boolean; rating: 1 | -1 }>("/api/router/feedback", {
+    method: "POST",
+    body: JSON.stringify({
+      ...(params.conversationId ? { conversationId: params.conversationId } : {}),
+      messageId: params.messageId,
+      rating: params.rating,
+    }),
+  });
+}
+
+/** Alterna ou reverte a versão ativa de uma resposta do assistente com `meta.versions` (A3). */
+export async function switchMessageVersion(
+  conversationId: string,
+  messageId: string,
+  versionId: string,
+): Promise<{
+  ok: boolean;
+  conversationId: string;
+  messageId: string;
+  activeVersionId: string;
+  content: string;
+  versions: MessageVersion[];
+}> {
+  return api(
+    `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/version`,
+    {
+      method: "POST",
+      body: JSON.stringify({ versionId }),
+    },
+  );
 }
 
 // --- Fase I: Diagnóstico Operacional (somente leitura, sessão administrativa) -------------

@@ -13,7 +13,7 @@
 import { db, agents, dbRuntimeStats } from "./db.js";
 import { SCOPES, ADMIN_ONLY, TOOL_SCOPES } from "./auth.js";
 import { TOOL_DEFS } from "./tools.js";
-import { DEFAULT_AGENT } from "./llm.js";
+import { DEFAULT_AGENT, getRouterTelemetrySummary } from "./llm.js";
 import { publicSettings } from "./settings.js";
 import { getCatalogStatus } from "./skills.js";
 import { ownedIds } from "./ownership.js";
@@ -1588,6 +1588,23 @@ export function buildInventory(ctx) {
       { sessoesAtivas: c.sessoesAtivas ?? 0, tokensAtivos: c.tokensAtivos ?? 0 },
       [],
     ],
+    [
+      "dados:roteador",
+      "Roteador e telemetria",
+      "tests/telemetry-diagnostics-a5.test.mjs",
+      {
+        evidenciasVerificadas: c.evidenciasVerificadas ?? 0,
+        telemetria: ctx.telemetria || {
+          totalCalls: 0,
+          totalFallbacks: 0,
+          profiles: {},
+          subprofiles: {},
+          verification: { verified: 0, unverified: 0 },
+          providers: {},
+        },
+      },
+      ["Contadores de runtime em memória; sem conteúdo de mensagens, prompts ou segredos."],
+    ],
   ];
   for (const [id, nome, teste, detalhes, limites] of dados) {
     itens.push(
@@ -1714,6 +1731,18 @@ export function collectDiagnostics({
     "SELECT COUNT(*) AS n FROM purge_jobs WHERE actor_admin_id = ?",
     adminId,
   );
+  const temEvidenciaExecucao = !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'execution_evidence'")
+    .get();
+  const evidenciasVerificadas = temEvidenciaExecucao
+    ? conta(
+        `SELECT COUNT(*) AS n
+         FROM execution_evidence e
+         JOIN ownership o ON o.resource_type = 'approval' AND o.resource_id = e.approval_id
+         WHERE o.owner_admin_id = ? AND e.verification = 'verified'`,
+        adminId,
+      )
+    : 0;
 
   const aprovacoes = db
     .prepare(
@@ -1823,10 +1852,12 @@ export function collectDiagnostics({
       sessoesAtivas,
       tokensAtivos,
       jobsExpurgo,
+      evidenciasVerificadas,
       aprovacoesPendentes,
       aprovacoesResolvidas,
       aprovacoesOutras,
     },
+    telemetria: getRouterTelemetrySummary(),
     execucaoProvedor: ultimaResposta || null,
     ultimaAprovacaoDone: ultimaAprovacaoDone || null,
     coletadoEm: agoraIso,
