@@ -143,7 +143,10 @@ export function formatForSpeech(markdown, { maxChars = MAX_SPEECH_CHARS } = {}) 
     let cursor = 0;
     while (cursor < input.length) {
       const start = input.indexOf(marker, cursor);
-      if (start < 0) { chunks.push(input.slice(cursor)); break; }
+      if (start < 0) {
+        chunks.push(input.slice(cursor));
+        break;
+      }
       chunks.push(input.slice(cursor, start));
       const labelStart = start + marker.length;
       const labelEnd = input.indexOf("]", labelStart);
@@ -165,7 +168,6 @@ export function formatForSpeech(markdown, { maxChars = MAX_SPEECH_CHARS } = {}) 
         chunks.push(input.slice(start, limit));
         cursor = limit;
         continue;
-      }
       }
       chunks.push(input.slice(labelStart, labelEnd));
       cursor = pos;
