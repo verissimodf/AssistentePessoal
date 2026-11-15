@@ -158,7 +158,9 @@ test("A2b EMA: exige mínimo 3 amostras, peso <= 50% e respeita tetos rígidos a
       topP: 0.7,
     });
   }
-  const profB = llm.getLearnedRouterProfiles(adminB).find((p) => p.subprofile === "creative_drafting");
+  const profB = llm
+    .getLearnedRouterProfiles(adminB)
+    .find((p) => p.subprofile === "creative_drafting");
   assert.ok(profB.ema_temperature >= 0.05 && profB.ema_temperature <= 0.85);
   assert.ok(profB.ema_top_p >= 0.65 && profB.ema_top_p <= 0.95);
 });

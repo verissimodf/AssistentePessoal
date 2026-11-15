@@ -132,7 +132,7 @@ test("khTransform: registra transformação com fontes, versões, citações e e
 const ctxFor = (scopes, adminId = ADMIN.adminId) => ({
   autonomy: "confirm",
   pending: [],
-  principal: { type: "bot", botId: "workforce:teste", adminId, scopes },
+  principal: { type: "bot", botId: "bot:teste", adminId, scopes },
 });
 
 test("notebook_search: pesquisa com escopo kh:read; sem o escopo, negado no callTool", async () => {

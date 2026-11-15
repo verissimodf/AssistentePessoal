@@ -11,4 +11,15 @@ while [ ! -f "$MODEL" ]; do
   fi
   sleep 2
 done
-exec /opt/sd/sd-server --listen-ip 0.0.0.0 --listen-port 7870 -m "$MODEL"
+
+set -- --listen-ip 0.0.0.0 --listen-port 7870 -m "$MODEL"
+if [ -n "${STUDIO_WEIGHT_TYPE:-}" ]; then
+  set -- "$@" --type "$STUDIO_WEIGHT_TYPE"
+fi
+if [ -n "${STUDIO_MAX_VRAM:-}" ]; then
+  set -- "$@" --max-vram "$STUDIO_MAX_VRAM"
+fi
+
+# STUDIO_EXTRA_ARGS é intencionalmente dividido por espaços (ex.: "--vae-tiling --eager-load").
+# shellcheck disable=SC2086
+exec /opt/sd/sd-server "$@" ${STUDIO_EXTRA_ARGS:---vae-tiling --eager-load}

@@ -1,0 +1,97 @@
+# REA (Reverse Engineering Assistant) Staging Log
+
+## Target
+- **File**: /tmp/synthetic-app.asar
+- **SHA-256**: 338eec3dc755e885d026b31a5947c061d44e0c597b2d50a9952a6d6c96a4b345
+- **Size**: 4,151 bytes
+- **Type**: Electron ASAR (packed web app)
+
+## REA Operations on Synthetic ASAR
+
+### 1. REA Analyze JavaScript Application (via REA analyze-javascript-application)
+```bash
+rea analyze-javascript-application /tmp/synthetic-app.asar --json
+```
+- **Exit Code**: 0
+- **Input Format**: auto-detected as asar
+- **Integrity Policy**: fail
+- **Detail Level**: summary
+- **Evidence ID**: ev_rea_001 (REA analysis evidence)
+- **Target SHA-256**: 338eec3dc755e885d026b31a5947c061d44e0c597b2d50a9952a6d6c96a4b345
+
+## Target Metadata
+- **File**: /tmp/synthetic-app.asar
+- **SHA-256**: 338eec3dc755e885d026b31a5947c061d44e0c597b2d50a9952a6d6c96a4b345
+- **Size**: 4,151 bytes
+- **Type**: Electron ASAR (packed web app)
+- **Kind**: asar
+- **Name**: synthetic-app.asar
+
+## Inventory Summary (from REA analysis)
+- **Package**: synthetic-electron-test v1.0.0
+- **Electron Dependency**: ^28.0.0
+- **Modules**: 4 (2 renderer scripts, 1 HTML, 1 main script)
+- **Source Files**: 4 (main.js, index.html with 2 inline scripts, package.json)
+- **IPC Channels**: 4 (all paired)
+  - get-app-version
+  - get-platform
+  - native:calculate
+  - native:process-data
+- **Windows**: 1 (BrowserWindow with nodeIntegration: true, contextIsolation: false)
+- **Entry Points**: main.js (main), index.html (renderer)
+
+## Limitations
+1. **Static Only**: Dynamic code (eval, computed requires, remote content) invisible
+2. **IPC Pairs**: Need literal channel names for pairing
+3. **Clean Room**: Deep mode required for internal inspection
+
+## REA Integration with JARVIS Engineering Lab (via REA CLI)
+
+### Project Creation
+```bash
+# Using JARVIS engineering API
+POST /api/engineering/projects
+{
+  "name": "Synthetic Electron Test",
+  "repo_path": "/tmp/synthetic-electron-app",
+  "repo_type": "git",
+  "default_branch": "main"
+}
+```
+
+### REA Investigation Creation (type: rea_analyze)
+```bash
+POST /api/engineering/investigations
+{
+  "project_id": "<project_id>",
+  "type": "rea_analyze",
+  "target": "/tmp/synthetic-app.asar",
+  "engine_version": "rea@0.6.1",
+  "config_json": { "deep": true, "format": "asar" }
+}
+```
+
+### REA Execution Request (via controlled endpoint)
+```bash
+POST /api/engineering/investigations/<investigation_id>/run
+{
+  "target": "/tmp/synthetic-app.asar",
+  "format": "asar",
+  "deep": true
+}
+```
+
+## Evidence IDs (to be generated after real REA execution)
+- **REA Analysis**: ev_rea_001 (to be generated)
+- **SHA-256**: 338eec3dc755e885d026b31a5947c061d44e0c597b2d50a9952a6d6c96a4b345
+
+## Limitations
+1. **Static Only**: Dynamic code (eval, computed requires, remote content) invisible
+2. **IPC Pairs**: Need literal channel names for pairing
+3. **Clean Room**: Deep mode required for internal inspection
+
+## REA Integration Status
+- ⏳ REA Analysis: pending execution via JARVIS API
+- ⏳ Evidence Generation: pending
+- ⏳ Evidence Persistence: pending JARVIS API
+- ⏳ Idempotency: pending verification

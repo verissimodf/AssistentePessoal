@@ -23,7 +23,12 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
 
   useEffect(() => {
     let disposed = false;
+    let cleaned = false;
+    let hasCleanup = false;
     let cleanup = () => {};
+    // Liberação do renderer destacada para também rodar em inicialização parcial (sem contexto
+    // WebGL ou erro antes do cleanup final). Nunca deixa canvas/contexto órfão.
+    let disposeRenderer = () => {};
 
     import("three")
       .then((THREE) => {
@@ -47,8 +52,20 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
           setWebglSupported(false);
           return;
         }
+        disposeRenderer = () => {
+          try {
+            renderer.dispose();
+            renderer.forceContextLoss();
+          } catch {
+            /* contexto já perdido */
+          }
+          if (renderer.domElement.parentElement === el) {
+            el.removeChild(renderer.domElement);
+          }
+        };
 
         if (!renderer.getContext()) {
+          disposeRenderer();
           setWebglSupported(false);
           return;
         }
@@ -219,6 +236,8 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
         tick();
 
         cleanup = () => {
+          if (cleaned) return;
+          cleaned = true;
           if (typeof document !== "undefined") {
             document.removeEventListener("visibilitychange", onVisibilityChange);
           }
@@ -239,14 +258,14 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
             }
           });
 
-          renderer.dispose();
-          renderer.forceContextLoss();
-          if (renderer.domElement.parentElement === el) {
-            el.removeChild(renderer.domElement);
-          }
+          disposeRenderer();
         };
+        hasCleanup = true;
       })
       .catch(() => {
+        // Erro durante a montagem: libera o que já existe antes de cair no fallback CSS.
+        if (hasCleanup) cleanup();
+        else disposeRenderer();
         setWebglSupported(false);
       });
 

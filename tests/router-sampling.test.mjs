@@ -137,18 +137,16 @@ test("A2 runAgent aplica sampling calibrado em callOpenAI e callAnthropic respei
     if (u.includes("/chat/completions")) {
       const payload = JSON.parse(init.body);
       seenOpenAI.push(payload);
-      return new Response(
-        JSON.stringify({ choices: [{ message: { content: "ok" } }] }),
-        { status: 200 },
-      );
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), {
+        status: 200,
+      });
     }
     if (u.includes("/v1/messages")) {
       const payload = JSON.parse(init.body);
       seenAnthropic.push(payload);
-      return new Response(
-        JSON.stringify({ content: [{ type: "text", text: "ok-anthropic" }] }),
-        { status: 200 },
-      );
+      return new Response(JSON.stringify({ content: [{ type: "text", text: "ok-anthropic" }] }), {
+        status: 200,
+      });
     }
     return realFetch(url, init);
   };

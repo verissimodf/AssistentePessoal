@@ -149,8 +149,8 @@ function StudioPage() {
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("");
   const [model, setModel] = useState("");
-  const [width, setWidth] = useState(512);
-  const [height, setHeight] = useState(512);
+  const [width, setWidth] = useState(1024);
+  const [height, setHeight] = useState(1024);
   const [steps, setSteps] = useState(4);
   const [seed, setSeed] = useState("");
   const [videoPrompt, setVideoPrompt] = useState("");

@@ -187,12 +187,12 @@ test("A5 llm + diagnostics: recordCostEntry respeita requestType, telemetria iso
 
   // Evidência de execução isolada por admin
   const nowIso = new Date().toISOString();
-  db.prepare("INSERT INTO approvals (id, command, status, created_at) VALUES ('app-a5-a', 'echo ok', 'done', ?)").run(
-    nowIso,
-  );
-  db.prepare("INSERT INTO approvals (id, command, status, created_at) VALUES ('app-a5-b', 'echo segredo-bia', 'done', ?)").run(
-    nowIso,
-  );
+  db.prepare(
+    "INSERT INTO approvals (id, command, status, created_at) VALUES ('app-a5-a', 'echo ok', 'done', ?)",
+  ).run(nowIso);
+  db.prepare(
+    "INSERT INTO approvals (id, command, status, created_at) VALUES ('app-a5-b', 'echo segredo-bia', 'done', ?)",
+  ).run(nowIso);
   assignNew("approval", "app-a5-a", adminA);
   assignNew("approval", "app-a5-b", adminB);
   recordEvidence({
@@ -214,7 +214,10 @@ test("A5 llm + diagnostics: recordCostEntry respeita requestType, telemetria iso
     verifiedBy: "exit_code",
   });
 
-  updateSettings({ providers: { ollama: { enabled: true, model: "qwen2.5:7b" } } }, { adminId: adminA });
+  updateSettings(
+    { providers: { ollama: { enabled: true, model: "qwen2.5:7b" } } },
+    { adminId: adminA },
+  );
   const inv = collectDiagnostics({ adminId: adminA, version: "1.2.0" });
   assert.deepEqual(validateInventory(inv), []);
 

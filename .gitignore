@@ -56,3 +56,6 @@ graphify-out/
 server/build-info.json
 .app-version
 deploy/studio-sd/runtime/
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/

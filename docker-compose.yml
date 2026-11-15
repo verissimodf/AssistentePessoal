@@ -101,7 +101,7 @@ services:
       STUDIO_SD_URL: ${STUDIO_SD_URL:-http://studio-sd:7870}
       STUDIO_SD_BIN: ${STUDIO_SD_BIN:-}
       STUDIO_SD_MODEL: ${STUDIO_SD_MODEL:-}
-      STUDIO_DEFAULT_MODEL: ${STUDIO_DEFAULT_MODEL:-sd-turbo}
+      STUDIO_DEFAULT_MODEL: ${STUDIO_DEFAULT_MODEL:-sd-xl-turbo}
       STUDIO_TIMEOUT_MS: ${STUDIO_TIMEOUT_MS:-300000}
       # Estúdio de vídeo (WanGP): opcional. Sem URL+token o modo vídeo fica desligado (503).
       WANGP_WORKER_URL: ${WANGP_WORKER_URL:-}
@@ -155,26 +155,27 @@ services:
       studio_internal:
 
   studio-sd:
-    # Estúdio local (stable-diffusion.cpp). GPU via CDI quando disponível; sem GPU cai para
-    # CPU (o motor reporta o backend usado no log). Modelo montado somente-leitura.
+    # Estúdio local (stable-diffusion.cpp) com backend CUDA compilado na imagem.
+    # A GPU entra por CDI; `STUDIO_MAX_VRAM` reserva espaço para Ollama e Whisper.
     build:
       context: ./deploy/studio-sd
       dockerfile: Dockerfile
-    image: assistente-pessoal-studio-sd:${BUILD_VERSION:-1.12.0}
+    image: assistente-pessoal-studio-sd:${BUILD_VERSION:-1.12.0}-cuda
     container_name: assistente-pessoal-studio-sd
     restart: always
     devices:
       - "nvidia.com/gpu=all"
     volumes:
       - /opt/laytech-ai/models/studio:/models:ro
-      - /usr/share/vulkan/icd.d/nvidia_icd.json:/usr/share/vulkan/icd.d/nvidia_icd.json:ro
     environment:
-      STUDIO_MODEL_FILE: /models/sd-turbo.safetensors
+      STUDIO_MODEL_FILE: ${STUDIO_MODEL_FILE:-/models/sd_xl_turbo_1.0_fp16.q8_0.gguf}
+      STUDIO_MAX_VRAM: ${STUDIO_MAX_VRAM:-6}
+      STUDIO_EXTRA_ARGS: "${STUDIO_EXTRA_ARGS:---vae-tiling --eager-load}"
     networks:
       - studio_internal
     security_opt:
       - no-new-privileges:true
-    mem_limit: 8g
+    mem_limit: 12g
     cpus: 4.0
     healthcheck:
       test:
@@ -185,7 +186,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 120s
+      start_period: 240s
 
   media-worker:
     build:
@@ -278,9 +279,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.stt
-    image: assistente-pessoal-stt:whisper-cpu
+    image: assistente-pessoal-stt:whisper-cuda
     container_name: assistente-pessoal-stt
     restart: always
+    devices:
+      - "nvidia.com/gpu=all"
     cpus: 4.0
     mem_limit: 6g
     pids_limit: 128
@@ -289,10 +292,11 @@ services:
     cap_drop: [ALL]
     read_only: true
     tmpfs:
-      - /tmp:size=128m,noexec,nosuid,nodev
+      - /tmp:size=256m,noexec,nosuid,nodev
     environment:
       WHISPER_MODEL: /models/ggml-small.bin
       WHISPER_THREADS: "4"
+      CUDA_CACHE_PATH: /tmp/cuda-cache
     volumes:
       - /opt/laytech-ai/AssistentePessoal/data/whisper-models:/models:ro
     networks:

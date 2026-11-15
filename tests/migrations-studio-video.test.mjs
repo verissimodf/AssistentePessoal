@@ -30,7 +30,8 @@ test("v34 → v36 cria jobs de vídeo e preserva ownership e ativos", () => {
        VALUES('a-35','adm-35','j-35','image','a.png','/tmp/a.png','image/png',10,'{}',?)`,
     ).run(at);
 
-    const result = migrate(db, dir);
+    // Alvo explícito: este teste cobre v34 → v36; versões posteriores têm teste próprio.
+    const result = migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 36) });
     assert.equal(result.to, 36);
 
     const cols = db
@@ -151,13 +152,15 @@ test("v35 → v36 (produção com feedback router) aplica studio_video_jobs e pr
       "INSERT INTO router_feedback_events (id, admin_id, message_id, subprofile, rating, temperature, top_p, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ).run("fb-1", "adm-36", "msg-1", "general", 1, 0.7, 0.9, at);
 
-    // Aplica a migração v36
-    const res = migrate(db, dir);
+    // Aplica até a migração v36 (versões posteriores têm teste próprio)
+    const res = migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 36) });
     assert.equal(res.to, 36);
     assert.equal(db.prepare("PRAGMA user_version").get().user_version, 36);
 
     // Confirma que os dados de router feedback foram preservados intactos
-    const profile = db.prepare("SELECT * FROM router_param_profiles WHERE admin_id = 'adm-36'").get();
+    const profile = db
+      .prepare("SELECT * FROM router_param_profiles WHERE admin_id = 'adm-36'")
+      .get();
     assert.equal(profile.subprofile, "general");
     assert.equal(profile.sample_count, 5);
 
@@ -181,16 +184,19 @@ test("v35 → v36 é idempotente mesmo se video_job_id já existir em studio_ass
     // Sobe até v35 (estado atual de produção)
     migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 35) });
     assert.equal(db.prepare("PRAGMA user_version").get().user_version, 35);
-    
+
     // Simula tentativa anterior que já havia adicionado a coluna video_job_id na tabela
     db.exec("ALTER TABLE studio_assets ADD COLUMN video_job_id TEXT;");
 
     // Migração para v36 NÃO deve falhar com "duplicate column name: video_job_id"
-    const res = migrate(db, dir);
+    const res = migrate(db, dir, { migrations: MIGRATIONS.filter((m) => m.version <= 36) });
     assert.equal(res.to, 36);
     assert.equal(db.prepare("PRAGMA user_version").get().user_version, 36);
 
-    const cols = db.prepare("PRAGMA table_info(studio_assets)").all().map((c) => c.name);
+    const cols = db
+      .prepare("PRAGMA table_info(studio_assets)")
+      .all()
+      .map((c) => c.name);
     assert.ok(cols.includes("video_job_id"));
   } finally {
     db.close();

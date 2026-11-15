@@ -40,7 +40,17 @@ export const PERSONAL_DEFAULTS = {
 };
 export const GLOBAL_DEFAULTS = {
   host: { enabled: false, allowlist: "ls, dir, git status, code ., start, xdg-open" },
-  integrations: {},
+  integrations: {
+    // Coleta web nativa (Crawl4AI): desabilitada até o operador declarar a garantia de
+    // egresso fail-closed e a versão aprovada do motor. Sem isso, `crawl_web` falha fechado.
+    crawl4ai: {
+      enabled: false,
+      command: "http://crawl4ai:11235",
+      engineVersion: "0.9.2",
+      egressPolicy: "",
+      engineImage: "",
+    },
+  },
   localVoiceUrl: "http://127.0.0.1:7778",
 };
 const PERSONAL_GENERAL = ["agentName", "language", "activeAgentId"];

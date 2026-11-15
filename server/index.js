@@ -63,6 +63,31 @@ import {
   listPurgeJobs,
 } from "./ownership.js";
 import {
+  createEngineeringProject,
+  listEngineeringProjects,
+  getEngineeringProject,
+  deleteEngineeringProject,
+  createInvestigation,
+  listInvestigations,
+  getInvestigation,
+  updateInvestigationStatus,
+  cancelInvestigation,
+  runInvestigation,
+  finalizeReaInvestigation,
+  createEvidence,
+  getEvidence,
+  listEvidenceByInvestigation,
+  createLearning,
+  listLearnings,
+  getLearning,
+  updateLearning,
+  promoteLearning,
+  createDecision,
+  listDecisions,
+  getDecision,
+  approveDecision,
+} from "./engineering.js";
+import {
   runAgent,
   runConselho,
   testProvider,
@@ -84,6 +109,20 @@ import {
   mptTaskSnapshot,
   rememberMptTask,
 } from "./tools.js";
+import {
+  createCrawl,
+  getCrawl,
+  listCrawls,
+  listCrawlPages,
+  listCrawlArtifacts,
+  readCrawlArtifact,
+  cancelCrawl,
+  reconcileCrawl,
+  importCrawlToDocuments,
+  cleanupCrawls,
+  recoverCrawls,
+  crawlEngineConfig,
+} from "./crawler.js";
 import {
   getMoneyPrinterClient,
   fetchMoneyPrinterFile,
@@ -1053,6 +1092,184 @@ route("GET", "/api/social/media/:token", "public", ({ params, req, res }) => {
   return { __stream: true };
 });
 
+// ============================================================
+// Engineering Lab (JARVIS-Engenharia) — Phase 1
+// Access: "engineering:read" | "engineering:write" | "engineering:run"
+// Revalidação em callTool por ownership table (principal_admin_id)
+// ============================================================
+
+// Projects
+route("POST", "/api/engineering/projects", "engineering:write", async ({ principal, body }) => {
+  const adminId = me(principal);
+  const { name, repo_path, repo_type = "git", default_branch = "main" } = body || {};
+  if (!name || !repo_path) throw new AuthError(400, "name_and_repo_path_required");
+  const project = await createEngineeringProject(adminId, {
+    name,
+    repo_path,
+    repo_type,
+    default_branch,
+  });
+  return { project };
+});
+route("GET", "/api/engineering/projects", "engineering:read", ({ principal }) => ({
+  projects: listEngineeringProjects(me(principal)),
+}));
+route("GET", "/api/engineering/projects/:id", "engineering:read", ({ params, principal }) => {
+  const project = getEngineeringProject(me(principal), params.id);
+  if (!project) notFound();
+  return { project };
+});
+route("DELETE", "/api/engineering/projects/:id", "engineering:write", ({ params, principal }) => {
+  const ok = deleteEngineeringProject(me(principal), params.id);
+  if (!ok) notFound();
+  return { ok: true };
+});
+
+// Investigations
+route(
+  "POST",
+  "/api/engineering/investigations",
+  "engineering:write",
+  async ({ principal, body }) => {
+    const adminId = me(principal);
+    const { project_id, type, target, engine_version, config_json = {} } = body || {};
+    if (!project_id || !type || !target || !engine_version)
+      throw new AuthError(400, "missing_fields");
+    const investigation = await createInvestigation(adminId, {
+      project_id,
+      type,
+      target,
+      engine_version,
+      config_json,
+    });
+    return { investigation };
+  },
+);
+route("GET", "/api/engineering/investigations", "engineering:read", ({ principal, query }) => ({
+  investigations: listInvestigations(me(principal), query?.project_id),
+}));
+route("GET", "/api/engineering/investigations/:id", "engineering:read", ({ params, principal }) => {
+  const inv = getInvestigation(me(principal), params.id);
+  if (!inv) notFound();
+  return { investigation: inv };
+});
+route(
+  "POST",
+  "/api/engineering/investigations/:id/cancel",
+  "engineering:write",
+  ({ params, principal }) => {
+    const ok = cancelInvestigation(me(principal), params.id);
+    if (!ok) notFound();
+    return { ok: true };
+  },
+);
+
+// REA Investigation Runner
+route(
+  "POST",
+  "/api/engineering/investigations/:id/run",
+  "engineering:run",
+  async ({ params, principal }) => {
+    const adminId = me(principal);
+    const result = await runInvestigation(adminId, params.id);
+    if (!result.success) {
+      throw new AuthError(400, result.error || "run_failed");
+    }
+    return result;
+  },
+);
+// Evidence
+route("GET", "/api/engineering/evidence/:id", "engineering:read", ({ params, principal }) => {
+  const ev = getEvidence(me(principal), params.id);
+  if (!ev) notFound();
+  return { evidence: ev };
+});
+route("GET", "/api/engineering/evidence", "engineering:read", ({ principal, query }) => ({
+  evidence: listEvidenceByInvestigation(me(principal), query?.investigation_id),
+}));
+
+// Learnings
+route("POST", "/api/engineering/learnings", "engineering:write", async ({ principal, body }) => {
+  const adminId = me(principal);
+  const {
+    project_id,
+    repo_path,
+    revision,
+    scope,
+    title,
+    body_md,
+    symbols_json = "[]",
+    provenance = "human",
+  } = body || {};
+  if (!title || !body_md || !scope) throw new AuthError(400, "title_body_scope_required");
+  const learning = await createLearning(adminId, {
+    project_id,
+    repo_path,
+    revision,
+    scope,
+    title,
+    body_md,
+    symbols_json,
+    provenance,
+  });
+  return { learning };
+});
+route("GET", "/api/engineering/learnings", "engineering:read", ({ principal, query }) => ({
+  learnings: listLearnings(me(principal), query?.project_id, query?.scope),
+}));
+route("GET", "/api/engineering/learnings/:id", "engineering:read", ({ params, principal }) => {
+  const l = getLearning(me(principal), params.id);
+  if (!l) notFound();
+  return { learning: l };
+});
+route(
+  "POST",
+  "/api/engineering/learnings/:id/promote",
+  "engineering:write",
+  ({ params, principal, body }) => {
+    const adminId = me(principal);
+    const ok = promoteLearning(adminId, params.id, body?.promote_to_repo === true);
+    if (!ok) notFound();
+    return { ok: true };
+  },
+);
+
+// Decisions
+route("POST", "/api/engineering/decisions", "engineering:write", async ({ principal, body }) => {
+  const adminId = me(principal);
+  const { project_id, learning_id, title, body_md, type, evidence_ids_json = "[]" } = body || {};
+  if (!title || !body_md || !type) throw new AuthError(400, "title_body_type_required");
+  const decision = await createDecision(adminId, {
+    project_id,
+    learning_id,
+    title,
+    body_md,
+    type,
+    evidence_ids_json,
+  });
+  return { decision };
+});
+route("GET", "/api/engineering/decisions", "engineering:read", ({ principal, query }) => ({
+  decisions: listDecisions(me(principal), query?.project_id),
+}));
+route("GET", "/api/engineering/decisions/:id", "engineering:read", ({ params, principal }) => {
+  const d = getDecision(me(principal), params.id);
+  if (!d) notFound();
+  return { decision: d };
+});
+route(
+  "POST",
+  "/api/engineering/decisions/:id/approve",
+  "engineering:write",
+  ({ params, principal }) => {
+    const adminId = me(principal);
+    const ok = approveDecision(adminId, params.id);
+    if (!ok) notFound();
+    const decision = getDecision(adminId, params.id);
+    return { ok: true, decision };
+  },
+);
+
 route("POST", "/api/auth/setup", "public", ({ body }) => auth.setupFirstAdmin(body));
 route("POST", "/api/auth/login", "public", ({ body, req, res }) => {
   const r = auth.login({
@@ -1127,12 +1344,43 @@ route("POST", "/api/oauth/:provider/disconnect", "session", ({ principal, params
   if (!disconnectOAuth(principal.adminId, params.provider)) notFound();
   return { ok: true };
 });
-route("POST", "/api/approvals/:id", "session", ({ params, body, principal }) => {
-  if (!owns(principal?.adminId, "approval", params.id)) throw new AuthError(404, "not_found"); // foreign/legacy/unknown look the same
-  return resolveApproval(params.id, !!body.approve, principal, {
+route("POST", "/api/approvals/:id", "session", async ({ params, body, principal }) => {
+  if (!owns(principal?.adminId, "approval", params.id)) throw new AuthError(404, "not_found");
+  const adminId = me(principal);
+  const approve = !!body.approve;
+
+  // Resolve the approval (runs reaAnalyzeApproved for rea_analyze)
+  const result = await resolveApproval(params.id, !!body.approve, principal, {
     confirmWrite: body.confirmWrite === true,
     fingerprint: typeof body.fingerprint === "string" ? body.fingerprint : null,
   });
+
+  // If REA analysis was approved and succeeded, finalize the Engineering investigation
+  if (approve && result.reaEvidence) {
+    const actionRow = db
+      .prepare("SELECT action FROM approval_actions WHERE approval_id = ?")
+      .get(params.id);
+    if (actionRow?.action) {
+      try {
+        const action = JSON.parse(actionRow.action);
+        if (action.kind === "rea_analyze") {
+          const finalizeResult = await finalizeReaInvestigation(
+            adminId,
+            action,
+            result.reaEvidence,
+          );
+          if (!finalizeResult.success) {
+            // Finalization failed - investigation remains in failed state
+            console.error("finalizeReaInvestigation failed:", finalizeResult.error);
+          }
+        }
+      } catch (e) {
+        console.error("finalizeReaInvestigation error:", e);
+      }
+    }
+  }
+
+  return result;
 });
 const pendingBrowserAction = (id) => {
   const row = db.prepare("SELECT status FROM approvals WHERE id = ?").get(id);
@@ -1519,12 +1767,16 @@ route("GET", "/api/conversations/:id", "chat", ({ params, query, principal }) =>
 route("DELETE", "/api/conversations/:id", "chat", ({ params, principal }) =>
   deleteConversation(me(principal), params.id),
 );
-route("POST", "/api/conversations/:id/messages/:messageId/version", "chat", ({ params, body, principal }) =>
-  switchAssistantMessageVersion(me(principal), {
-    conversationId: params.id,
-    messageId: params.messageId,
-    versionId: body?.versionId,
-  }),
+route(
+  "POST",
+  "/api/conversations/:id/messages/:messageId/version",
+  "chat",
+  ({ params, body, principal }) =>
+    switchAssistantMessageVersion(me(principal), {
+      conversationId: params.id,
+      messageId: params.messageId,
+      versionId: body?.versionId,
+    }),
 );
 
 const MEM_OWNED = `SELECT m.id, m.content, m.tags, m.created_at FROM memories m
@@ -1637,6 +1889,76 @@ route("POST", "/api/documents/:id/reindex", "documents:write", async ({ params, 
   if (!r) notFound();
   return r;
 });
+
+// ---------- coleta web nativa (Crawl4AI) ----------
+// Motor configurado apenas pelo operador em `integrations.crawl4ai` (global). O contrato da
+// requisição é fechado no adaptador; nenhum script/hook/proxy/sessão crua chega ao motor.
+route("GET", "/api/crawl/status", "web", ({ principal }) => {
+  const cfg = crawlEngineConfig(me(principal));
+  return {
+    enabled: cfg.enabled,
+    available: cfg.available,
+    reasons: cfg.reasons,
+    engineVersion: cfg.engineVersion,
+    egressPolicy: cfg.egressPolicy || null,
+    engineImage: cfg.engineImage || null,
+    limits: { maxPages: 50, maxDepth: 5, maxBytes: 25_000_000, maxDurationMs: 300_000 },
+  };
+});
+route("POST", "/api/crawl/runs", "web", ({ body, principal }) =>
+  createCrawl(me(principal), body, { waitMs: 0 }),
+);
+route("GET", "/api/crawl/runs", "web", ({ query, principal }) =>
+  listCrawls(me(principal), {
+    limit: query.get("limit") ?? undefined,
+    offset: query.get("offset") ?? undefined,
+  }),
+);
+route("GET", "/api/crawl/runs/:id", "web", ({ params, principal }) => {
+  const run = getCrawl(me(principal), params.id);
+  if (!run) notFound();
+  return run;
+});
+route("GET", "/api/crawl/runs/:id/pages", "web", ({ params, query, principal }) => {
+  const items = listCrawlPages(me(principal), params.id, {
+    limit: query.get("limit") ?? undefined,
+    offset: query.get("offset") ?? undefined,
+  });
+  if (!items) notFound();
+  return { items };
+});
+route("GET", "/api/crawl/runs/:id/artifacts", "web", ({ params, principal }) => {
+  const items = listCrawlArtifacts(me(principal), params.id);
+  if (!items) notFound();
+  return { items };
+});
+route("GET", "/api/crawl/artifacts/:id", "web", ({ params, principal }) => {
+  const artifact = readCrawlArtifact(me(principal), params.id);
+  if (!artifact) notFound();
+  const type = /^text\/|^application\/json/.test(artifact.mime)
+    ? artifact.mime
+    : "application/octet-stream";
+  return { __raw: artifact.content, __type: type };
+});
+route("POST", "/api/crawl/runs/:id/cancel", "web", ({ params, principal }) =>
+  cancelCrawl(me(principal), params.id),
+);
+route("POST", "/api/crawl/runs/:id/reconcile", "web", ({ params, principal }) =>
+  reconcileCrawl(me(principal), params.id),
+);
+route(
+  "POST",
+  "/api/crawl/runs/:id/import",
+  "documents:write",
+  async ({ body, params, principal }) =>
+    importCrawlToDocuments(me(principal), params.id, { maxPages: body?.max_pages }),
+);
+route("POST", "/api/crawl/cleanup", "session", ({ body }) =>
+  cleanupCrawls({
+    olderThanDays: body?.older_than_days,
+    keepPerOwner: body?.keep_per_owner,
+  }),
+);
 
 // ---------- skills (Hub Global de Skills: catalog, search & injection) ----------
 route("GET", "/api/skills", "skills:read", ({ query, principal }) => {
@@ -3848,6 +4170,16 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
     recoverWorkforceRuns();
     recoverKhJobs();
     recoverWfRuns();
+    // Coleta web: execuções órfãs viram partial/failed sem reexecutar efeito externo; a
+    // retenção roda diariamente e remove artefatos isolados por proprietário.
+    recoverCrawls();
+    setInterval(() => {
+      try {
+        cleanupCrawls();
+      } catch {
+        audit("crawl.cleanup_failed", { status: "failed" });
+      }
+    }, 24 * 3600_000).unref();
     // Tick do Workflow Studio: retoma runs de aprovações resolvidas e waits expirados;
     // tick da Computer Intelligence: ações verification_pending após resolução D9.
     setInterval(() => tickWfRuns().catch(() => {}), 20_000).unref();

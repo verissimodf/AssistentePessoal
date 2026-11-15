@@ -121,11 +121,17 @@ const clonaItem = (id) => JSON.parse(JSON.stringify(porId(buildInventory(mkCtx()
 
 test("registro de diagnóstico cobre exatamente as ferramentas reais de server/tools.js", () => {
   assert.deepEqual(Object.keys(TOOL_META).sort(), Object.keys(TOOL_DEFS).sort());
-  assert.equal(Object.keys(TOOL_DEFS).length, 41); // + estúdio/social (Fase 2–5) além das fases 1–5 e mídia
+  assert.equal(Object.keys(TOOL_DEFS).length, 51); // + estúdio/social (Fase 2–5) além das fases 1–5 e mídia
 });
 
 test("permissões: TOOL_SCOPES coerente com TOOL_DEFS e nunca admin-only", () => {
-  assert.deepEqual(Object.keys(TOOL_SCOPES).sort(), Object.keys(TOOL_DEFS).sort());
+  // Toda ferramenta real tem mapeamento. Entradas extras são reservas de escopo de ROTA (ex.:
+  // Engineering Lab) e não concedem ferramenta nenhuma — por isso a comparação é pela interseção.
+  const toolNames = Object.keys(TOOL_DEFS).sort();
+  const mapped = Object.keys(TOOL_SCOPES)
+    .filter((t) => Object.hasOwn(TOOL_DEFS, t))
+    .sort();
+  assert.deepEqual(mapped, toolNames);
   for (const [ferramenta, escopo] of Object.entries(TOOL_SCOPES)) {
     assert.ok(SCOPES.includes(escopo), `${ferramenta} usa escopo inexistente ${escopo}`);
     assert.ok(!ADMIN_ONLY.includes(escopo), `${ferramenta} não pode exigir escopo admin-only`);

@@ -10,4 +10,4 @@ case "$IP" in
   ''|*[!0-9.]*|0.0.0.0) echo "Unable to determine private container IPv4" >&2; exit 1 ;;
 esac
 exec whisper-server --host "$IP" --port 8080 --model "$MODEL" --threads "${WHISPER_THREADS:-4}" \
-  --language auto --convert --tmp-dir /tmp --no-gpu --duration 20000
+  --language auto --convert --tmp-dir /tmp --duration 20000

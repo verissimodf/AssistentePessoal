@@ -136,9 +136,15 @@ test("valida escopos, ferramentas e limites de definição", () => {
 
 test("template de especialista cria definition com escopos seguros (sem host:run genérico)", () => {
   const tpl = listTemplates();
-  assert.equal(tpl.length, 5);
+  assert.equal(tpl.length, 6);
   const dev = tpl.find((t) => t.key === "developer");
   assert.ok(dev.permission_scopes.includes("host:run")); // permitido: passa pelo hostpolicy + D9
+  const scraping = tpl.find((t) => t.key === "web-scraping");
+  assert.ok(scraping, "template de scraping deve existir");
+  assert.ok(scraping.instructions.includes("especialista de scraping"));
+  assert.ok(scraping.permitted_tools.includes("crawl_web"));
+  assert.ok(!scraping.permitted_tools.includes("crawl_import")); // import exige documents:write
+  assert.ok(!scraping.permission_scopes.includes("documents:write"));
   for (const t of tpl) {
     assert.ok(!t.permission_scopes.includes("*"));
     const created = def({ name: `T-${t.key}`, ...t });
@@ -148,6 +154,177 @@ test("template de especialista cria definition com escopos seguros (sem host:run
 });
 
 // ---------- execução, checkpoint, idempotência, cancelamento ----------
+
+test("G10: autoridade recalculada a cada ferramenta — escopo/ferramenta/definição valem na hora", async () => {
+  const { verifyRunToolAuthority } = await import("../server/workforce.js");
+  const { callTool } = await import("../server/tools.js");
+  const d = def({
+    name: "Sec-" + Math.random(),
+    permitted_tools: ["document_search"],
+    permission_scopes: ["documents:read"],
+    resource_budget: { max_tool_calls: 5, max_model_calls: 5, runtime_ms: 30000 },
+  });
+  const { run } = startRun({
+    adminId: ADMIN.adminId,
+    definitionId: d.id,
+    objective: "buscar notas locais",
+    principal: ADMIN,
+    autoExecute: false,
+  });
+  const seen = {};
+  const done = await executeRun(run.id, {
+    agentRunner: async (o) => {
+      // A fotografia congelada tem o escopo; a revalidação confirma.
+      assert.ok(o.principal.scopes.includes("documents:read"));
+      seen.allowed = verifyRunToolAuthority(run.id, {
+        tool: "document_search",
+        scope: "documents:read",
+      }).ok;
+      const allowed = await callTool(
+        "document_search",
+        { query: "nada-aqui" },
+        { autonomy: "confirm", pending: [], principal: o.principal },
+      );
+      assert.ok(!/Permissão negada/.test(allowed));
+      // Escopo removido da definição: nega IMEDIATAMENTE, apesar do congelado.
+      updateDefinition(ADMIN.adminId, d.id, { permission_scopes: [] });
+      seen.revoked = verifyRunToolAuthority(run.id, {
+        tool: "document_search",
+        scope: "documents:read",
+      }).reason;
+      const revokedMsg = await callTool(
+        "document_search",
+        { query: "nada-aqui" },
+        { autonomy: "confirm", pending: [], principal: o.principal },
+      );
+      assert.match(revokedMsg, /escopo necessário foi removido/);
+      // Ferramenta retirada da definição: nega mesmo com escopo restaurado.
+      updateDefinition(ADMIN.adminId, d.id, {
+        permission_scopes: ["documents:read"],
+        permitted_tools: ["web_search"],
+      });
+      seen.tool = verifyRunToolAuthority(run.id, {
+        tool: "document_search",
+        scope: "documents:read",
+      }).reason;
+      // Definição desabilitada: nega.
+      updateDefinition(ADMIN.adminId, d.id, {
+        permitted_tools: ["document_search"],
+        enabled: false,
+      });
+      seen.disabled = verifyRunToolAuthority(run.id, {
+        tool: "document_search",
+        scope: "documents:read",
+      }).reason;
+      updateDefinition(ADMIN.adminId, d.id, { enabled: true });
+      return { reply: "ok", reasoning: "", tools: [], pending: [], citations: [] };
+    },
+  });
+  assert.equal(done.status, "completed");
+  assert.deepEqual(seen, {
+    allowed: true,
+    revoked: "scope_revoked",
+    tool: "tool_not_permitted",
+    disabled: "definition_disabled",
+  });
+  // Run terminal: nenhuma ferramenta é autorizada depois de concluído.
+  assert.equal(
+    verifyRunToolAuthority(run.id, { tool: "document_search", scope: "documents:read" }).reason,
+    "run_not_active",
+  );
+  // Toda negação deixa trilha auditável sanitizada (sem conteúdo, com motivo).
+  const denials = db
+    .prepare("SELECT detail FROM audit WHERE kind = 'authz.tool_denied' ORDER BY id")
+    .all()
+    .map((r) => JSON.parse(r.detail))
+    .filter((d) => d.tool === "document_search" && d.reason);
+  assert.ok(denials.some((d) => d.reason === "scope_revoked"));
+});
+
+test("G10: run cancelado e proprietário inativo negam ferramentas durante a execução", async () => {
+  const { verifyRunToolAuthority } = await import("../server/workforce.js");
+  const { callTool } = await import("../server/tools.js");
+  const mk = (name) =>
+    def({
+      name,
+      permitted_tools: ["document_search"],
+      permission_scopes: ["documents:read"],
+      resource_budget: { max_tool_calls: 5, max_model_calls: 5, runtime_ms: 30000 },
+    });
+  // 1) Cancelamento cooperativo no meio do run.
+  const d1 = mk("Cancelado-" + Math.random());
+  const r1 = startRun({
+    adminId: ADMIN.adminId,
+    definitionId: d1.id,
+    objective: "x",
+    principal: ADMIN,
+    autoExecute: false,
+  }).run;
+  let cancelReason = null;
+  let cancelMsg = "";
+  await executeRun(r1.id, {
+    agentRunner: async (o) => {
+      cancelWorkforceRun(ADMIN.adminId, r1.id);
+      cancelReason = verifyRunToolAuthority(r1.id, {
+        tool: "document_search",
+        scope: "documents:read",
+      }).reason;
+      cancelMsg = await callTool(
+        "document_search",
+        { query: "x" },
+        { autonomy: "confirm", pending: [], principal: o.principal },
+      );
+      return { reply: "Execução cancelada.", reasoning: "", tools: [], pending: [], citations: [] };
+    },
+  });
+  assert.equal(cancelReason, "run_cancelled");
+  assert.match(cancelMsg, /Execução cancelada/);
+
+  // 2) Proprietário desativado no meio do run (grant removido no nível da conta).
+  const bia = auth.createAdmin(ADMIN, {
+    username: "bia-g10",
+    password: "senha-muito-forte-2",
+    currentPassword: "senha-muito-forte-1",
+  });
+  const d2 = createDefinition(bia.id, {
+    name: "Dono-Inativo",
+    role: "specialist",
+    permitted_tools: ["document_search"],
+    permission_scopes: ["documents:read"],
+    resource_budget: { max_tool_calls: 5, max_model_calls: 5, runtime_ms: 30000 },
+    enabled: true,
+  });
+  const r2 = startRun({
+    adminId: bia.id,
+    definitionId: d2.id,
+    objective: "x",
+    principal: { type: "bot", adminId: bia.id, scopes: ["documents:read"] },
+    autoExecute: false,
+  }).run;
+  db.prepare("UPDATE admins SET active = 0 WHERE id = ?").run(bia.id);
+  let ownerReason = null;
+  let ownerMsg = "";
+  await executeRun(r2.id, {
+    agentRunner: async (o) => {
+      ownerReason = verifyRunToolAuthority(r2.id, {
+        tool: "document_search",
+        scope: "documents:read",
+      }).reason;
+      ownerMsg = await callTool(
+        "document_search",
+        { query: "x" },
+        { autonomy: "confirm", pending: [], principal: o.principal },
+      );
+      return { reply: "ok", reasoning: "", tools: [], pending: [], citations: [] };
+    },
+  });
+  db.prepare("UPDATE admins SET active = 1 WHERE id = ?").run(bia.id);
+  assert.equal(ownerReason, "owner_inactive");
+  assert.match(ownerMsg, /proprietário.*não está mais ativo/);
+  // Isolamento: a sessão de bia nunca alcança a definition de ana (e vice-versa).
+  assert.equal(getDefinition(bia.id, d1.id), null);
+  assert.equal(getDefinition(ADMIN.adminId, d2.id), null);
+});
 
 test("run completa com consumo e evidência; idempotency_key deduplica", async () => {
   const d = def({ name: "Exec-" + Math.random() });
@@ -470,4 +647,23 @@ test("orçamento é à prova de concorrência: alocações paralelas não excede
   }, 0);
   assert.ok(allocatedSum <= 8, `soma alocada ${allocatedSum} excedeu o pai (8)`);
   assert.ok(results.every((r) => typeof r === "string"));
+});
+
+test("G10: sessão revogada não devolve autoridade e o principal forjado continua sem escopo", async () => {
+  const { can } = await import("../server/auth.js");
+  const login = auth.login({ username: "ana", password: "senha-muito-forte-1", ip: "127.0.0.1" });
+  const live = auth.validateSession(login.sid);
+  assert.equal(live.adminId, ADMIN.adminId);
+  db.prepare("UPDATE sessions SET revoked_at = ? WHERE admin_id = ? AND revoked_at IS NULL").run(
+    new Date().toISOString(),
+    ADMIN.adminId,
+  );
+  assert.equal(auth.validateSession(login.sid), null, "sessão revogada não valida");
+  // Um objeto forjado não herda a sessão revogada nem o wildcard.
+  assert.equal(can({ type: "admin", adminId: ADMIN.adminId, scopes: ["*"] }, "web"), false);
+  assert.equal(can({ type: "bot", adminId: ADMIN.adminId, scopes: ["web"] }, "web"), true);
+  assert.equal(
+    can({ type: "bot", adminId: ADMIN.adminId, scopes: ["web"] }, "documents:write"),
+    false,
+  );
 });
