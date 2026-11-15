@@ -27,6 +27,7 @@ fix/security-p1                f52afda57d7b6d93f62da347b014c2a7473c7731
 fix/security-offline-secrets  93ed83b906a85ffc88ab61554f41f4343c046303
 fix/security-audit-ownership  7917efd9719c38ce49bbf0039ab31830fe6e7c3f
 fix/migration-engineering-v38 a2330bac6b4fa2bcb94df2c089822a9506b9c1c9
+docs/remediation-2026-11-14   7d4aeb504dc4ca9ff405b10bf0b99e6498b11b19
 ```
 
 PRs:
@@ -38,6 +39,7 @@ PRs:
 | #108 | fix(security): prevent offline settings from persisting secrets | develop | 93ed83b |
 | #109 | fix(security): isolate audit reads by administrator | develop | 7917efd |
 | #110 | fix(migrations): repair Engineering schema omitted in v36 | develop | a2330ba |
+| #111 | docs(remediation): add phase 2 execution and final reports | develop | 7d4aeb5 |
 
 As PRs #107, #108, #109, #110 e #105 incluem o commit de lint da #107 como dependência de CI
 quando o job de lint ainda bloquearia a execução. A #107 é a fonte desse commit; após a integração
