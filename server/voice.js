@@ -136,9 +136,41 @@ export function formatForSpeech(markdown, { maxChars = MAX_SPEECH_CHARS } = {}) 
   // 2. Desembrulha código inline mantendo termos legíveis no contexto.
   out = out.replace(/`([^`\n]+)`/g, "$1");
 
-  // 3. Remove imagens Markdown e preserva apenas o rótulo de links Markdown.
-  out = out.replace(/!\[([^\]]*)\]\((?:[^()\s]+|\([^)]*\))*\)/g, "$1");
-  out = out.replace(/\[([^\]]+)\]\((?:[^()\s]+|\([^)]*\))*\)/g, "$1");
+  // 3. Remove destinos Markdown com varredura linear para entradas incompletas.
+  const stripMarkdownDestinations = (input, image) => {
+    const marker = image ? "![" : "[";
+    const chunks = [];
+    let cursor = 0;
+    while (cursor < input.length) {
+      const start = input.indexOf(marker, cursor);
+      if (start < 0) { chunks.push(input.slice(cursor)); break; }
+      chunks.push(input.slice(cursor, start));
+      const labelStart = start + marker.length;
+      const labelEnd = input.indexOf("]", labelStart);
+      if (labelEnd < 0 || input[labelEnd + 1] !== "(") {
+        chunks.push(input.slice(start, labelStart));
+        cursor = labelStart;
+        continue;
+      }
+      let depth = 1;
+      let pos = labelEnd + 2;
+      const limit = Math.min(input.length, pos + 8192);
+      for (; pos < limit && depth > 0; pos++) {
+        if (input[pos] === "(") depth++;
+        else if (input[pos] === ")") depth--;
+      }
+      if (depth !== 0) {
+        chunks.push(input.slice(start, labelEnd + 1));
+        cursor = labelEnd + 1;
+        continue;
+      }
+      chunks.push(input.slice(labelStart, labelEnd));
+      cursor = pos;
+    }
+    return chunks.join("");
+  };
+  out = stripMarkdownDestinations(out, true);
+  out = stripMarkdownDestinations(out, false);
 
   // 4. Simplifica URLs nuas extensas para hostname legível, preservando pontuação final.
   out = out.replace(/https?:\/\/([^\s/<>()?#]+)(?:[^\s<>()]*)/gi, (full, host) => {
