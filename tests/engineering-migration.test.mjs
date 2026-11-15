@@ -2,7 +2,7 @@
 // Uses the same pattern as existing backend tests (node:test with dynamic imports at top level)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -15,7 +15,7 @@ const dir = mkdtempSync(join(tmpdir(), "engineering-migration-"));
 process.env.JARVIS_DATA_DIR = dir;
 process.env.JARVIS_NO_LISTEN = "1";
 
-const { migrate, backupAndVerify, currentVersion, targetVersion } =
+const { migrate, backupAndVerify, currentVersion, targetVersion, MIGRATIONS } =
   await import("../server/migrations.js");
 const { backupAndVerify: backupAndVerifyFn } = await import("../server/migrations.js");
 const { db } = await import("../server/db.js");
@@ -29,14 +29,14 @@ db.prepare(
   "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
 ).run(sharedAdminId, sharedAdminId, "hash", now());
 
-test("targetVersion returns 37", () => {
-  assert.strictEqual(targetVersion(), 37);
+test("targetVersion returns 38", () => {
+  assert.strictEqual(targetVersion(), 38);
 });
 
-test("migrates fresh database from 0 to 37", () => {
+test("migrates fresh database from 0 to 38", () => {
   const result = migrate(testDb, freshDir);
   assert.strictEqual(result.from, 0);
-  assert.strictEqual(result.to, 37);
+  assert.strictEqual(result.to, 38);
   assert.ok(result.backup);
   assert.ok(existsSync(result.backup));
 
@@ -83,6 +83,200 @@ test("migrates fresh database from 0 to 37", () => {
       .prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?")
       .get(idx);
     assert.ok(exists, `Index ${idx} should exist`);
+  }
+});
+
+test("Scenario B — banco v37 afetado: repara engenharia e preserva dados", () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "engineering-repair-"));
+  const legacy = new DatabaseSync(join(dataDir, "test.db"));
+  try {
+    legacy.exec("PRAGMA foreign_keys = ON");
+    const skipped = MIGRATIONS.filter(
+      (migration) => migration.version <= 37 && !migration.name.startsWith("engenharia:"),
+    );
+    migrate(legacy, dataDir, { migrations: skipped });
+    assert.equal(currentVersion(legacy), 37);
+    const table = legacy.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+    );
+    assert.equal(table.get("engineering_projects"), undefined);
+    legacy
+      .prepare(
+        "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
+      )
+      .run("legacy", "legacy", "hash", now());
+
+    const result = migrate(legacy, dataDir);
+    assert.equal(result.to, 38);
+    assert.ok(existsSync(result.backup));
+    for (const name of [
+      "engineering_projects",
+      "investigations",
+      "evidence",
+      "learnings",
+      "decisions",
+    ]) {
+      assert.equal(table.get(name)?.name, name);
+    }
+    assert.equal(
+      legacy.prepare("SELECT username FROM admins WHERE id = ?").get("legacy").username,
+      "legacy",
+    );
+    assert.deepEqual(legacy.prepare("PRAGMA foreign_key_check").all(), []);
+    assert.equal(migrate(legacy, dataDir).backup, null);
+  } finally {
+    legacy.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+function makeLegacyDb({ version, label }) {
+  const dataDir = mkdtempSync(join(tmpdir(), `engineering-${label}-`));
+  const legacy = new DatabaseSync(join(dataDir, "test.db"));
+  legacy.exec("PRAGMA foreign_keys = ON");
+  // `kv` é criada pelo bootstrap de server/db.js em instalações reais; o fixture de migração
+  // monta o banco diretamente e precisa da tabela preservada para a prova de retenção.
+  legacy.exec("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  const selected = MIGRATIONS.filter(
+    (migration) => migration.version <= version && !migration.name.startsWith("engenharia:"),
+  );
+  migrate(legacy, dataDir, { migrations: selected });
+  assert.equal(currentVersion(legacy), version);
+  return { dataDir, legacy };
+}
+
+function assertEngineeringTables(db) {
+  for (const name of [
+    "engineering_projects",
+    "investigations",
+    "evidence",
+    "learnings",
+    "decisions",
+  ]) {
+    assert.equal(
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)
+        ?.name,
+      name,
+      `tabela ${name}`,
+    );
+  }
+}
+
+test("Scenario A — banco v36 afetado: upgrade cria engenharia e preserva dados", () => {
+  const { dataDir, legacy } = makeLegacyDb({ version: 36, label: "v36" });
+  try {
+    legacy
+      .prepare(
+        "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
+      )
+      .run("legacy-a", "legacy-a", "hash", now());
+    legacy.prepare("INSERT INTO kv (key, value) VALUES (?, ?)").run("preservar", "valor-a");
+    assert.equal(
+      legacy.prepare("SELECT name FROM sqlite_master WHERE name = 'engineering_projects'").get(),
+      undefined,
+      "v36 afetado não tem engenharia",
+    );
+
+    const result = migrate(legacy, dataDir);
+    assert.equal(result.to, 38);
+    assert.ok(result.backup && existsSync(result.backup));
+    assertEngineeringTables(legacy);
+    assert.equal(
+      legacy.prepare("SELECT value FROM kv WHERE key = 'preservar'").get().value,
+      "valor-a",
+    );
+    assert.equal(
+      legacy.prepare("SELECT username FROM admins WHERE id = 'legacy-a'").get().username,
+      "legacy-a",
+    );
+    assert.deepEqual(legacy.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    legacy.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("Scenario C — tabelas já existentes: v38 é idempotente e não altera dados", () => {
+  const { dataDir, legacy } = makeLegacyDb({ version: 37, label: "existing" });
+  try {
+    legacy
+      .prepare(
+        "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
+      )
+      .run("legacy-c", "legacy-c", "hash", now());
+    const v38 = MIGRATIONS.find((migration) => migration.version === 38);
+    assert.ok(v38);
+    legacy.exec(v38.sql);
+    legacy
+      .prepare(
+        `INSERT INTO engineering_projects
+         (id, owner_admin_id, name, repo_path, repo_type, default_branch, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run("proj-c", "legacy-c", "Projeto C", "/tmp/c", "git", "main", now(), now());
+
+    const result = migrate(legacy, dataDir);
+    assert.equal(result.to, 38);
+    assert.equal(
+      legacy.prepare("SELECT COUNT(*) AS n FROM engineering_projects").get().n,
+      1,
+      "não duplica a tabela nem os dados",
+    );
+    assert.equal(
+      legacy.prepare("SELECT name FROM engineering_projects WHERE id = 'proj-c'").get().name,
+      "Projeto C",
+    );
+    const again = migrate(legacy, dataDir);
+    assert.equal(again.backup, null, "v38 repetida é no-op");
+    assert.equal(legacy.prepare("SELECT COUNT(*) AS n FROM engineering_projects").get().n, 1);
+    assert.deepEqual(legacy.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    legacy.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("Scenario E — falha simulada em v38 faz rollback e preserva backup", () => {
+  const { dataDir, legacy } = makeLegacyDb({ version: 37, label: "rollback" });
+  try {
+    legacy
+      .prepare(
+        "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
+      )
+      .run("legacy-e", "legacy-e", "hash", now());
+    legacy.prepare("INSERT INTO kv (key, value) VALUES (?, ?)").run("preservar", "valor-e");
+
+    let failure;
+    try {
+      migrate(legacy, dataDir, { failAfterSql: 38 });
+    } catch (e) {
+      failure = e;
+    }
+    assert.ok(failure, "a falha simulada deve propagar");
+    assert.match(failure.message, /falha simulada|Migração 38/);
+    assert.equal(currentVersion(legacy), 37, "rollback mantém a versão anterior");
+    assert.equal(
+      legacy.prepare("SELECT name FROM sqlite_master WHERE name = 'engineering_projects'").get(),
+      undefined,
+      "DDL de v38 foi revertido",
+    );
+    assert.ok(
+      existsSync(join(dataDir, "backups")) &&
+        readdirSync(join(dataDir, "backups")).some((file) => file.endsWith(".db")),
+      "backup verificado permanece disponível",
+    );
+
+    const retry = migrate(legacy, dataDir);
+    assert.equal(retry.to, 38);
+    assertEngineeringTables(legacy);
+    assert.equal(
+      legacy.prepare("SELECT value FROM kv WHERE key = 'preservar'").get().value,
+      "valor-e",
+    );
+    assert.deepEqual(legacy.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    legacy.close();
+    rmSync(dataDir, { recursive: true, force: true });
   }
 });
 

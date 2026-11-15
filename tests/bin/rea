@@ -1,0 +1,18 @@
+#!/usr/bin/env node
+const { createHash } = require("node:crypto");
+
+const [command, target] = process.argv.slice(2);
+if (command !== "analyze-javascript-application" || !target) {
+  process.stderr.write("Expected analyze-javascript-application and a target\n");
+  process.exit(1);
+}
+
+const sha256 = createHash("sha256").update(target).digest("hex");
+process.stdout.write(JSON.stringify({
+  evidence_id: `rea_${sha256}`,
+  subject: { name: "synthetic-app", kind: "folder", digest: { sha256 } },
+  normalized_result: {
+    summary: { ipc: { operations: 4, main_handlers: 4 } },
+    statistics: { relevant_files: 4, parsed_javascript_files: 3, findings: 0 },
+  },
+}) + "\n");

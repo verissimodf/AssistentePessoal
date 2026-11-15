@@ -414,14 +414,48 @@ export const DEFAULT_SETTINGS: Settings = {
   reflex: { enabled: false, model: "" },
 };
 
+// Offline persistence is only for non-secret preferences. Credentials, API keys, tokens and
+// passwords require the local backend online; they must never be written to localStorage.
+const OFFLINE_SECRET_KEY_RE = /key|token|password|secret/i;
+
+/** Remove recursively any secret-bearing field before persisting settings offline. */
+export function sanitizeOfflineSettings<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeOfflineSettings(item)) as T;
+  }
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (OFFLINE_SECRET_KEY_RE.test(key)) {
+      // Drop secret strings and secret subtrees. Keep harmless markers such as `hasKey: true`.
+      if (typeof item === "string" || (item !== null && typeof item === "object")) continue;
+    }
+    out[key] = sanitizeOfflineSettings(item);
+  }
+  return out as T;
+}
+
 export async function loadSettings(): Promise<Settings> {
   if (await ping()) return { ...DEFAULT_SETTINGS, ...(await api<Settings>("/api/settings")) };
   const raw = localStorage.getItem("jarvis.demo.settings");
-  return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
+  if (!raw) return DEFAULT_SETTINGS;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    const safe = sanitizeOfflineSettings(parsed);
+    // Legacy stores may still contain credentials: rewrite the key with the sanitized value.
+    if (JSON.stringify(safe) !== JSON.stringify(parsed)) {
+      localStorage.setItem("jarvis.demo.settings", JSON.stringify(safe));
+    }
+    if (!safe || typeof safe !== "object" || Array.isArray(safe)) return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, ...(safe as Partial<Settings>) };
+  } catch {
+    // Invalid JSON must not block the panel. Leave other localStorage keys untouched.
+    return DEFAULT_SETTINGS;
+  }
 }
 export async function saveSettings(s: Settings) {
   if (online) return api("/api/settings", { method: "PUT", body: JSON.stringify(s) });
-  localStorage.setItem("jarvis.demo.settings", JSON.stringify(s));
+  localStorage.setItem("jarvis.demo.settings", JSON.stringify(sanitizeOfflineSettings(s)));
   return undefined;
 }
 

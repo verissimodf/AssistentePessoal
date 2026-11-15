@@ -25,6 +25,30 @@ Integrar [Craft Anything](https://github.com/storytold/craft-anything) e [Trail-
 
 Executar casos reais e rastreáveis por capacidade e idioma, com regressão do REA e isolamento entre projetos. Comprovar que uma segunda sessão recupera uma decisão aprovada e que falhas, cancelamentos e retomadas são visíveis sem duplicar efeitos. Reconstruções passam por testes funcionais e, quando aplicável, comparação visual. Disponibilidade e paridade só são declaradas após homologação, com as limitações registradas na matriz.
 
+## Fluxo REA: estados e evidência
+
+- `POST /api/engineering/investigations/:id/run` só aceita investigação `pending`. Durante `running`, uma segunda solicitação retorna `investigation_not_runnable` e não enfileira outra aprovação.
+- A aprovação executa o REA com argv fixo. Em sucesso, o artefato integral é gravado em `data/rea/` e a linha de `evidence` é inserida na mesma transação que marca a investigação como `completed`.
+- A relação canônica é `evidence.investigation_id`; `investigations` não possui coluna `evidence_id`. O campo `evidence_id` devolvido pela API é derivado da evidência vinculada.
+- Falha de persistência reverte o INSERT da evidência e marca a investigação como `failed` com o erro. A investigação nunca permanece `running` por falha de finalização.
+- O comando avulso `/rea` continua independente: não cria investigação e não passa pelo finalizador de Engineering.
+
+### Validação real (2026-11-14)
+
+- Executável do host: `/home/laytech/.local/node-v22.22.2-linux-x64/bin/rea` → `rea-agents@6.5.0`.
+  O `PATH` padrão do host não contém esse diretório; sem ajuste, `spawn("rea", ...)` falha com
+  `ENOENT`. No container `assistente-pessoal`, o binário é `/usr/local/bin/rea`, também 6.5.0.
+- Banco e artefatos temporários; alvo sintético Electron em `data/rea/targets` do diretório de teste.
+  Nenhum dado de produção foi usado.
+- Fluxo Engineering com REA real: `approval.status = done`,
+  `investigation.status = completed`, `completed_at` preenchido, artefato válido de 206.828 bytes,
+  uma evidência `rea_report` com SHA-256 e vínculo `evidence.investigation_id`.
+- Durações observadas: aprovação → artefato 1,144 s; artefato → `completed` 1 ms.
+- Reexecução da mesma investigação concluída: HTTP 400 `investigation_not_runnable`; contagens de
+  aprovações e evidências inalteradas.
+- `/rea` avulso com REA real: 10/10 testes, duas execuções de 139.118 bytes, aprovações `done`,
+  ~1,13 s por execução, sem passar pelo finalizador de investigação.
+
 ## Referências para a prova de integração
 
 Revisões remotas observadas em 2026-11-12 para iniciar a avaliação. A fixação de versões para distribuição depende da prova de compatibilidade e da revisão das licenças.
