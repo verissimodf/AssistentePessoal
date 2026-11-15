@@ -337,3 +337,18 @@ test("A4 formatForSpeech: links e imagens Markdown incompletos têm custo limita
   const image = formatForSpeech(`![alt](${"b".repeat(50_000)}`);
   assert.ok(image.length <= 12_000);
 });
+
+test("A4 formatForSpeech: imagem e parênteses aninhados preservam apenas o rótulo", () => {
+  // Imagem Markdown: o destino some, o rótulo permanece audível.
+  assert.equal(
+    formatForSpeech("Veja ![diagrama](https://x.test/a.png) agora."),
+    "Veja diagrama agora.",
+  );
+  // Destino com parênteses aninhados não pode truncar o link nem vazar a URL.
+  assert.equal(
+    formatForSpeech("Doc em [referência](https://x.test/a_(b)_c) pronta."),
+    "Doc em referência pronta.",
+  );
+  // Múltiplos links na mesma linha.
+  assert.equal(formatForSpeech("[um](https://a.test/1) e [dois](https://b.test/2)"), "um e dois");
+});
