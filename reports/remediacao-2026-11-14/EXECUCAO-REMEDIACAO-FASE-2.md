@@ -1,0 +1,124 @@
+# Execução da remediação — Fase 2
+
+Data de abertura: 2026-11-14
+Repositório: `verissimodf/AssistentePessoal`
+Checkout principal: `/opt/laytech-ai/AssistentePessoal`
+
+## 1. Preflight registrado
+
+### 1.1 Branch e HEAD local
+
+```text
+branch: fix/security-p1-2026-11-14
+HEAD:   527d320f41dfee57811b76512ea860a45a7a39da
+remote: origin/fix/security-p1-2026-11-14
+estado: sincronizado com o remoto no momento do preflight
+```
+
+### 1.2 Heads remotos confirmados
+
+```text
+origin/main                          17c3aaf40074eb264d0a1d7c6f408c255ab1c858
+origin/develop                       8e89dae06c55aec7505953479c5069370272732f
+origin/fix/security-p1-2026-11-14    527d320f41dfee57811b76512ea860a45a7a39da
+```
+
+### 1.3 PR #105
+
+```text
+número:    105
+título:    fix(security): resolve P1 provider disclosure and TTS ReDoS
+estado:    OPEN
+base:      develop
+head:      fix/security-p1-2026-11-14
+head SHA:  527d320f41dfee57811b76512ea860a45a7a39da
+mergeable: MERGEABLE
+mergeStateStatus: UNSTABLE
+url:       https://github.com/verissimodf/AssistentePessoal/pull/105
+```
+
+Checks mais recentes observados no run `43665852043`:
+
+| Job | Resultado |
+| --- | --- |
+| Secret scan (gitleaks) | SUCCESS |
+| Container — build e inicialização | SUCCESS |
+| Testes (ubuntu-latest) | FAILURE no step `Lint do painel` |
+| Testes (windows-latest) | FAILURE no step `Lint do painel` |
+
+O lint falhou com **42 erros Prettier em 3 arquivos**:
+
+- `server/diagnostics.js` (2)
+- `server/reach.js` (11)
+- `server/video/opuscar.js` (29)
+
+### 1.4 Run de `develop`
+
+O run mais recente observado para `develop` foi `43667356512`, head
+`8e89dae06c55aec7505953479c5069370272732f`, concluído com falha. O run anterior
+`43663270484` apresentou a mesma falha de lint.
+
+### 1.5 WIP preservado
+
+O checkout principal contém alterações que **não pertencem a esta execução** e não serão
+incorporadas, commitadas ou removidas:
+
+```text
+ M .planning/staging-rea.log
+ M .planning/staging-trail.log
+?? .ignore
+?? backups/jarvis-2026-11-13T03-35-22-099Z-v0.db
+?? backups/jarvis-2026-11-13T03-55-12-449Z-v0.db
+?? backups/jarvis-2026-11-13T03-59-14-800Z-v0.db
+```
+
+O `git diff --cached` estava vazio. Nenhum stash foi criado.
+
+### 1.6 Isolamento
+
+O trabalho será feito em worktrees independentes, sem usar o checkout principal como
+ambiente de experimentação:
+
+```text
+/tmp/opencode/wt-lint              fix/ci-prettier-2026-11-14
+/tmp/opencode/wt-tts               detached em origin/fix/security-p1-2026-11-14
+/tmp/opencode/wt-offline-secrets   fix/security-offline-secrets-2026-11-14
+/tmp/opencode/wt-audit             fix/security-audit-ownership-2026-11-14
+/tmp/opencode/wt-migration         fix/migration-engineering-v38-2026-11-14
+/tmp/opencode/wt-report            docs/remediation-2026-11-14
+```
+
+Todas as operações Git serão serializadas. Não haverá merge, tag, release, deploy ou push
+direto para `main`/`develop`.
+
+## 2. Critérios de encerramento
+
+1. 42 violações Prettier corrigidas e baseline de lint verde.
+2. CI da linha-base executado e aprovado.
+3. Scanner TTS com casos adversariais e custo linear comprovado.
+4. PR #105 sincronizada com `develop` sem reescrever histórico.
+5. Checks obrigatórios da PR #105 executados e aprovados.
+6. Etapa Windows de serviço local executada e aprovada.
+7. Segredos offline protegidos e cobertos por testes.
+8. Auditoria isolada por proprietário e coberta por testes entre administradores.
+9. Migração v38 validada em v36, v37, instalação nova e rollback.
+10. Diffs revisados e WIP alheio preservado.
+
+## 3. Registro de execução
+
+As seções seguintes serão preenchidas com comandos, resultados, SHAs, links de PR e
+resultados remotos reais. Nenhum resultado será inferido ou declarado como verde sem
+execução correspondente.
+
+## 4. Resultado da execução
+
+- Baseline de lint corrigido e publicado na PR #107 (`68f09ae`).
+- PR #105 atualizada para `f52afda`, com TTS linear, REA corrigido, migração v38 removida
+  para a PR #110 e merge não destrutivo de `develop` + dependência de lint.
+- Segredos offline publicados na PR #108 (`93ed83b`).
+- Auditoria isolada publicada na PR #109 (`7917efd`).
+- Migração v38 publicada na PR #110 (`a2330ba`), com cenários A–E.
+- Relatório detalhado: `reports/remediacao-2026-11-14/RELATORIO-EXECUCAO-FASE-2.md`.
+
+Nenhum merge em `main`/`develop`, tag, release ou deploy foi executado. O WIP do checkout
+principal foi preservado integralmente.
