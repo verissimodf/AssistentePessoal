@@ -189,7 +189,12 @@ test("A3 Conselho opt-in + tolerância a falha parcial + versões reversíveis v
         ollama: { enabled: true, baseUrl: p1.url, model: "m1" },
         groq: { enabled: true, apiKey: "sk-groq-test", baseUrl: p2.url, model: "m2" },
         // Chave existente não autoriza o envio quando enabled=false.
-        openai: { enabled: false, apiKey: "sk-disabled-test", baseUrl: pDisabled.url, model: "m-disabled" },
+        openai: {
+          enabled: false,
+          apiKey: "sk-disabled-test",
+          baseUrl: pDisabled.url,
+          model: "m-disabled",
+        },
         openrouter: { enabled: true, apiKey: "sk-or-test", baseUrl: p3Broken.url, model: "m3" },
       },
     },
@@ -221,7 +226,11 @@ test("A3 Conselho opt-in + tolerância a falha parcial + versões reversíveis v
   assert.equal(chatBody.activeVersionId, "conselho");
   assert.ok(callsP1 >= 2);
   assert.equal(callsP2, 1);
-  assert.equal(callsDisabled, 0, "provedor explicitamente desabilitado nunca recebe contexto do Conselho");
+  assert.equal(
+    callsDisabled,
+    0,
+    "provedor explicitamente desabilitado nunca recebe contexto do Conselho",
+  );
 
   const convId = chatBody.conversation.id;
   const msgId = chatBody.assistantMessageId;
@@ -282,4 +291,57 @@ test("A3 Conselho opt-in + tolerância a falha parcial + versões reversíveis v
   assert.match(msg.content, /Consenso final/);
   assert.equal(msg.meta.activeVersionId, "conselho");
   assert.equal(msg.meta.versions.length, chatBody.versions.length);
+});
+
+test("A3 Conselho: provedor com API key e sem opt-in explícito nunca recebe contexto", async (t) => {
+  let callsEnabled = 0;
+  let callsNoOptIn = 0;
+  const pEnabled = await startMockProvider(async () => {
+    callsEnabled++;
+    return { text: "Parecer do provedor habilitado." };
+  });
+  const pNoOptIn = await startMockProvider(async () => {
+    callsNoOptIn++;
+    return { text: "Provedor sem opt-in não deveria receber este conteúdo." };
+  });
+  t.after(() => {
+    pEnabled.srv.close();
+    pNoOptIn.srv.close();
+  });
+
+  // Só o ollama tem `enabled: true`. O anthropic tem apiKey, mas nenhum opt-in explícito:
+  // presença de chave não é autorização de envio.
+  updateSettings(
+    {
+      providers: {
+        ollama: { enabled: true, baseUrl: pEnabled.url, model: "m1" },
+        groq: { enabled: false },
+        openrouter: { enabled: false },
+        openai: { enabled: false },
+        anthropic: { apiKey: "sk-no-optin-test", baseUrl: pNoOptIn.url, model: "m-no-optin" },
+      },
+    },
+    { adminId: adminA },
+  );
+
+  const sess = await loginAs("ana_a3", PW);
+  const res = await fetch(`${base}/api/chat`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: ORIGIN,
+      cookie: sess.cookie,
+      "x-jarvis-csrf": sess.csrf,
+    },
+    body: JSON.stringify({
+      message: "Pergunta do conselho sem opt-in",
+      clientMsgId: uid(),
+      options: { conselho: true },
+    }),
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(body.reply, "o Conselho responde com o provedor autorizado");
+  assert.ok(callsEnabled >= 1, "provedor habilitado participa do Conselho");
+  assert.equal(callsNoOptIn, 0, "apiKey sem enabled=true não autoriza envio de contexto");
 });
