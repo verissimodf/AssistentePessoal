@@ -614,13 +614,25 @@ export function sanitizeCollectedText(raw, maxChars = CRAWL_LIMITS.maxPageChars)
   let text = String(raw ?? "")
     .replace(/\u0000/g, "")
     .replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
-    .replace(/<(iframe|object|embed|form|input|button|textarea|select)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<(iframe|object|embed|form|input|button|textarea|select)\b[^>]*\/?>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/javascript\s*:/gi, "java-script:")
-    .replace(/data:text\/html/gi, "data:application/octet-stream")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/[<>]/g, "");
+
+  let previous;
+  do {
+    previous = text;
+    text = text
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, "")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, "")
+      .replace(/<\s*\/?\s*(iframe|object|embed|form|input|button|textarea|select)\b/gi, "")
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/javascript\s*:/gi, "java-script:")
+      .replace(/data:text\/html/gi, "data:application/octet-stream")
+      .replace(/[<>]/g, "");
+  } while (text !== previous);
+
+  text = text
+    .replace(/[<>]/g, "")
     .replace(/\n{4,}/g, "\n\n\n")
     .trim();
   if (text.length > maxChars)
@@ -630,13 +642,13 @@ export function sanitizeCollectedText(raw, maxChars = CRAWL_LIMITS.maxPageChars)
 
 function stripHtml(html) {
   return String(html || "")
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&")
     .replace(/\s{2,}/g, " ")
     .trim();
 }
