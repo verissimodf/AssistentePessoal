@@ -471,6 +471,14 @@ test("engineering API: scopes, CSRF, multi-admin isolation", async () => {
     }
   } finally {
     app.close();
+    // `server/db.js` abre uma segunda conexão para a mesma base depois que a app é importada.
+    // No Windows, o handle dessa conexão mantém `jarvis.db` travado; feche as duas antes do rm.
+    try {
+      const { db: serverDb } = await import("../server/db.js");
+      serverDb.close();
+    } catch {
+      /* servidor não chegou a carregar db.js */
+    }
     db.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
