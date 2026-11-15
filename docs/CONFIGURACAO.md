@@ -82,6 +82,15 @@ não basta. O fallback local (Ollama) continua sendo o caminho seguro quando um 
 | REA                            | CLI            | `rea-agents` na imagem                                            | ferramenta `rea_analyze` com aprovação                               |
 | Gigabrain                      | CLI/MCP        | store em `data/gigabrain/`                                        | ferramentas `gigabrain_recall/remember`                              |
 
+### REA no host
+
+A imagem instala `rea-agents@6.5.0` e expõe `/usr/local/bin/rea`. No host, o mesmo pacote
+global do npm resolve para `~/.local/node-v22.22.2-linux-x64/bin/rea`; esse diretório não está
+no `PATH` padrão do serviço. Antes de rodar o servidor no host com REA real, inclua-o no `PATH`
+ou crie um symlink em um diretório já presente. Sem isso, `spawn("rea", ...)` falha com
+`ENOENT`. O container em execução foi verificado em `/usr/local/bin/rea` com `rea --version`
+= 6.5.0.
+
 ### OpenClaw
 
 - O adaptador HTTP (`server/http-integration.js`) já aplica allowlist de integração, Bearer do
@@ -177,3 +186,5 @@ O estado implantado e a pendência de reivindicação desta instalação estão 
 Gatilhos: horário, intervalo, arquivo alterado, mensagem recebida e comando de voz. Autonomia:
 _Pedir confirmação_ (padrão), _Só ações seguras_ (allowlist) ou _Autônomo total_ (exceto comandos
 destrutivos). O limite de passos é 1–50. Toda execução é auditada.
+
+A migração 38 recupera as tabelas de Engenharia em bancos que já estavam no schema 36 antes da implantação do módulo. O serviço cria um backup verificado antes de migrar.

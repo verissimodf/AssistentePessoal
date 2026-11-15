@@ -2609,7 +2609,7 @@ export async function resolveApproval(id, approve, principal, review = {}) {
       auditId,
       ...ev,
     });
-    return { output: text, status: "done" };
+    return { output: text, status: "done", reaEvidence: result?.reaEvidence };
   } catch (e) {
     // Resultado incerto quando a causa pode ser rede/tempo limite: o efeito externo PODE ter
     // ocorrido. Registra "unknown" (verificar no destino), nunca reexecuta e nunca apresenta

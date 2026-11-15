@@ -11,6 +11,97 @@ import { encrypt } from "./secret-crypto.js";
 /** Tables whose rows must survive every migration untouched. */
 export const PRESERVED = ["kv", "memories", "agents", "bots", "runs", "approvals", "audit"];
 
+const ENGINEERING_SCHEMA = `
+CREATE TABLE IF NOT EXISTS engineering_projects (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  name TEXT NOT NULL,
+  repo_path TEXT NOT NULL,
+  repo_type TEXT NOT NULL CHECK (repo_type IN ('git','local')),
+  default_branch TEXT NOT NULL DEFAULT 'main',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  archived_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_eng_projects_owner ON engineering_projects(owner_admin_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_eng_projects_repo ON engineering_projects(repo_path);
+
+CREATE TABLE IF NOT EXISTS investigations (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES engineering_projects(id),
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  type TEXT NOT NULL CHECK (type IN ('craft_study','craft_spec','craft_build','craft_check','trail_index','trail_query','trail_note','rea_analyze')),
+  target TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','completed','failed','cancelled')),
+  engine_version TEXT NOT NULL,
+  config_json TEXT NOT NULL DEFAULT '{}',
+  idempotency_key TEXT,
+  evidence_digest TEXT,
+  started_at TEXT NOT NULL,
+  completed_at TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_investigations_project ON investigations(project_id, status);
+CREATE INDEX IF NOT EXISTS idx_investigations_owner ON investigations(owner_admin_id, started_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_investigations_idempotency ON investigations(project_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS evidence (
+  id TEXT PRIMARY KEY,
+  investigation_id TEXT NOT NULL REFERENCES investigations(id),
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  kind TEXT NOT NULL CHECK (kind IN ('craft_inventory','craft_spec','craft_build','craft_check','trail_index','trail_symbols','trail_callers','trail_map','trail_learnings','trail_blast','raw_output','rea_report')),
+  format TEXT NOT NULL CHECK (format IN ('json','text','binary')),
+  sha256 TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  storage_path TEXT NOT NULL,
+  provenance_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_investigation ON evidence(investigation_id, kind);
+CREATE INDEX IF NOT EXISTS idx_evidence_owner ON evidence(owner_admin_id, created_at);
+
+CREATE TABLE IF NOT EXISTS learnings (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  project_id TEXT REFERENCES engineering_projects(id),
+  repo_path TEXT,
+  revision TEXT,
+  scope TEXT NOT NULL CHECK (scope IN ('user','repo')),
+  title TEXT NOT NULL,
+  body_md TEXT NOT NULL,
+  symbols_json TEXT NOT NULL DEFAULT '[]',
+  provenance TEXT NOT NULL CHECK (provenance IN ('human','agent','craft','trail','rea')),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','promoted','archived')),
+  promoted_at TEXT,
+  promoted_by TEXT REFERENCES admins(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learnings_owner ON learnings(owner_admin_id, scope, status);
+CREATE INDEX IF NOT EXISTS idx_learnings_project ON learnings(project_id, scope);
+CREATE INDEX IF NOT EXISTS idx_learnings_repo ON learnings(repo_path, revision) WHERE repo_path IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS decisions (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  project_id TEXT REFERENCES engineering_projects(id),
+  learning_id TEXT REFERENCES learnings(id),
+  title TEXT NOT NULL,
+  body_md TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('architectural','technical','process','security','recovery')),
+  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','approved','rejected','superseded')),
+  approved_by TEXT REFERENCES admins(id),
+  approved_at TEXT,
+  superseded_by TEXT REFERENCES decisions(id),
+  evidence_ids_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_decisions_owner ON decisions(owner_admin_id, status);
+CREATE INDEX IF NOT EXISTS idx_decisions_project ON decisions(project_id, type);
+`;
+
 export const MIGRATIONS = [
   {
     version: 1,
@@ -3083,94 +3174,7 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
            SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v36;`
         : "";
       return `
-CREATE TABLE IF NOT EXISTS engineering_projects (
-  id TEXT PRIMARY KEY,
-  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
-  name TEXT NOT NULL,
-  repo_path TEXT NOT NULL,
-  repo_type TEXT NOT NULL CHECK (repo_type IN ('git','local')),
-  default_branch TEXT NOT NULL DEFAULT 'main',
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  archived_at TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_eng_projects_owner ON engineering_projects(owner_admin_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_eng_projects_repo ON engineering_projects(repo_path);
-
-CREATE TABLE IF NOT EXISTS investigations (
-  id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL REFERENCES engineering_projects(id),
-  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
-  type TEXT NOT NULL CHECK (type IN ('craft_study','craft_spec','craft_build','craft_check','trail_index','trail_query','trail_note','rea_analyze')),
-  target TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','completed','failed','cancelled')),
-  engine_version TEXT NOT NULL,
-  config_json TEXT NOT NULL DEFAULT '{}',
-  idempotency_key TEXT,
-  evidence_digest TEXT,
-  started_at TEXT NOT NULL,
-  completed_at TEXT,
-  error TEXT,
-  created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_investigations_project ON investigations(project_id, status);
-CREATE INDEX IF NOT EXISTS idx_investigations_owner ON investigations(owner_admin_id, started_at);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_investigations_idempotency ON investigations(project_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
-
-CREATE TABLE IF NOT EXISTS evidence (
-  id TEXT PRIMARY KEY,
-  investigation_id TEXT NOT NULL REFERENCES investigations(id),
-  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
-  kind TEXT NOT NULL CHECK (kind IN ('craft_inventory','craft_spec','craft_build','craft_check','trail_index','trail_symbols','trail_callers','trail_map','trail_learnings','trail_blast','raw_output','rea_report')),
-  format TEXT NOT NULL CHECK (format IN ('json','text','binary')),
-  sha256 TEXT NOT NULL,
-  bytes INTEGER NOT NULL,
-  storage_path TEXT NOT NULL,
-  provenance_json TEXT NOT NULL DEFAULT '{}',
-  created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_evidence_investigation ON evidence(investigation_id, kind);
-CREATE INDEX IF NOT EXISTS idx_evidence_owner ON evidence(owner_admin_id, created_at);
-
-CREATE TABLE IF NOT EXISTS learnings (
-  id TEXT PRIMARY KEY,
-  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
-  project_id TEXT REFERENCES engineering_projects(id),
-  repo_path TEXT,
-  revision TEXT,
-  scope TEXT NOT NULL CHECK (scope IN ('user','repo')),
-  title TEXT NOT NULL,
-  body_md TEXT NOT NULL,
-  symbols_json TEXT NOT NULL DEFAULT '[]',
-  provenance TEXT NOT NULL CHECK (provenance IN ('human','agent','craft','trail','rea')),
-  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','promoted','archived')),
-  promoted_at TEXT,
-  promoted_by TEXT REFERENCES admins(id),
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_learnings_owner ON learnings(owner_admin_id, scope, status);
-CREATE INDEX IF NOT EXISTS idx_learnings_project ON learnings(project_id, scope);
-CREATE INDEX IF NOT EXISTS idx_learnings_repo ON learnings(repo_path, revision) WHERE repo_path IS NOT NULL;
-
-CREATE TABLE IF NOT EXISTS decisions (
-  id TEXT PRIMARY KEY,
-  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
-  project_id TEXT REFERENCES engineering_projects(id),
-  learning_id TEXT REFERENCES learnings(id),
-  title TEXT NOT NULL,
-  body_md TEXT NOT NULL,
-  type TEXT NOT NULL CHECK (type IN ('architectural','technical','process','security','recovery')),
-  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','approved','rejected','superseded')),
-  approved_by TEXT REFERENCES admins(id),
-  approved_at TEXT,
-  superseded_by TEXT REFERENCES decisions(id),
-  evidence_ids_json TEXT NOT NULL DEFAULT '[]',
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_decisions_owner ON decisions(owner_admin_id, status);
-CREATE INDEX IF NOT EXISTS idx_decisions_project ON decisions(project_id, type);
+${ENGINEERING_SCHEMA}
 
 ${hasOwnership ? "DROP TRIGGER IF EXISTS trg_ownership_immutable;" : ""}
 ${hasOwnership ? "DROP INDEX IF EXISTS idx_ownership_owner;" : ""}
@@ -3513,6 +3517,18 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
         primaryKey: ["resource_type", "resource_id"],
       },
       { table: "trg_ownership_immutable", type: "trigger" },
+    ],
+  },
+  {
+    version: 38,
+    name: "engenharia: reparar schema omitido em atualizações da versão 36",
+    sql: ENGINEERING_SCHEMA,
+    expect: [
+      { table: "engineering_projects", type: "table" },
+      { table: "investigations", type: "table" },
+      { table: "evidence", type: "table" },
+      { table: "learnings", type: "table" },
+      { table: "decisions", type: "table" },
     ],
   },
 ];
