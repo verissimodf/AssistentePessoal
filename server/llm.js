@@ -1591,18 +1591,16 @@ export async function runConselho({
         }
       }
     };
-    const configuredIds = Object.keys(s.providers || {}).filter((pId) => {
-      const entry = s.providers?.[pId];
-      return Boolean(entry && (entry.enabled || entry.apiKey));
-    });
+    // O Conselho só pode encaminhar contexto a provedores explicitamente habilitados.
+    // Uma API key não sobrepõe enabled=false; estados ausentes também exigem opt-in.
+    const configuredIds = Object.keys(s.providers || {}).filter(
+      (pId) => s.providers?.[pId]?.enabled === true,
+    );
     const candidateIds = [];
-    if (s.providers?.[agent.provider]?.enabled || configuredIds.length === 0) {
-      candidateIds.push(agent.provider);
-    }
+    if (s.providers?.[agent.provider]?.enabled === true) candidateIds.push(agent.provider);
     for (const pId of configuredIds) {
       if (!candidateIds.includes(pId)) candidateIds.push(pId);
     }
-    if (!candidateIds.includes(agent.provider)) candidateIds.unshift(agent.provider);
 
     const panel = candidateIds.slice(0, 3).map((pId) => {
       const cfg = providerConfig(pId, adminId);

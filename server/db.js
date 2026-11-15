@@ -84,7 +84,8 @@ export function kvSet(key, value) {
   ).run(key, JSON.stringify(value));
 }
 // Audit = metadata only. Explicit allowlist of fields; anything else (commands, messages, paths,
-// prompts, whole context objects) is dropped, never serialized. Both admins can read the audit.
+// prompts, whole context objects) is dropped, never serialized. Reads are restricted to events
+// attributable to the caller's adminId (the API applies the ownership filter).
 const CODE = /^[a-zA-Z0-9_.:@-]{1,80}$/;
 // Closed sets: free-form values from users/models are never written to the audit.
 export const AUDIT_REASONS = new Set([
@@ -177,6 +178,7 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const AUDIT_FIELDS = {
   // code-like values only (ids, enums, principal tags)
   admin: "code",
+  adminId: "code",
   by: "code",
   bot: "code",
   owner: "code",
