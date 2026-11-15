@@ -621,6 +621,7 @@ export function sanitizeCollectedText(raw, maxChars = CRAWL_LIMITS.maxPageChars)
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     .replace(/javascript\s*:/gi, "java-script:")
     .replace(/data:text\/html/gi, "data:application/octet-stream")
+    .replace(/[<>]/g, "")
     .replace(/\n{4,}/g, "\n\n\n")
     .trim();
   if (text.length > maxChars)
