@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, readFileSync, existsSync, writeFileSync, mkdirSync
 import { join, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 // Setup test environment BEFORE importing modules
 const dir = mkdtempSync(join(tmpdir(), "engineering-phase1-"));
@@ -81,16 +81,18 @@ async function request(method, path, cookies = "", body = null, extraHeaders = {
   return { status: res.status, body: responseBody, headers: res.headers, setCookie };
 }
 
+const testPassword = randomUUID();
+
 // Create admins
 const bootstrap1 = await auth.ensureBootstrap();
 const admin1 = await auth.setupFirstAdmin({
   token: bootstrap1.token,
   username: "ana",
-  password: "senha1234567",
+  password: testPassword,
 });
 const admin2 = await auth.createAdmin(
   { adminId: admin1.id },
-  { username: "bia", password: "senha1234567", currentPassword: "senha1234567" },
+  { username: "bia", password: testPassword, currentPassword: testPassword },
 );
 
 // Create REA target fixture in allowed root
@@ -170,7 +172,7 @@ describe("Engineering Phase 1 - REA Tracer Slice", () => {
   test("admin authentication and CSRF tokens", async () => {
     const login1 = await request("POST", "/api/auth/login", "", {
       username: "ana",
-      password: "senha1234567",
+      password: testPassword,
     });
     assert.equal(login1.status, 200);
     cookies1 = login1.setCookie || "";
@@ -179,7 +181,7 @@ describe("Engineering Phase 1 - REA Tracer Slice", () => {
 
     const login2 = await request("POST", "/api/auth/login", "", {
       username: "bia",
-      password: "senha1234567",
+      password: testPassword,
     });
     cookies2 = login2.setCookie || "";
     csrf2 = login2.body?.csrf;
@@ -470,7 +472,7 @@ describe("Engineering Phase 1 - REA Tracer Slice", () => {
     const login3 = await fetch(base2 + "/api/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username: "ana", password: "senha1234567" }),
+      body: JSON.stringify({ username: "ana", password: testPassword }),
     });
     const cookies3 = login3.headers.get("set-cookie") || "";
     const csrf3 = (await login3.json()).csrf;
