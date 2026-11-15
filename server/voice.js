@@ -136,46 +136,68 @@ export function formatForSpeech(markdown, { maxChars = MAX_SPEECH_CHARS } = {}) 
   // 2. Desembrulha código inline mantendo termos legíveis no contexto.
   out = out.replace(/`([^`\n]+)`/g, "$1");
 
-  // 3. Remove destinos Markdown com varredura linear para entradas incompletas.
-  const stripMarkdownDestinations = (input, image) => {
-    const marker = image ? "![" : "[";
+  // 3. Remove destinos Markdown com uma única varredura monotônica. Cada posição
+  // da entrada é consumida no máximo uma vez: não há indexOf de "]" reiniciando do
+  // mesmo ponto para cada "[" malformado. O limite por destino evita que URLs
+  // extensas cheguem ao TTS; ao exceder o limite, o destino é descartado.
+  const MAX_MARKDOWN_LINK_DESTINATION = 8192;
+  const stripMarkdownLinks = (input) => {
     const chunks = [];
-    let cursor = 0;
-    while (cursor < input.length) {
-      const start = input.indexOf(marker, cursor);
-      if (start < 0) {
-        chunks.push(input.slice(cursor));
+    const n = input.length;
+    let i = 0;
+    while (i < n) {
+      const image = input[i] === "!" && input[i + 1] === "[";
+      const labelStart = image ? i + 2 : input[i] === "[" ? i + 1 : -1;
+      if (labelStart < 0) {
+        chunks.push(input[i]);
+        i += 1;
+        continue;
+      }
+
+      // Rótulo: avança até o primeiro "]" ou até o fim. Se não houver "]", nenhum
+      // link posterior pode ser válido; descarta o marcador e encerra a varredura.
+      let labelEnd = labelStart;
+      while (labelEnd < n && input[labelEnd] !== "]") labelEnd += 1;
+      if (labelEnd >= n) {
+        chunks.push(input.slice(labelStart).replace(/\[/g, ""));
         break;
       }
-      chunks.push(input.slice(cursor, start));
-      const labelStart = start + marker.length;
-      const labelEnd = input.indexOf("]", labelStart);
-      if (labelEnd < 0 || input[labelEnd + 1] !== "(") {
-        chunks.push(input.slice(start, labelStart));
-        cursor = labelStart;
+
+      // Sem "(" depois do rótulo não é link/imagem: preserva o texto literal e
+      // salta o rótulo inteiro para não reexaminar "[" aninhados.
+      if (input[labelEnd + 1] !== "(") {
+        chunks.push(input.slice(i, labelEnd + 1));
+        i = labelEnd + 1;
         continue;
       }
+
+      // Destino: percorre parênteses aninhados até o fechamento ou até o limite
+      // explícito do segmento.
       let depth = 1;
       let pos = labelEnd + 2;
-      const limit = Math.min(input.length, pos + 8192);
-      for (; pos < limit && depth > 0; pos++) {
-        if (input[pos] === "(") depth++;
-        else if (input[pos] === ")") depth--;
+      const limit = Math.min(n, pos + MAX_MARKDOWN_LINK_DESTINATION);
+      while (pos < limit && depth > 0) {
+        if (input[pos] === "(") depth += 1;
+        else if (input[pos] === ")") depth -= 1;
+        pos += 1;
       }
+
       if (depth !== 0) {
-        // Consome o bloco examinado, em vez de recuar o cursor e reprocessar o mesmo
-        // prefixo repetidamente quando há muitos links incompletos.
-        chunks.push(input.slice(start, limit));
-        cursor = limit;
+        // Destino incompleto ou acima do limite: preserva só o rótulo. O restante
+        // do destino é pulado em uma varredura monotônica, sem emitir a URL.
+        chunks.push(input.slice(labelStart, labelEnd));
+        let skip = pos;
+        while (skip < n && input[skip] !== ")") skip += 1;
+        i = skip < n ? skip + 1 : n;
         continue;
       }
+
       chunks.push(input.slice(labelStart, labelEnd));
-      cursor = pos;
+      i = pos;
     }
     return chunks.join("");
   };
-  out = stripMarkdownDestinations(out, true);
-  out = stripMarkdownDestinations(out, false);
+  out = stripMarkdownLinks(out);
 
   // 4. Simplifica URLs nuas extensas para hostname legível, preservando pontuação final.
   out = out.replace(/https?:\/\/([^\s/<>()?#]+)(?:[^\s<>()]*)/gi, (full, host) => {

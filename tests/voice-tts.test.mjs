@@ -338,6 +338,53 @@ test("A4 formatForSpeech: links e imagens Markdown incompletos têm custo limita
   assert.ok(image.length <= 12_000);
 });
 
+test("A4 formatForSpeech: varredura linear de links/imagens e casos adversariais", () => {
+  assert.equal(formatForSpeech(""), "");
+  assert.equal(formatForSpeech("Texto comum, sem Markdown."), "Texto comum, sem Markdown.");
+
+  assert.equal(formatForSpeech("[doc](https://example.com/a)"), "doc");
+  assert.equal(formatForSpeech("![diagrama](https://x.test/a.png)"), "diagrama");
+  assert.equal(formatForSpeech("[um](https://a.test/1) e [dois](https://b.test/2)"), "um e dois");
+  assert.equal(formatForSpeech("[ref](https://x.test/a_(b)_c) fim"), "ref fim");
+
+  // Destinos incompletos ou extensos não podem chegar ao TTS.
+  const longDest = `[label](https://example.com/${"a".repeat(50_000)}`;
+  const longImageDest = `![alt](https://example.com/${"b".repeat(50_000)}`;
+  assert.equal(formatForSpeech(longDest), "label");
+  assert.equal(formatForSpeech(longImageDest), "alt");
+  assert.ok(!formatForSpeech(longDest).includes("https"), "URL incompleta não vaza para o TTS");
+  assert.ok(!formatForSpeech(longImageDest).includes("https"), "URL de imagem não vaza");
+
+  // Rótulo sem fechamento: preserva o texto do rótulo, descarta o marcador.
+  assert.equal(formatForSpeech("[label sem fechamento"), "label sem fechamento");
+
+  // Muitos links malformados consecutivos: consome sem reexaminar o mesmo trecho.
+  const malformed = "[a](" + "x".repeat(50_000);
+  const malformedOut = formatForSpeech(malformed);
+  assert.equal(malformedOut, "a");
+  assert.ok(!malformedOut.includes("xxxxx"));
+
+  // Prova estrutural de avanço monotônico: 4x a entrada não pode custar ~16x.
+  const measure = (n) => {
+    const input = "[".repeat(n);
+    const started = performance.now();
+    const out = formatForSpeech(input);
+    return { ms: performance.now() - started, out };
+  };
+  measure(10_000); // aquecimento
+  const small = measure(100_000);
+  const large = measure(400_000);
+  assert.equal(small.out, "", "marcadores '[' sem rótulo não são pronunciados");
+  assert.equal(large.out, "", "marcadores '[' sem rótulo não são pronunciados");
+  assert.ok(
+    large.ms < small.ms * 8 + 100,
+    `crescimento não linear: 100k=${small.ms.toFixed(1)}ms 400k=${large.ms.toFixed(1)}ms`,
+  );
+
+  const closings = formatForSpeech("]".repeat(400_000));
+  assert.ok(closings.length > 0 && closings.length <= 12_000);
+});
+
 test("A4 formatForSpeech: imagem e parênteses aninhados preservam apenas o rótulo", () => {
   // Imagem Markdown: o destino some, o rótulo permanece audível.
   assert.equal(
