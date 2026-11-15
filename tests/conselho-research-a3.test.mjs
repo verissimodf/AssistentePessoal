@@ -155,6 +155,7 @@ test("A3 Conselho opt-in + tolerância a falha parcial + versões reversíveis v
 
   let callsP1 = 0;
   let callsP2 = 0;
+  let callsDisabled = 0;
   const p1 = await startMockProvider(async (body) => {
     callsP1++;
     const userMsg = body.messages?.at(-1)?.content || "";
@@ -170,10 +171,15 @@ test("A3 Conselho opt-in + tolerância a falha parcial + versões reversíveis v
     callsP2++;
     return { text: "Parecer Provedor 2: Adicione limite no pool além do índice parcial." };
   });
+  const pDisabled = await startMockProvider(async () => {
+    callsDisabled++;
+    return { text: "Provedor desabilitado não deveria receber este conteúdo." };
+  });
   const p3Broken = await startMockProvider(async () => ({ status: 500, error: "down" }));
   t.after(() => {
     p1.srv.close();
     p2.srv.close();
+    pDisabled.srv.close();
     p3Broken.srv.close();
   });
 
@@ -182,6 +188,8 @@ test("A3 Conselho opt-in + tolerância a falha parcial + versões reversíveis v
       providers: {
         ollama: { enabled: true, baseUrl: p1.url, model: "m1" },
         groq: { enabled: true, apiKey: "sk-groq-test", baseUrl: p2.url, model: "m2" },
+        // Chave existente não autoriza o envio quando enabled=false.
+        openai: { enabled: false, apiKey: "sk-disabled-test", baseUrl: pDisabled.url, model: "m-disabled" },
         openrouter: { enabled: true, apiKey: "sk-or-test", baseUrl: p3Broken.url, model: "m3" },
       },
     },
@@ -213,6 +221,7 @@ test("A3 Conselho opt-in + tolerância a falha parcial + versões reversíveis v
   assert.equal(chatBody.activeVersionId, "conselho");
   assert.ok(callsP1 >= 2);
   assert.equal(callsP2, 1);
+  assert.equal(callsDisabled, 0, "provedor explicitamente desabilitado nunca recebe contexto do Conselho");
 
   const convId = chatBody.conversation.id;
   const msgId = chatBody.assistantMessageId;
