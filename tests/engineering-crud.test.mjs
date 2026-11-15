@@ -399,7 +399,9 @@ test("engineering CRUD full suite", async () => {
       assert.ok(db.prepare("PRAGMA foreign_key_check").all().length === 0);
     }
   } finally {
+    // Fecha também a conexão singleton de server/db.js; no Windows ela mantém o arquivo travado.
+    dbModule.db.close();
     db.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
