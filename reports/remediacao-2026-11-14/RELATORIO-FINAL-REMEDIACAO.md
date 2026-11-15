@@ -151,7 +151,7 @@ Nenhuma contagem foi inventada: os números vêm das execuções registradas em 
 - `develop`: `6052abf` → `d271771` (merge) → `8e89dae`
 - `main`: `17c3aaf`; tag `v1.12.0` = `8fe56df`
 
-**Validação local (commit `6240d1c`, Linux)**
+**Validação local (checkout limpo de `9f0a1e6`, Linux)**
 | Verificação | Resultado |
 | --- | --- |
 | Backend (123 arquivos versionados) | 1017/1017 |
@@ -189,6 +189,7 @@ Nenhuma contagem foi inventada: os números vêm das execuções registradas em 
 5. **56 alertas pip** no `wangp-worker` — pin de upstream; requer bump do pin e validação em máquina com GPU.
 6. **`docs/VALIDACAO.md` histórico** preserva números de 1.11.0 (não reescritos).
 7. **Identidade dos commits**: os commits desta execução usam a identidade git local (`laytech-ia-debug`), não a do proprietário; não houve falsificação de autoria.
+8. **WIP concorrente no checkout do host**: durante a execução, outro processo passou a modificar `server/index.js`, `server/tools.js`, `server/engineering.js`, `tasks/lessons.md` e `docs/PROPOSTA-JARVIS-ENGENHARIA.md` (correção do fluxo REA). Essas alterações foram **preservadas e não commitadas**; a validação final foi refeita em checkout limpo de `9f0a1e6` para não atribuir ao commit um estado de working tree alheio.
 
 ---
 
