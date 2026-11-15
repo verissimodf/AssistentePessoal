@@ -625,7 +625,8 @@ export function sanitizeCollectedText(raw, maxChars = CRAWL_LIMITS.maxPageChars)
       .replace(/<(iframe|object|embed|form|input|button|textarea|select)\b[^>]*\/?>/gi, "")
       .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
       .replace(/javascript\s*:/gi, "java-script:")
-      .replace(/data:text\/html/gi, "data:application/octet-stream");
+      .replace(/data:text\/html/gi, "data:application/octet-stream")
+      .replace(/[<>]/g, "");
   } while (text !== previous);
 
   text = text.replace(/[<>]/g, "").replace(/\n{4,}/g, "\n\n\n").trim();
