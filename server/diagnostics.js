@@ -499,9 +499,7 @@ export const TOOL_META = {
     nome: "Leitura direta de URL ou ID de canal (Agent Reach)",
     portao: "Escopo web (reach_read); sem aprovação.",
     deps: "Roteador automático de canais públicos.",
-    limites: [
-      "Somente leitura; alvos internos bloqueados por política SSRF.",
-    ],
+    limites: ["Somente leitura; alvos internos bloqueados por política SSRF."],
     testes: ["tests/reach.test.mjs"],
   },
   reach_doctor: {
@@ -522,9 +520,7 @@ export const TOOL_META = {
     nome: "Renderização determinística de filme (Lemo Opuscar)",
     portao: "Escopo media:generate (opuscar_render_film); isolamento por proprietário.",
     deps: "Motor Canvas/WebGL determinístico com mixagem de áudio -14 LUFS.",
-    limites: [
-      "Q-Map validado estritamente; jobs isolados por adminId.",
-    ],
+    limites: ["Q-Map validado estritamente; jobs isolados por adminId."],
     testes: ["tests/opuscar.test.mjs"],
   },
 };
