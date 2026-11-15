@@ -39,10 +39,10 @@ const {
 db.exec("PRAGMA foreign_keys = ON");
 migrate(db, dir);
 
-// Fresh install lands on v37; the Engineering tables come from the second v36 block.
-// The v38 repair for databases that skipped that block ships in PR #110.
+// Fresh install lands on v38 after the repair for databases that skipped the
+// second Engineering block in v36.
 const userVersion = db.prepare("PRAGMA user_version").get();
-assert.equal(userVersion.user_version, 37, "migration 37 should be applied");
+assert.equal(userVersion.user_version, 38, "migration 38 should be applied");
 
 const auth = createAuth(db, { dataDir: dir, audit: () => {} });
 
