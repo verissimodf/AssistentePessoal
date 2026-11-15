@@ -327,3 +327,13 @@ test("A4 tts(): envia texto formatado para motor local e ElevenLabs sem alterar 
     resetVoiceState();
   }
 });
+
+test("A4 formatForSpeech: links e imagens Markdown incompletos têm custo limitado", () => {
+  const started = performance.now();
+  const malformed = `[link](${"a".repeat(50_000)}`;
+  const result = formatForSpeech(malformed);
+  assert.ok(performance.now() - started < 500);
+  assert.ok(result.length <= 12_000);
+  const image = formatForSpeech(`![alt](${"b".repeat(50_000)}`);
+  assert.ok(image.length <= 12_000);
+});
