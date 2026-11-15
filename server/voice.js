@@ -160,9 +160,12 @@ export function formatForSpeech(markdown, { maxChars = MAX_SPEECH_CHARS } = {}) 
         else if (input[pos] === ")") depth--;
       }
       if (depth !== 0) {
-        chunks.push(input.slice(start, labelEnd + 1));
-        cursor = labelEnd + 1;
+        // Consome o bloco examinado, em vez de recuar o cursor e reprocessar o mesmo
+        // prefixo repetidamente quando há muitos links incompletos.
+        chunks.push(input.slice(start, limit));
+        cursor = limit;
         continue;
+      }
       }
       chunks.push(input.slice(labelStart, labelEnd));
       cursor = pos;
