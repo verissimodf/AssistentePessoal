@@ -184,6 +184,13 @@ export const TOOL_SCOPES = {
   engineering_decision_create: "engineering:write",
   engineering_decision_list: "engineering:read",
   engineering_decision_approve: "engineering:write",
+  // Agent Reach: pesquisa e leitura multi-canal zero-fee
+  reach_search: "web",
+  reach_read: "web",
+  reach_doctor: "web",
+  // Lemo-Opuscar: cinema em código determinístico
+  opuscar_list_styles: "media:read",
+  opuscar_render_film: "media:generate",
 };
 
 /** Loopback sources (all local processes look identical here). */
