@@ -631,7 +631,10 @@ export function sanitizeCollectedText(raw, maxChars = CRAWL_LIMITS.maxPageChars)
       .replace(/[<>]/g, "");
   } while (text !== previous);
 
-  text = text.replace(/[<>]/g, "").replace(/\n{4,}/g, "\n\n\n").trim();
+  text = text
+    .replace(/[<>]/g, "")
+    .replace(/\n{4,}/g, "\n\n\n")
+    .trim();
   if (text.length > maxChars)
     text = `${text.slice(0, maxChars)}\n\n[conteúdo truncado pelo orçamento]`;
   return text;

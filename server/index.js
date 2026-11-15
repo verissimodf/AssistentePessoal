@@ -1363,7 +1363,9 @@ route("POST", "/api/approvals/:id", "session", async ({ params, body, principal 
     if (actionRow?.action) {
       try {
         const action = JSON.parse(actionRow.action);
-        if (action.kind === "rea_analyze") {
+        // Apenas aprovações originadas pelo fluxo Engineering carregam investigationId.
+        // O `/rea` avulso continua independente e não passa por finalização de investigação.
+        if (action.kind === "rea_analyze" && action.investigationId) {
           const finalizeResult = await finalizeReaInvestigation(
             adminId,
             action,
@@ -1427,9 +1429,25 @@ route("GET", "/api/session-focus", "session", ({ principal }) => getSessionFocus
 route("PUT", "/api/session-focus", "session", ({ body, principal }) =>
   updateSessionFocus(me(principal), body),
 );
-route("GET", "/api/audit", "audit:read", () =>
-  db.prepare("SELECT id, at, kind, detail FROM audit ORDER BY id DESC LIMIT 200").all(),
-);
+// Audit is append-only and has no owner column. The detail JSON carries the admin identity in
+// different fields depending on the event (admin/adminId/by/owner/fromAdmin/toAdmin). The route
+// filters by the authenticated principal's adminId; unowned/global events stay invisible to
+// personal queries instead of leaking across administrators.
+const AUDIT_OWNER_FIELDS = ["admin", "adminId", "by", "owner", "fromAdmin", "toAdmin"];
+route("GET", "/api/audit", "audit:read", ({ principal }) => {
+  const adminId = principal?.adminId;
+  if (!adminId) return [];
+  const owned = AUDIT_OWNER_FIELDS.map((field) => `json_extract(detail, '$.${field}') = ?`).join(
+    " OR ",
+  );
+  return db
+    .prepare(
+      `SELECT id, at, kind, detail FROM audit
+       WHERE json_valid(detail) AND (${owned})
+       ORDER BY id DESC LIMIT 200`,
+    )
+    .all(...AUDIT_OWNER_FIELDS.map(() => adminId));
+});
 
 // ---------- Phase 2: every resource is scoped to principal.adminId (no owner → invisible) ----------
 const me = (p) => p?.adminId || null;

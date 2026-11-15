@@ -19,6 +19,7 @@ Apenas as versões listadas abaixo recebem atualizações de segurança ativas:
 
 | Versão | Suportada |
 | ------ | --------- |
+| 1.12.x | ✅ Sim     |
 | 1.11.x | ✅ Sim     |
 | 1.10.x | ✅ Sim     |
 | < 1.10 | ❌ Não     |
