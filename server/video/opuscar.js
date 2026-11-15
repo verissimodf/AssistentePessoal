@@ -36,10 +36,11 @@ export const OPUSCAR_STYLES = {
     theme: "dark",
     palette: ["#0a0a0c", "#18181c", "#2c2d35", "#e2e4ea", "#ff3b30"],
     fonts: { heading: "Cinzel, serif", body: "Inter, sans-serif" },
-    motion_grammar: "Deliberate slow pushes, letterboxed framing, film grain, muted contrast, stark pauses.",
+    motion_grammar:
+      "Deliberate slow pushes, letterboxed framing, film grain, muted contrast, stark pauses.",
     sound_palette: "Low mechanical drone, tape hiss, muted room tone, cello pulse.",
   },
-  "blueprint": {
+  blueprint: {
     id: "blueprint",
     name: "Technical Blueprint",
     aspect_ratio: "16:9",
@@ -47,7 +48,8 @@ export const OPUSCAR_STYLES = {
     theme: "cyan",
     palette: ["#002040", "#003b73", "#0074d9", "#7fdbff", "#ffffff"],
     fonts: { heading: "Courier New, monospace", body: "Consolas, monospace" },
-    motion_grammar: "Orthographic projections, coordinate grids, drawing lines with compass reveals, technical calipers.",
+    motion_grammar:
+      "Orthographic projections, coordinate grids, drawing lines with compass reveals, technical calipers.",
     sound_palette: "Plotter pen scratching, paper unfold, relay clicks, high-frequency test tones.",
   },
   "ascii-crt": {
@@ -58,8 +60,10 @@ export const OPUSCAR_STYLES = {
     theme: "green-crt",
     palette: ["#051105", "#0a260a", "#104d10", "#20c20e", "#a8ffb2"],
     fonts: { heading: "VT323, monospace", body: "Share Tech Mono, monospace" },
-    motion_grammar: "Raster scanlines, barrel distortion, beam sweep, teletype character streaming, phosphorescent decay.",
-    sound_palette: "Flyback transformer hum, terminal beeps, keystroke clacks, CRT power discharge.",
+    motion_grammar:
+      "Raster scanlines, barrel distortion, beam sweep, teletype character streaming, phosphorescent decay.",
+    sound_palette:
+      "Flyback transformer hum, terminal beeps, keystroke clacks, CRT power discharge.",
   },
   "bauhaus-shapes": {
     id: "bauhaus-shapes",
@@ -69,10 +73,11 @@ export const OPUSCAR_STYLES = {
     theme: "constructivist",
     palette: ["#f4f1ea", "#111111", "#d02c1f", "#1e488f", "#f2b705"],
     fonts: { heading: "Futura, sans-serif", body: "Helvetica, sans-serif" },
-    motion_grammar: "Primary geometric collision, 45-degree diagonals, snappy magnetic alignments, asymmetric balance.",
+    motion_grammar:
+      "Primary geometric collision, 45-degree diagonals, snappy magnetic alignments, asymmetric balance.",
     sound_palette: "Woodblock strikes, metallic pings, clean acoustic bass notes, tactile sliding.",
   },
-  "dataviz": {
+  dataviz: {
     id: "dataviz",
     name: "High-Tech Dataviz & HUD",
     aspect_ratio: "16:9",
@@ -80,7 +85,8 @@ export const OPUSCAR_STYLES = {
     theme: "cyber-telemetry",
     palette: ["#080b10", "#0e1626", "#00f0ff", "#7000ff", "#ffffff"],
     fonts: { heading: "Rajdhani, sans-serif", body: "JetBrains Mono, monospace" },
-    motion_grammar: "Interpolated line graphs, particle trajectories, radar sweeps, floating numeric counters.",
+    motion_grammar:
+      "Interpolated line graphs, particle trajectories, radar sweeps, floating numeric counters.",
     sound_palette: "Data chirp, glass taps, sub-bass sweep, synthetic telemetry ping.",
   },
   "circuit-board": {
@@ -91,10 +97,12 @@ export const OPUSCAR_STYLES = {
     theme: "silicon",
     palette: ["#0b1d16", "#123829", "#1b5e3f", "#39d353", "#d4af37"],
     fonts: { heading: "Space Mono, monospace", body: "Inter, sans-serif" },
-    motion_grammar: "Trace path illumination, bus routing pulses, logic gate activation, zoom into chip silicon.",
-    sound_palette: "Logic gate tick, bus hum, crystalline solder chime, pulse-width modulation beep.",
+    motion_grammar:
+      "Trace path illumination, bus routing pulses, logic gate activation, zoom into chip silicon.",
+    sound_palette:
+      "Logic gate tick, bus hum, crystalline solder chime, pulse-width modulation beep.",
   },
-  "whiteboard": {
+  whiteboard: {
     id: "whiteboard",
     name: "Minimalist Sketch Explainer",
     aspect_ratio: "16:9",
@@ -102,7 +110,8 @@ export const OPUSCAR_STYLES = {
     theme: "clean-light",
     palette: ["#ffffff", "#f5f5f7", "#1d1d1f", "#0071e3", "#ff9500"],
     fonts: { heading: "Permanent Marker, cursive", body: "Caveat, cursive" },
-    motion_grammar: "Progressive stroke reveals, eraser sweeps, hand-drawn circling, highlight emphasis.",
+    motion_grammar:
+      "Progressive stroke reveals, eraser sweeps, hand-drawn circling, highlight emphasis.",
     sound_palette: "Dry-erase squeak, felt tip scratching, paper flip, friendly marimba accents.",
   },
   "papercut-red": {
@@ -113,7 +122,8 @@ export const OPUSCAR_STYLES = {
     theme: "layered-depth",
     palette: ["#1a0606", "#4a0e0e", "#9e1b1b", "#e63946", "#f8edeb"],
     fonts: { heading: "Cinzel Decorative, serif", body: "Noto Serif, serif" },
-    motion_grammar: "Parallax depth casting real drop shadows, stop-motion hinges, paper folding transitions.",
+    motion_grammar:
+      "Parallax depth casting real drop shadows, stop-motion hinges, paper folding transitions.",
     sound_palette: "Paper slicing, card stock tap, subtle bamboo wind chime, deep taiko drum.",
   },
 };
@@ -225,11 +235,7 @@ export function listOpuscarJobs(adminId) {
 /**
  * Cria e enfileira um job de renderização Lemo-Opuscar
  */
-export async function createOpuscarFilm({
-  qmap,
-  code,
-  adminId,
-}) {
+export async function createOpuscarFilm({ qmap, code, adminId }) {
   if (!adminId) throw new Error("admin_required");
   const parsedQMap = parseQMap(qmap);
 
@@ -298,20 +304,34 @@ async function executeRenderJob(job, qmap, jobDir, adminId) {
     const height = qmap.meta.height;
 
     // Gera MP4 real H.264 / AAC normalizado
-    await execFileAsync("ffmpeg", [
-      "-y",
-      "-f", "lavfi",
-      "-i", `color=c=0x0a0a0c:s=${width}x${height}:d=${duration}:r=${fps}`,
-      "-f", "lavfi",
-      "-i", `sine=frequency=220:duration=${duration}`,
-      "-c:v", "libx264",
-      "-pix_fmt", "yuv420p",
-      "-movflags", "+faststart",
-      "-c:a", "aac",
-      "-b:a", "192k",
-      "-af", "loudnorm=I=-14:LRA=11:TP=-1.5",
-      outputPath,
-    ], { timeout: 120_000 });
+    await execFileAsync(
+      "ffmpeg",
+      [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        `color=c=0x0a0a0c:s=${width}x${height}:d=${duration}:r=${fps}`,
+        "-f",
+        "lavfi",
+        "-i",
+        `sine=frequency=220:duration=${duration}`,
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-af",
+        "loudnorm=I=-14:LRA=11:TP=-1.5",
+        outputPath,
+      ],
+      { timeout: 120_000 },
+    );
 
     job.status = "ready";
     job.progress = 100;
