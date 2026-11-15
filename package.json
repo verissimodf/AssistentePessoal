@@ -5,6 +5,9 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
+    "boot": "node scripts/boot.mjs",
+    "stop": "node scripts/stop-services.mjs",
+    "doctor": "node scripts/cli-doctor.mjs",
     "dev": "vite dev --port 8080",
     "build": "vite build",
     "build:dev": "vite build --mode development",

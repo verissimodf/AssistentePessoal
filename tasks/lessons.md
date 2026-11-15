@@ -58,4 +58,12 @@
 - **Regra de Prevenção:**
   1. Ao introduzir qualquer nova ferramenta em `TOOL_DEFS`, registrar imediatamente a entrada correspondente em `TOOL_META` (`server/diagnostics.js`), detalhando `nome`, `portao`, `deps`, `limites` e `testes` associados.
 
+## 7. Conformidade com Schema v38 e Exportação de Metadados de Provedores
+- **Sintoma:** `TypeError: Cannot read properties of undefined (reading 'freellm')` em testes de ciclo de vida ao auditar `PROVIDER_NOMES`.
+- **Causa Raiz:** Constantes de mapeamento de provedores (`PROVIDER_NOMES`) eram internas a `server/diagnostics.js`. Ao auditar integrações com novos provedores locais (como FreeLLM-Local), a ausência de exportação impede a validação determinística.
+- **Regra de Prevenção:**
+  1. Exportar `PROVIDER_NOMES` e estruturas canônicas em `server/diagnostics.js`.
+  2. Ao validar migrações do SQLite, atestar contra a versão alvo do repositório remoto (`targetVersion() === 38`) com backup verificado e integridade via `PRAGMA integrity_check`.
+
+
 

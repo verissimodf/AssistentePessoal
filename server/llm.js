@@ -91,6 +91,7 @@ const DEFAULT_URLS = {
   openrouter: "https://openrouter.ai/api/v1",
   groq: "https://api.groq.com/openai/v1",
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
+  freellm: "http://127.0.0.1:8000/v1",
   omniroute: "http://omniroute:20128/v1",
   opencode_go: "https://opencode.ai/zen/v1",
   openwebui: "http://openwebui:8080/api",

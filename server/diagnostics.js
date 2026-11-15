@@ -525,7 +525,7 @@ export const TOOL_META = {
   },
 };
 
-const PROVIDER_NOMES = {
+export const PROVIDER_NOMES = {
   ollama: "Ollama (local)",
   openai: "OpenAI",
   anthropic: "Anthropic",
@@ -533,6 +533,7 @@ const PROVIDER_NOMES = {
   openrouter: "OpenRouter",
   groq: "Groq",
   gemini: "Google Gemini",
+  freellm: "FreeLLM-Local (proxy corporativo)",
   omniroute: "OmniRoute (provedor)",
   opencode_go: "OpenCode Go (Zen)",
   openwebui: "Open WebUI",

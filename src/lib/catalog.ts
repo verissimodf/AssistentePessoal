@@ -28,6 +28,13 @@ export const PROVIDERS = [
     needsKey: true,
   },
   {
+    id: "freellm",
+    name: "FreeLLM-Local (proxy)",
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "auto",
+    needsKey: false,
+  },
+  {
     id: "omniroute",
     name: "Omniroute",
     baseUrl: "http://localhost:20128/v1",

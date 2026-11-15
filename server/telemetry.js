@@ -98,6 +98,7 @@ const IGNORED_OUTGOING_HOSTS = new Set([
   "stt",
   "xtts-service",
   "headroom",
+  "freellm",
   "omniroute",
   "ollama-llm",
 ]);
