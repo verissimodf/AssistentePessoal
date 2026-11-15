@@ -1,5 +1,29 @@
 # Validação
 
+## Remediação P1 + governança — PR #105 (2026-11-14)
+
+Escopo: os dois achados P1 (Conselho e TTS ReDoS) e a reconciliação documental. Branch
+`fix/security-p1-2026-11-14`, em cima de `develop`.
+
+| Área | Comando | Resultado |
+| --- | --- | --- |
+| Backend | `node --no-warnings --test tests/*.test.mjs` (123 arquivos versionados) | **1017/1017 PASS** |
+| Frontend | `npx vitest run` (31 arquivos) | **199/199 PASS** |
+| Tipos | `npx tsc --noEmit` | **0 erros** |
+| Lint | `npm run lint` | **PASS** |
+| Avaliação | `npm run eval:agents` | **PASS** (exit 0) |
+| Build | `npm run build` | **PASS** |
+| Container | `docker build` + `scripts/verificar-imagem-release.sh` | **PASS** (versão 1.12.0, schema 37, API e painel 200) |
+| Fluxo autenticado | container efêmero próprio (setup → login → skills → rascunho → `test-connection` → `tts`) | **PASS** |
+| Dependências | `npm audit` (raiz e `server/`) | **0 vulnerabilidades** |
+
+Observações de escopo:
+
+- A suíte local inclui `tests/engineering-phase1.test.mjs`, que **não está versionado** (trabalho em
+  andamento) e por isso não entra no CI nem na contagem acima.
+- O runner do GitHub Actions não executou nenhum job nesta conta (0 steps, 0 ms faturáveis, sem
+  runner atribuído) tanto na PR quanto em `develop`; a validação acima é local e reprodutível.
+
 ## Auditoria independente — release 1.11.0 (2026-11-03)
 
 Reprodução integral da suíte a partir do código físico, sem confiar nos números publicados.
