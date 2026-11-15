@@ -145,10 +145,15 @@ export function listInvestigations(adminId, project_id = null) {
   return db
     .prepare(
       `
-    SELECT id, project_id, type, target, status, engine_version, config_json, idempotency_key, evidence_digest, started_at, completed_at, error, created_at
-    FROM investigations
-    WHERE project_id IN (${placeholders}) AND owner_admin_id = ?
-    ORDER BY started_at DESC
+    SELECT i.id, i.project_id, i.type, i.target, i.status, i.engine_version,
+           i.config_json, i.idempotency_key, i.evidence_digest, i.started_at,
+           i.completed_at, i.error, i.created_at,
+           (SELECT e.id FROM evidence e
+             WHERE e.investigation_id = i.id
+             ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS evidence_id
+    FROM investigations i
+    WHERE i.project_id IN (${placeholders}) AND i.owner_admin_id = ?
+    ORDER BY i.started_at DESC
   `,
     )
     .all(...projectList, adminId);
@@ -158,7 +163,13 @@ export function getInvestigation(adminId, id) {
   const inv = db
     .prepare(
       `
-    SELECT i.*, p.name as project_name
+    SELECT i.id, i.project_id, i.owner_admin_id, i.type, i.target, i.status,
+           i.engine_version, i.config_json, i.idempotency_key, i.evidence_digest,
+           i.started_at, i.completed_at, i.error, i.created_at,
+           p.name as project_name,
+           (SELECT e.id FROM evidence e
+             WHERE e.investigation_id = i.id
+             ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS evidence_id
     FROM investigations i
     JOIN engineering_projects p ON p.id = i.project_id
     WHERE i.id = ?
@@ -173,7 +184,7 @@ export function updateInvestigationStatus(
   adminId,
   id,
   status,
-  { evidence_digest, evidence_id, error, completed_at } = {},
+  { evidence_digest, error, completed_at, started_at } = {},
 ) {
   if (!owns(adminId, "investigation", id)) return false;
   const sets = ["status = ?"];
@@ -182,9 +193,9 @@ export function updateInvestigationStatus(
     sets.push("evidence_digest = ?");
     params.push(evidence_digest);
   }
-  if (evidence_id) {
-    sets.push("evidence_id = ?");
-    params.push(evidence_id);
+  if (started_at) {
+    sets.push("started_at = ?");
+    params.push(started_at);
   }
   if (error) {
     sets.push("error = ?");
@@ -500,7 +511,7 @@ export async function runInvestigation(adminId, investigationId) {
   }
 
   // Check if investigation is in a runnable state
-  if (inv.status === "completed" || inv.status === "cancelled") {
+  if (inv.status !== "pending") {
     return { success: false, error: "investigation_not_runnable" };
   }
 
@@ -590,40 +601,62 @@ function queueReaApproval(adminId, investigationId, absPath, evidenceFile, evide
 /**
  * Finalize REA investigation after human approval and REA execution.
  * Called by resolveApproval after reaAnalyzeApproved() completes successfully.
- * Expects action containing: investigationId, evidenceId, evidenceFile, fingerprint, projectId
+ * Expects action containing: investigationId, evidenceId, file, fingerprint, path
  * and reaEvidence containing the result from reaAnalyzeApproved().
  * Returns { success, evidenceId, evidenceDigest, error }.
+ *
+ * A relação investigation → evidence vive em `evidence.investigation_id`; não existe
+ * `investigations.evidence_id` no schema. O vínculo é gravado na mesma transação que
+ * conclui a investigação para que uma falha de persistência não deixe `running` nem
+ * evidência órfã.
  */
 export async function finalizeReaInvestigation(adminId, action, reaEvidence) {
-  const investigationId = action.investigationId;
-  const evidenceId = action.evidenceId;
-  const evidenceFile = action.file;
-  const evidenceRelPath = `rea/${evidenceFile}`;
-  const evidenceAbsPath = join(DATA_DIR, evidenceRelPath);
+  const investigationId = action?.investigationId;
+  if (!investigationId) return { success: false, error: "missing_investigation" };
 
-  // Helper to mark investigation as failed
+  const inv = getInvestigation(adminId, investigationId);
+  if (!inv || inv.owner_admin_id !== adminId) {
+    return { success: false, error: "investigation_not_owned" };
+  }
+
   const markFailed = (error) => {
     updateInvestigationStatus(adminId, investigationId, "failed", {
       error,
       completed_at: now(),
     });
+    audit("engineering.investigation_failed", {
+      admin: adminId,
+      investigation: investigationId,
+      error,
+    });
     return { success: false, error };
   };
 
-  const { providerEvidenceId, storagePath, sha256, bytes, subjectSha256, exitCode } = reaEvidence;
+  // Só finaliza a execução que ainda está em andamento. Estados terminais não podem
+  // ser sobrescritos por uma aprovação atrasada.
+  if (inv.status !== "running") {
+    return { success: false, error: "investigation_not_running" };
+  }
 
-  if (!sha256 || !bytes) {
+  // O projeto vem da investigação, não do payload congelado da aprovação. Isso
+  // preserva aprovações antigas e impede que um action adulterado troque o dono.
+  if (!owns(adminId, "engineering_project", inv.project_id)) {
+    return markFailed("project_not_owned");
+  }
+
+  const evidenceId = action?.evidenceId;
+  const evidenceFile = String(action?.file ?? "");
+  if (!evidenceId || !evidenceFile) {
+    return markFailed("invalid_approval_action");
+  }
+
+  const sha256 = reaEvidence?.sha256;
+  if (!sha256 || !reaEvidence?.bytes) {
     return markFailed("rea_no_valid_evidence");
   }
 
-  // Verify ownership
-  const inv = getInvestigation(adminId, investigationId);
-  if (!inv || inv.owner_admin_id !== adminId) {
-    return { success: false, error: "investigation_not_owned" };
-  }
-  if (!owns(adminId, "engineering_project", action.projectId)) {
-    return { success: false, error: "project_not_owned" };
-  }
+  const evidenceRelPath = `rea/${evidenceFile}`;
+  const evidenceAbsPath = join(DATA_DIR, evidenceRelPath);
 
   // Read and verify artifact
   let artifactContent;
@@ -637,8 +670,6 @@ export async function finalizeReaInvestigation(adminId, action, reaEvidence) {
     return markFailed("artifact_hash_mismatch");
   }
   const evidenceBytes = Buffer.byteLength(artifactContent, "utf8");
-
-  const at = now();
 
   try {
     tx(() => {
@@ -669,33 +700,26 @@ export async function finalizeReaInvestigation(adminId, action, reaEvidence) {
         now(),
       );
       assignNew("evidence", evidenceId, adminId);
-    });
 
-    // Update investigation with evidence digest and completed status
-    const updated = updateInvestigationStatus(adminId, investigationId, "completed", {
-      evidence_digest: computedSha256,
-      evidence_id: evidenceId,
-      completed_at: now(),
+      // A relação é evidence.investigation_id. O update abaixo só grava colunas reais
+      // do schema (status, evidence_digest, completed_at).
+      const updated = updateInvestigationStatus(adminId, investigationId, "completed", {
+        evidence_digest: computedSha256,
+        completed_at: now(),
+      });
+      if (!updated) throw new Error("failed_to_update_investigation_status");
     });
-    if (!updated) {
-      throw new Error("failed_to_update_investigation_status");
-    }
-
-    audit("engineering.evidence_created", {
-      admin: adminId,
-      evidence: evidenceId,
-      investigation: investigationId,
-      kind: "rea_report",
-      sha256: computedSha256,
-    });
-
-    return { success: true, evidenceId, evidenceDigest: computedSha256 };
   } catch (e) {
-    // Mark investigation as failed on any error
-    updateInvestigationStatus(adminId, investigationId, "failed", {
-      error: e.message || "finalization_error",
-      completed_at: now(),
-    });
-    return { success: false, error: e.message || "finalization_error" };
+    return markFailed(e.message || "finalization_error");
   }
+
+  audit("engineering.evidence_created", {
+    admin: adminId,
+    evidence: evidenceId,
+    investigation: investigationId,
+    kind: "rea_report",
+    sha256: computedSha256,
+  });
+
+  return { success: true, evidenceId, evidenceDigest: computedSha256 };
 }

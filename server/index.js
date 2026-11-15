@@ -1363,7 +1363,9 @@ route("POST", "/api/approvals/:id", "session", async ({ params, body, principal 
     if (actionRow?.action) {
       try {
         const action = JSON.parse(actionRow.action);
-        if (action.kind === "rea_analyze") {
+        // Apenas aprovações originadas pelo fluxo Engineering carregam investigationId.
+        // O `/rea` avulso continua independente e não passa por finalização de investigação.
+        if (action.kind === "rea_analyze" && action.investigationId) {
           const finalizeResult = await finalizeReaInvestigation(
             adminId,
             action,
