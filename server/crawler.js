@@ -613,7 +613,10 @@ function parseLinks(result, finalUrl) {
 export function sanitizeCollectedText(raw, maxChars = CRAWL_LIMITS.maxPageChars) {
   let text = String(raw ?? "")
     .replace(/\u0000/g, "")
-    .replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+    .replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/[<>]/g, "");
 
   let previous;
   do {
