@@ -613,17 +613,22 @@ function parseLinks(result, finalUrl) {
 export function sanitizeCollectedText(raw, maxChars = CRAWL_LIMITS.maxPageChars) {
   let text = String(raw ?? "")
     .replace(/\u0000/g, "")
-    .replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, "")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, "")
-    .replace(/<(iframe|object|embed|form|input|button|textarea|select)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<(iframe|object|embed|form|input|button|textarea|select)\b[^>]*\/?>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/javascript\s*:/gi, "java-script:")
-    .replace(/data:text\/html/gi, "data:application/octet-stream")
-    .replace(/[<>]/g, "")
-    .replace(/\n{4,}/g, "\n\n\n")
-    .trim();
+    .replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+
+  let previous;
+  do {
+    previous = text;
+    text = text
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, "")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, "")
+      .replace(/<(iframe|object|embed|form|input|button|textarea|select)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+      .replace(/<(iframe|object|embed|form|input|button|textarea|select)\b[^>]*\/?>/gi, "")
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/javascript\s*:/gi, "java-script:")
+      .replace(/data:text\/html/gi, "data:application/octet-stream");
+  } while (text !== previous);
+
+  text = text.replace(/[<>]/g, "").replace(/\n{4,}/g, "\n\n\n").trim();
   if (text.length > maxChars)
     text = `${text.slice(0, maxChars)}\n\n[conteúdo truncado pelo orçamento]`;
   return text;
