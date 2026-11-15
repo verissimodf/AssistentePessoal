@@ -2,8 +2,8 @@
 
 [![Version](https://img.shields.io/badge/version-1.12.0-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
-[![Test Suite](https://img.shields.io/badge/tests-859%20backend%20%2B%20198%20frontend-success.svg?style=flat-square)](tests/)
-[![Schema](https://img.shields.io/badge/schema-32-informational.svg?style=flat-square)](server/migrations.js)
+[![Test Suite](https://img.shields.io/badge/tests-1017%20backend%20%2B%20199%20frontend-success.svg?style=flat-square)](tests/)
+[![Schema](https://img.shields.io/badge/schema-37-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
 
@@ -29,7 +29,7 @@ acontecem quando o provedor/integração correspondente está configurado e habi
 > [`docs/VALIDACAO.md`](docs/VALIDACAO.md).
 > O worker isolado e o broker aplicam a allowlist exata; a integração permanece desligada até
 > habilitação deliberada pelo operador. Uso e smoke test: [`docs/NAVEGADOR.md`](docs/NAVEGADOR.md).
-> Ver o [runbook de release](docs/RUNBOOK-RELEASE-2026-10-18.md) (release atual 1.11.0, schema 32) e
+> Ver o [runbook de release](docs/RUNBOOK-RELEASE-2026-10-18.md) (release atual 1.12.0, schema 37) e
 > [`reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md`](reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md).
 
 ---
