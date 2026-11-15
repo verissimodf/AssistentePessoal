@@ -12,15 +12,7 @@ const execFileAsync = promisify(execFile);
 
 export const SCHEMA_VERSION = 1;
 
-export const REACH_CHANNELS = [
-  "youtube",
-  "github",
-  "reddit",
-  "v2ex",
-  "bilibili",
-  "xueqiu",
-  "web",
-];
+export const REACH_CHANNELS = ["youtube", "github", "reddit", "v2ex", "bilibili", "xueqiu", "web"];
 
 // Test injection points for deterministic fixtures
 let injectedFetcher = null;
@@ -165,13 +157,7 @@ export const youtubeChannel = {
       // Executa yt-dlp nativo
       const { stdout } = await execFileAsync(
         "yt-dlp",
-        [
-          `ytsearch${n}:${q}`,
-          "--dump-single-json",
-          "--flat-playlist",
-          "--no-warnings",
-          "--quiet",
-        ],
+        [`ytsearch${n}:${q}`, "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet"],
         { timeout: 30_000, maxBuffer: 10 * 1024 * 1024 },
       );
 
@@ -462,7 +448,8 @@ export const githubChannel = {
         meta: { owner, repo },
       });
     } catch (e) {
-      const code = e.status === 404 ? "NOT_FOUND" : e.status === 403 ? "RATE_LIMITED" : "UPSTREAM_BROKEN";
+      const code =
+        e.status === 404 ? "NOT_FOUND" : e.status === 403 ? "RATE_LIMITED" : "UPSTREAM_BROKEN";
       return createEnvelope({
         ok: false,
         channel: "github",
@@ -607,13 +594,11 @@ export const redditChannel = {
       }
 
       const postData = data[0]?.data?.children?.[0]?.data || {};
-      const comments = (data[1]?.data?.children || [])
-        .slice(0, 10)
-        .map((c) => ({
-          author: c.data?.author,
-          score: c.data?.score,
-          body: String(c.data?.body || "").slice(0, 800),
-        }));
+      const comments = (data[1]?.data?.children || []).slice(0, 10).map((c) => ({
+        author: c.data?.author,
+        score: c.data?.score,
+        body: String(c.data?.body || "").slice(0, 800),
+      }));
 
       return createEnvelope({
         ok: true,
@@ -711,12 +696,10 @@ export const v2exChannel = {
       const t = Array.isArray(topicData) ? topicData[0] : topicData;
       if (!t) throw new Error("Tópico não encontrado");
 
-      const replies = (Array.isArray(repliesData) ? repliesData : [])
-        .slice(0, 15)
-        .map((r) => ({
-          member: r.member?.username,
-          content: String(r.content || "").slice(0, 500),
-        }));
+      const replies = (Array.isArray(repliesData) ? repliesData : []).slice(0, 15).map((r) => ({
+        member: r.member?.username,
+        content: String(r.content || "").slice(0, 500),
+      }));
 
       return createEnvelope({
         ok: true,
