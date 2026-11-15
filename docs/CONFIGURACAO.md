@@ -187,4 +187,4 @@ Gatilhos: horário, intervalo, arquivo alterado, mensagem recebida e comando de 
 _Pedir confirmação_ (padrão), _Só ações seguras_ (allowlist) ou _Autônomo total_ (exceto comandos
 destrutivos). O limite de passos é 1–50. Toda execução é auditada.
 
-A migração 38 recupera as tabelas de Engenharia em bancos que já estavam no schema 36 antes da implantação do módulo. O serviço cria um backup verificado antes de migrar.
+Bancos que já estavam no schema 36 antes da implantação do módulo de Engenharia precisam da migração v38, tratada na PR #110. A PR #105 não altera o schema; o serviço cria backup verificado antes de qualquer migração.

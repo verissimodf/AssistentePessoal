@@ -51,8 +51,8 @@ O critério de encerramento do enunciado exige pipeline remoto verde. **Não é 
 
 | Achado | Evidência | Motivo de não corrigir aqui |
 | --- | --- | --- |
-| **Duas migrações com `version: 36`** | `server/migrations.js` (estúdio WanGP e engenharia); runner filtra `version > from` | Banco em v36 faz upgrade para v37 **sem** tabelas `eng_*` (reproduzido). Correção exige migração `v38` idempotente e verificação de linhas preservadas — mudança de esquema com risco próprio; PR separado. |
-| **`/api/audit` sem filtro de dono** | `server/index.js:1351` — `SELECT ... FROM audit ... LIMIT 200` global; `audit:read` é concedível a token | Exige modelagem (a auditoria não tem coluna de dono; o id está no JSON `detail`). Correção por `json_extract` seria frágil; requer desenho e teste de isolamento. |
+| **Duas migrações com `version: 36`** | `server/migrations.js` (estúdio WanGP e engenharia); runner filtra `version > from` | Banco em v36 faz upgrade para v37 **sem** tabelas `eng_*` (reproduzido). Correção proposta na PR #110: migração `v38` idempotente, cenários v36/v37/instalação nova/rollback e verificação de linhas preservadas. |
+| **`/api/audit` sem filtro de dono** | `server/index.js:1351` — `SELECT ... FROM audit ... LIMIT 200` global; `audit:read` é concedível a token | Exige modelagem (a auditoria não tem coluna de dono; o id está no JSON `detail`). Correção proposta na PR #109: filtro SQL por `adminId` nos campos de identidade do `detail`, com testes de isolamento. |
 | **56 alertas pip** | `wangp-worker/requirements-wangp.txt` | Manifest copiado do upstream WanGP em commit fixado (“não edite localmente”); worker em perfil opcional. §I. |
 
 ---
@@ -126,7 +126,7 @@ Conflito do merge `main`→`develop`: apenas `server/auth.js`, ambos os lados **
 
 **Proposta SemVer:** a remediação é **patch** (`1.12.1`): corrige dois P1 e um erro de sintaxe sem mudar contrato público nem esquema. Não foi criada tag nem release.
 
-**Pendência de esquema:** duplicidade `version: 36` (§B.3) exige `v38`; enquanto não corrigida, instalações atualizadas a partir de 36 ficam sem tabelas de engenharia. Isso é **defeito de integridade**, não de versão.
+**Pendência de esquema:** duplicidade `version: 36` (§B.3) é tratada na PR #110 (`v38`); enquanto não integrada, instalações atualizadas a partir de 36 ficam sem tabelas de engenharia. Isso é **defeito de integridade**, não de versão.
 
 ---
 
@@ -184,8 +184,8 @@ Nenhuma contagem foi inventada: os números vêm das execuções registradas em 
 
 1. **CI remoto não executa** (bloqueio de plataforma) — impede o critério “pipeline verde”. Requer ação do proprietário da conta.
 2. **Windows não foi executado**: não há runner Windows disponível e não há máquina Windows neste ambiente. Todo o resultado acima é Linux. O job `Testes (windows-latest)` permanece **não verificável**.
-3. **Migração duplicada v36** — defeito de integridade reproduzido; exige `v38` em PR dedicado.
-4. **`/api/audit` sem filtro de dono** — vazamento de metadados entre admins; exige desenho de coluna/índice de dono.
+3. **Migração duplicada v36** — defeito de integridade reproduzido; correção na PR #110.
+4. **`/api/audit` sem filtro de dono** — vazamento de metadados entre admins; correção na PR #109.
 5. **56 alertas pip** no `wangp-worker` — pin de upstream; requer bump do pin e validação em máquina com GPU.
 6. **`docs/VALIDACAO.md` histórico** preserva números de 1.11.0 (não reescritos).
 7. **Identidade dos commits**: os commits desta execução usam a identidade git local (`laytech-ia-debug`), não a do proprietário; não houve falsificação de autoria.

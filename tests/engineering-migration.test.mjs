@@ -15,7 +15,7 @@ const dir = mkdtempSync(join(tmpdir(), "engineering-migration-"));
 process.env.JARVIS_DATA_DIR = dir;
 process.env.JARVIS_NO_LISTEN = "1";
 
-const { migrate, backupAndVerify, currentVersion, targetVersion, MIGRATIONS } =
+const { migrate, backupAndVerify, currentVersion, targetVersion } =
   await import("../server/migrations.js");
 const { backupAndVerify: backupAndVerifyFn } = await import("../server/migrations.js");
 const { db } = await import("../server/db.js");
@@ -29,14 +29,14 @@ db.prepare(
   "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
 ).run(sharedAdminId, sharedAdminId, "hash", now());
 
-test("targetVersion returns 38", () => {
-  assert.strictEqual(targetVersion(), 38);
+test("targetVersion returns 37", () => {
+  assert.strictEqual(targetVersion(), 37);
 });
 
-test("migrates fresh database from 0 to 38", () => {
+test("migrates fresh database from 0 to 37", () => {
   const result = migrate(testDb, freshDir);
   assert.strictEqual(result.from, 0);
-  assert.strictEqual(result.to, 38);
+  assert.strictEqual(result.to, 37);
   assert.ok(result.backup);
   assert.ok(existsSync(result.backup));
 
@@ -83,50 +83,6 @@ test("migrates fresh database from 0 to 38", () => {
       .prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?")
       .get(idx);
     assert.ok(exists, `Index ${idx} should exist`);
-  }
-});
-
-test("repairs an upgrade that skipped the Engineering migration", () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "engineering-repair-"));
-  const legacy = new DatabaseSync(join(dataDir, "test.db"));
-  try {
-    legacy.exec("PRAGMA foreign_keys = ON");
-    const skipped = MIGRATIONS.filter(
-      (migration) => migration.version <= 37 && !migration.name.startsWith("engenharia:"),
-    );
-    migrate(legacy, dataDir, { migrations: skipped });
-    assert.equal(currentVersion(legacy), 37);
-    const table = legacy.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-    );
-    assert.equal(table.get("engineering_projects"), undefined);
-    legacy
-      .prepare(
-        "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
-      )
-      .run("legacy", "legacy", "hash", now());
-
-    const result = migrate(legacy, dataDir);
-    assert.equal(result.to, 38);
-    assert.ok(existsSync(result.backup));
-    for (const name of [
-      "engineering_projects",
-      "investigations",
-      "evidence",
-      "learnings",
-      "decisions",
-    ]) {
-      assert.equal(table.get(name)?.name, name);
-    }
-    assert.equal(
-      legacy.prepare("SELECT username FROM admins WHERE id = ?").get("legacy").username,
-      "legacy",
-    );
-    assert.deepEqual(legacy.prepare("PRAGMA foreign_key_check").all(), []);
-    assert.equal(migrate(legacy, dataDir).backup, null);
-  } finally {
-    legacy.close();
-    rmSync(dataDir, { recursive: true, force: true });
   }
 });
 
