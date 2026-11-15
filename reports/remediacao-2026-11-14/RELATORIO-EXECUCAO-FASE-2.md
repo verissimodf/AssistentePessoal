@@ -8,42 +8,44 @@ Checkout principal preservado: `/opt/laytech-ai/AssistentePessoal`
 
 | Frente | Estado local | Estado remoto | Veredicto |
 | --- | --- | --- | --- |
-| Baseline de lint (PR #107) | PASS | Ubuntu/container/gitleaks PASS; Windows em verificação | PARTIAL |
-| TTS linear + PR #105 (PR #105) | PASS | Ubuntu/container/gitleaks PASS; Windows em verificação | PARTIAL |
-| Segredos offline (PR #108) | PASS | Ubuntu/container/gitleaks PASS; Windows em verificação | PARTIAL |
-| Auditoria por proprietário (PR #109) | PASS | Ubuntu/gitleaks PASS; container/Windows em verificação | PARTIAL |
-| Migração v38 (PR #110) | PASS | checks em execução | PARTIAL |
+| Baseline de lint (PR #107) | PASS | Todos os jobs PASS, incluindo Windows | PASS |
+| TTS linear + PR #105 (PR #105) | PASS | Todos os jobs PASS, incluindo Windows | PASS |
+| Segredos offline (PR #108) | PASS | Todos os jobs PASS, incluindo Windows | PASS |
+| Auditoria por proprietário (PR #109) | PASS | Todos os jobs PASS, incluindo Windows | PASS |
+| Migração v38 (PR #110) | PASS | Todos os jobs PASS, incluindo Windows | PASS |
 
-Veredicto geral: **PARTIAL PASS**. Nenhuma frente local falhou. O encerramento integral depende dos checks
-Windows/container e da revisão humana. Nenhum merge, tag, release ou deploy foi executado.
+Veredicto geral: **PASS**. Todas as frentes passaram localmente e no GitHub Actions, incluindo
+Windows. A decisão de integração permanece humana. Nenhum merge, tag, release ou deploy foi executado.
 
 ## B. Estado Git
 
 ```text
 main                          17c3aaf40074eb264d0a1d7c6f408c255ab1c858
 develop                       8e89dae06c55aec7505953479c5069370272732f
-fix/ci-prettier               68f09ae6c708cbbd84130f3523bb494a93dc4301
-fix/security-p1                f52afda57d7b6d93f62da347b014c2a7473c7731
-fix/security-offline-secrets  93ed83b906a85ffc88ab61554f41f4343c046303
-fix/security-audit-ownership  7917efd9719c38ce49bbf0039ab31830fe6e7c3f
-fix/migration-engineering-v38 a2330bac6b4fa2bcb94df2c089822a9506b9c1c9
-docs/remediation-2026-11-14   7d4aeb504dc4ca9ff405b10bf0b99e6498b11b19
+fix/ci-prettier               247919767c8e747a69f9a75f7dcd6e2c841803d0
+fix/security-p1                c6a574b
+fix/security-offline-secrets  5b99818
+fix/security-audit-ownership  04ba26a
+fix/migration-engineering-v38 24883fa
+docs/remediation-2026-11-14   2032b45
 ```
 
 PRs:
 
 | PR | Título | Base | Head |
 | --- | --- | --- | --- |
-| #105 | fix(security): resolve P1 provider disclosure and TTS ReDoS | develop | f52afda |
-| #107 | fix(ci): resolve Prettier violations in develop baseline | develop | 68f09ae |
-| #108 | fix(security): prevent offline settings from persisting secrets | develop | 93ed83b |
-| #109 | fix(security): isolate audit reads by administrator | develop | 7917efd |
-| #110 | fix(migrations): repair Engineering schema omitted in v36 | develop | a2330ba |
-| #111 | docs(remediation): add phase 2 execution and final reports | develop | 7d4aeb5 |
+| #105 | fix(security): resolve P1 provider disclosure and TTS ReDoS | develop | c6a574b |
+| #107 | fix(ci): resolve Prettier violations in develop baseline | develop | 2479197 |
+| #108 | fix(security): prevent offline settings from persisting secrets | develop | 5b99818 |
+| #109 | fix(security): isolate audit reads by administrator | develop | 04ba26a |
+| #110 | fix(migrations): repair Engineering schema omitted in v36 | develop | 24883fa |
+| #111 | docs(remediation): add phase 2 execution and final reports | develop | 2032b45 |
 
 As PRs #107, #108, #109, #110 e #105 incluem o commit de lint da #107 como dependência de CI
 quando o job de lint ainda bloquearia a execução. A #107 é a fonte desse commit; após a integração
 humana da #107, o commit se torna redundante nas demais.
+
+A PR #112 (cleanup Windows) foi fechada como duplicata: seus dois commits foram incorporados à #107, que é a dependência das demais.
 
 Nenhuma operação destrutiva, force-push, reset, clean ou merge em `main`/`develop` foi executada.
 
@@ -70,7 +72,7 @@ Nenhum stash foi usado. O trabalho novo foi feito em worktrees independentes.
   `server/video/opuscar.js` (28).
 - Causa: arquivos integrados em `develop` fora do formato do Prettier 3.9 do lockfile.
 - Implementação: `prettier --write` exclusivamente nos três arquivos; sem mudança de lógica.
-- Commit: `68f09ae`.
+- Commit: `68f09ae`, seguido do cleanup Windows (`a936dba`, `2479197`).
 - Testes locais: lint PASS; backend 1027/1027; frontend 199/199; `tsc` PASS; `eval:agents` PASS;
   build PASS; `npm audit` raiz/server 0.
 
@@ -165,14 +167,14 @@ Nenhum banco de produção ou dado real foi usado. Backups e fixtures ficaram em
 
 Runs observados durante a execução:
 
-| PR | Run | Resultado conhecido |
+| PR | Run final | Resultado |
 | --- | --- | --- |
-| #105 | 43665852043 (antes) | gitleaks/container PASS; Ubuntu/Windows FAIL no lint |
-| #107 | 43667924792 | gitleaks/Ubuntu/container PASS; Windows falhou em EBUSY de cleanup e foi reexecutado |
-| #105 | pós-f52afda | gitleaks/Ubuntu/container PASS; Windows em execução |
-| #108 | pós-93ed83b | gitleaks/Ubuntu/container PASS; Windows em execução |
-| #109 | pós-7917efd | gitleaks/Ubuntu PASS; container/Windows em execução |
-| #110 | pós-a2330ba | checks em execução |
+| #105 | 43671626430 | Gitleaks, Ubuntu, Windows e Container: PASS |
+| #107 | 43671481909 | Gitleaks, Ubuntu, Windows e Container: PASS |
+| #108 | 43671507766 | Gitleaks, Ubuntu, Windows e Container: PASS |
+| #109 | 43671516073 | Gitleaks, Ubuntu, Windows e Container: PASS |
+| #110 | 43671526717 | Gitleaks, Ubuntu, Windows e Container: PASS |
+| #111 | 43671538364 (antes do relatório final) | Gitleaks, Ubuntu, Windows e Container: PASS |
 
 O job de container do CI executa build da imagem, inicialização, API/painel 200, fluxo autenticado
 em banco temporário e verificação de schema. Ele é a evidência de container usada neste relatório;
@@ -181,10 +183,11 @@ nenhum container de produção foi reiniciado ou alterado.
 ### Windows
 
 A primeira execução da #107 após o lint chegou ao step `Testes do serviço local` e falhou em dois
-testes por `EBUSY: resource busy or locked` ao remover `jarvis.db` no cleanup
-(`engineering-api.test.mjs` e `engineering-crud.test.mjs`). Não é falha de lint nem dos diffs
-desta remediação; é um cleanup de teste específico de Windows. O job foi reexecutado. O resultado
-final será atualizado neste relatório após a conclusão.
+testes por `EBUSY: resource busy or locked` ao remover `jarvis.db` no cleanup. A causa era uma
+segunda conexão SQLite aberta por `server/db.js` depois que o teste já tinha aberto a sua. O cleanup
+de `engineering-api.test.mjs` e `engineering-crud.test.mjs` agora fecha as duas conexões e usa
+`rmSync` com retries. O commit está na #107; a #112 foi fechada como duplicata. O run final
+`43671481909` passou o Windows, incluindo `Testes do serviço local` e `Serviço sobe e responde`.
 
 ## G. Evidências — comandos principais
 
@@ -213,8 +216,11 @@ Contagens locais por branch:
 
 ## H. Pendências
 
-1. Conclusão e registro dos checks remotos Windows/container das PRs #105, #107, #108, #109 e #110.
-2. Se o Windows repetir `EBUSY`, corrigir o cleanup dos testes de Engenharia em PR próprio ou
-   documentar o bloqueio como condição de merge; não classificar como aprovado sem execução verde.
-3. Revisão humana e decisão de integração das PRs. Nenhum merge foi feito.
-4. 56 alertas pip do `wangp-worker` permanecem fora de escopo, conforme instrução.
+1. Revisão humana e decisão de integração das PRs. Nenhum merge foi feito.
+2. 56 alertas pip do `wangp-worker` permanecem fora de escopo, conforme instrução; o manifest é
+   copiado de upstream fixado e exige bump dedicado validado em máquina com GPU.
+3. A PR #112 foi fechada como duplicata; os commits de cleanup Windows estão na #107, que é
+   dependência de CI das demais branches empilhadas.
+
+Não há bloqueio técnico de CI conhecido: Windows, Ubuntu, Gitleaks e Container passaram nas
+seis PRs abertas.

@@ -112,13 +112,15 @@ execução correspondente.
 
 ## 4. Resultado da execução
 
-- Baseline de lint corrigido e publicado na PR #107 (`68f09ae`).
-- PR #105 atualizada para `f52afda`, com TTS linear, REA corrigido, migração v38 removida
-  para a PR #110 e merge não destrutivo de `develop` + dependência de lint.
-- Segredos offline publicados na PR #108 (`93ed83b`).
-- Auditoria isolada publicada na PR #109 (`7917efd`).
-- Migração v38 publicada na PR #110 (`a2330ba`), com cenários A–E.
-- Relatório detalhado: `reports/remediacao-2026-11-14/RELATORIO-EXECUCAO-FASE-2.md`.
+- Baseline de lint e cleanup Windows publicados na PR #107 (`2479197`).
+- PR #105 atualizada para `c6a574b`, com TTS linear, REA corrigido, migração v38 removida
+  para a PR #110 e merge não destrutivo de `develop` + dependências de CI.
+- Segredos offline publicados na PR #108 (`5b99818`).
+- Auditoria isolada publicada na PR #109 (`04ba26a`).
+- Migração v38 publicada na PR #110 (`24883fa`), com cenários A–E.
+- Relatório final publicado na PR #111 (`2032b45` no início; atualização final no head corrente).
+- A PR #112 (cleanup Windows) foi fechada como duplicata: seus commits foram incorporados à #107.
 
+Os runs finais passaram Gitleaks, Ubuntu, Windows e Container em #105, #107, #108, #109 e #110.
 Nenhum merge em `main`/`develop`, tag, release ou deploy foi executado. O WIP do checkout
 principal foi preservado integralmente.
