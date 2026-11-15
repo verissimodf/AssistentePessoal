@@ -400,6 +400,6 @@ test("engineering CRUD full suite", async () => {
     }
   } finally {
     db.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });

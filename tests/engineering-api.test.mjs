@@ -472,6 +472,6 @@ test("engineering API: scopes, CSRF, multi-admin isolation", async () => {
   } finally {
     app.close();
     db.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
