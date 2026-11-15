@@ -122,5 +122,25 @@ execução correspondente.
 - A PR #112 (cleanup Windows) foi fechada como duplicata: seus commits foram incorporados à #107.
 
 Os runs finais passaram Gitleaks, Ubuntu, Windows e Container em #105, #107, #108, #109 e #110.
-Nenhum merge em `main`/`develop`, tag, release ou deploy foi executado. O WIP do checkout
-principal foi preservado integralmente.
+Até o encerramento da execução original, nenhum merge em `main`/`develop`, tag, release ou deploy
+havia sido executado. O WIP do checkout principal foi preservado integralmente.
+
+## 5. Atualização de integração em `develop` — 2026-11-15
+
+Após autorização humana explícita, as PRs foram integradas serialmente em `develop`, sempre com
+CI verde antes do merge e nova pausa para CI pós-merge. A correção #113 foi necessária porque o
+primeiro push pós-merge da #107 revelou formatação Prettier pendente no crawler; ela foi validada e
+integrada antes da sequência continuar.
+
+| Ordem | PR | Head validado | Commit em `develop` | CI pós-merge |
+| --- | --- | --- | --- | --- |
+| 1 | #107 | `2479197` | `5cb3fe7` | falha de formatação do crawler, corrigida pela #113 |
+| 2 | #113 | `ca37d6b` | `c59eec6` | `43678248873`: 4/4 PASS |
+| 3 | #110 | `aaabc8f` | `00debc9` | `43679760320`: 4/4 PASS |
+| 4 | #105 | `c45bf7f` | `b4a509c` | `43683085031`: 4/4 PASS |
+| 5 | #108 | `112c80a` | `64ddc34` | `43724397317`: 4/4 PASS |
+| 6 | #109 | `e3bfc8a` | `368943c` | `43727143803`: 4/4 PASS |
+
+Ao final desta atualização, `develop` estava em `368943c24dc2225ba5a0156bfd2a0f80d0a745e6`.
+Nenhuma tag, release ou deploy foi executado. A integração posterior em `main` pertence ao gate
+seguinte e só pode ocorrer após a validação e integração deste relatório.

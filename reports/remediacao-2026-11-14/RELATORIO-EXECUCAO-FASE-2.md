@@ -15,13 +15,14 @@ Checkout principal preservado: `/opt/laytech-ai/AssistentePessoal`
 | Migração v38 (PR #110) | PASS | Todos os jobs PASS, incluindo Windows | PASS |
 
 Veredicto geral: **PASS**. Todas as frentes passaram localmente e no GitHub Actions, incluindo
-Windows. A decisão de integração permanece humana. Nenhum merge, tag, release ou deploy foi executado.
+Windows. Em 2026-11-15, após autorização humana explícita, as correções foram integradas
+serialmente em `develop`, com CI verde entre cada PR. Nenhuma tag, release ou deploy foi executado.
 
 ## B. Estado Git
 
 ```text
-main                          17c3aaf40074eb264d0a1d7c6f408c255ab1c858
-develop                       8e89dae06c55aec7505953479c5069370272732f
+main                          dea73014d491ff716c9e948af86fc1f44224a446
+develop                       368943c24dc2225ba5a0156bfd2a0f80d0a745e6
 fix/ci-prettier               247919767c8e747a69f9a75f7dcd6e2c841803d0
 fix/security-p1                c6a574b
 fix/security-offline-secrets  5b99818
@@ -34,20 +35,22 @@ PRs:
 
 | PR | Título | Base | Head |
 | --- | --- | --- | --- |
-| #105 | fix(security): resolve P1 provider disclosure and TTS ReDoS | develop | c6a574b |
+| #105 | fix(security): resolve P1 provider disclosure and TTS ReDoS | develop | c45bf7f |
 | #107 | fix(ci): resolve Prettier violations in develop baseline | develop | 2479197 |
-| #108 | fix(security): prevent offline settings from persisting secrets | develop | 5b99818 |
-| #109 | fix(security): isolate audit reads by administrator | develop | 04ba26a |
-| #110 | fix(migrations): repair Engineering schema omitted in v36 | develop | 24883fa |
-| #111 | docs(remediation): add phase 2 execution and final reports | develop | 2032b45 |
+| #108 | fix(security): prevent offline settings from persisting secrets | develop | 112c80a |
+| #109 | fix(security): isolate audit reads by administrator | develop | e3bfc8a |
+| #110 | fix(migrations): repair Engineering schema omitted in v36 | develop | aaabc8f |
+| #111 | docs(remediation): add phase 2 execution and final reports | develop | head corrente |
+| #113 | fix(ci): format crawler files required by the CI baseline | develop | ca37d6b |
 
-As PRs #107, #108, #109, #110 e #105 incluem o commit de lint da #107 como dependência de CI
-quando o job de lint ainda bloquearia a execução. A #107 é a fonte desse commit; após a integração
-humana da #107, o commit se torna redundante nas demais.
+As PRs foram atualizadas sobre o `develop` corrente antes de cada validação. A #113 corrigiu a
+formatação do crawler exposta pelo primeiro CI pós-merge da #107; depois dela, a sequência
+#110 → #105 → #108 → #109 passou integralmente.
 
 A PR #112 (cleanup Windows) foi fechada como duplicata: seus dois commits foram incorporados à #107, que é a dependência das demais.
 
-Nenhuma operação destrutiva, force-push, reset, clean ou merge em `main`/`develop` foi executada.
+Nenhuma operação destrutiva, force-push, reset ou clean foi executada. Os merges autorizados desta
+fase ocorreram somente em `develop`.
 
 ### WIP preservado
 
@@ -176,6 +179,16 @@ Runs observados durante a execução:
 | #110 | 43671526717 | Gitleaks, Ubuntu, Windows e Container: PASS |
 | #111 | 43671538364 (antes do relatório final) | Gitleaks, Ubuntu, Windows e Container: PASS |
 
+Runs pós-merge observados durante a integração serial em `develop`:
+
+| Commit integrado | Run | Resultado |
+| --- | --- | --- |
+| #113 — `c59eec6` | 43678248873 | Gitleaks, Ubuntu, Windows e Container: PASS |
+| #110 — `00debc9` | 43679760320 | Gitleaks, Ubuntu, Windows e Container: PASS |
+| #105 — `b4a509c` | 43683085031 | Gitleaks, Ubuntu, Windows e Container: PASS |
+| #108 — `64ddc34` | 43724397317 | Gitleaks, Ubuntu, Windows e Container: PASS |
+| #109 — `368943c` | 43727143803 | Gitleaks, Ubuntu, Windows e Container: PASS |
+
 O job de container do CI executa build da imagem, inicialização, API/painel 200, fluxo autenticado
 em banco temporário e verificação de schema. Ele é a evidência de container usada neste relatório;
 nenhum container de produção foi reiniciado ou alterado.
@@ -216,11 +229,12 @@ Contagens locais por branch:
 
 ## H. Pendências
 
-1. Revisão humana e decisão de integração das PRs. Nenhum merge foi feito.
+1. Integrar e validar a PR documental #111; depois confirmar o estado cumulativo antes do gate de
+   promoção de `develop` para `main`.
 2. 56 alertas pip do `wangp-worker` permanecem fora de escopo, conforme instrução; o manifest é
    copiado de upstream fixado e exige bump dedicado validado em máquina com GPU.
 3. A PR #112 foi fechada como duplicata; os commits de cleanup Windows estão na #107, que é
    dependência de CI das demais branches empilhadas.
 
 Não há bloqueio técnico de CI conhecido: Windows, Ubuntu, Gitleaks e Container passaram nas
-seis PRs abertas.
+correções integradas em `develop`.
