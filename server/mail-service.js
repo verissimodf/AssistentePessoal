@@ -111,7 +111,7 @@ const defaultTransport = () => {
       return {
         type: "cloudflare",
         enabled: saved?.enabled ?? true,
-        user: saved?.user || process.env.JARVIS_MAIL_FROM || "contato@laytechc.com.br",
+        user: saved?.user || process.env.JARVIS_MAIL_FROM || "contato@laytech.com.br",
         apiKey: saved?.apiKey || process.env.JARVIS_MAILFLARE_API_KEY || process.env.CF_TOKEN,
         workerUrl: saved?.workerUrl || process.env.JARVIS_MAILFLARE_URL,
       };

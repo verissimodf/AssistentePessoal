@@ -14,9 +14,9 @@ const TOKEN = "CF_SECRET_TOKEN_XYZ_123";
 const ACCOUNT = {
   type: "cloudflare",
   enabled: true,
-  user: "contato@laytechc.com.br",
+  user: "contato@laytech.com.br",
   apiKey: TOKEN,
-  workerUrl: "https://mailflare.laytechc.workers.dev",
+  workerUrl: "https://mailflare.laytech.workers.dev",
 };
 
 /** Create a mock fetch that records requests and returns scripted responses. */
@@ -107,12 +107,12 @@ test("mailflareRowToMeta: normalises fields to standard metadata shape", () => {
   const meta = mailflareRowToMeta({
     id: "cf-42",
     createdAt: "2026-10-15T10:00:00.000Z",
-    from: "Laytech Support <contato@laytechc.com.br>",
+    from: "Laytech Support <contato@laytech.com.br>",
     subject: "Bem-vindo",
     isRead: false,
   });
   assert.equal(meta.id, "cf-42");
-  assert.equal(meta.from, "Laytech Support <contato@laytechc.com.br>");
+  assert.equal(meta.from, "Laytech Support <contato@laytech.com.br>");
   assert.equal(meta.subject, "Bem-vindo");
   assert.equal(meta.unseen, true);
   assert.equal(meta.date, "2026-10-15T10:00:00.000Z");
@@ -185,7 +185,7 @@ test("search: builds query terms and delegates to /api/v1/messages", async () =>
   assert.match(calls[0].url, /is%3Aunread/);
 });
 
-test("send: delivers email using configured sender (default contato@laytechc.com.br)", async () => {
+test("send: delivers email using configured sender (default contato@laytech.com.br)", async () => {
   const { calls, fakeFetch } = createFakeFetch();
   const transport = createCloudflareMailTransport({ fetchClient: fakeFetch });
   const res = await transport.send(ACCOUNT, {
@@ -197,7 +197,7 @@ test("send: delivers email using configured sender (default contato@laytechc.com
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, "POST");
   const body = JSON.parse(calls[0].body);
-  assert.equal(body.from, "contato@laytechc.com.br");
+  assert.equal(body.from, "contato@laytech.com.br");
   assert.equal(body.to, "destinatario@parceiro.com.br");
   assert.equal(body.subject, "Proposta Laytech");
   assert.equal(body.text, "Segue em anexo a proposta.");
