@@ -10,7 +10,7 @@
 //  - Fail-closed: invalid or missing endpoints throw clean classified errors (EAUTH, ENOTFOUND, etc.);
 //  - Default address: contato@laytechc.com.br.
 
-export const DEFAULT_MAILFLARE_URL = "https://mailflare.laytech.workers.dev";
+export const DEFAULT_MAILFLARE_URL = "https://mailflare.laytech-ia.workers.dev";
 export const DEFAULT_MAIL_FROM = "contato@laytech.com.br";
 
 const sanitizeUrl = (url) => String(url || "").trim().replace(/\/+$/, "");

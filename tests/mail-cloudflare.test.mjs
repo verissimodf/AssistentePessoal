@@ -16,7 +16,7 @@ const ACCOUNT = {
   enabled: true,
   user: "contato@laytech.com.br",
   apiKey: TOKEN,
-  workerUrl: "https://mailflare.laytech.workers.dev",
+  workerUrl: "https://mailflare.laytech-ia.workers.dev",
 };
 
 /** Create a mock fetch that records requests and returns scripted responses. */
