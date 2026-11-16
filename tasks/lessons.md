@@ -73,6 +73,19 @@
 - **Causa Raiz 2:** A tabela `ownership` possui uma constraint CHECK fechada para evitar poluição ou vazamento de privilégios.
 - **Regra de Prevenção 2:** Módulos de renderização programática e vídeo (como OpenMontage) devem associar seus jobs ao tipo canônico pré-autorizado `studio_video_job`, garantindo isolamento total por `adminId` sem violar a integridade referencial do SQLite.
 
+## 9. Requisitos de CI, Isolamento de Symlinks no Windows e Validação de Contrato de Ferramentas
+- **Sintoma:** Falha no GitHub Actions CI (`ubuntu-latest` e `windows-latest`) após introdução de novas rotas e ferramentas (`npm run lint` falhando com violações de formatação e `any`; `diagnostics` falhando por contagem fixa de ferramentas; `symlink` falhando com `EPERM` no Windows).
+- **Causa Raiz:**
+  1. ESLint e Prettier exigem aderência estrita de tipos e formatação antes do merge;
+  2. Testes de diagnóstico possuíam asserção rígida de contagem (`equal(length, 51)`), precisando de atualização ao registrar novas ferramentas canônicas (57 ferramentas após Montage e MoneyPrinterTurbo);
+  3. No Windows, criação de symlinks requer privilégios elevados, lançando `EPERM` quando executado em modo não-desenvolvedor;
+  4. Testes que invocam `bash` diretamente falham no Windows caso o WSL não esteja ativado ou em execução.
+- **Regra de Prevenção:**
+  1. Executar bateria de verificação completa localmente (`npm run lint`, `npx tsc --noEmit`, `npx vitest run`, `node --test tests/*.test.mjs`, `npm run eval:agents`, `npm run doctor`) antes de promover commits para o branch `main`.
+  2. Tratar `EPERM` e `ENOTSUP` de forma resiliente em testes que usam symlinks em plataformas Windows.
+  3. Proteger testes que necessitam de interpretador POSIX bash com skip condicional quando não houver ambiente bash funcional no host.
+
+
 
 
 

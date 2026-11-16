@@ -13,7 +13,10 @@ console.log("[stop] Verificando e liberando portas do ecossistema JARVIS (7777, 
 
 function findPidsWindows(port) {
   try {
-    const out = execSync(`netstat -ano -p tcp`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const out = execSync(`netstat -ano -p tcp`, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     const lines = out.split("\n");
     const pids = new Set();
     for (const line of lines) {
@@ -33,7 +36,10 @@ function findPidsWindows(port) {
 
 function findPidsPosix(port) {
   try {
-    const out = execSync(`lsof -ti :${port}`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const out = execSync(`lsof -ti :${port}`, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     return out
       .trim()
       .split("\n")

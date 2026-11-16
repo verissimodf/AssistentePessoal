@@ -17,7 +17,11 @@ test("Lote 1: FreeLLM-Local está registrado no catálogo de provedores (catalog
   assert.ok(existsSync(catalogPath), "src/lib/catalog.ts deve existir");
   const content = readFileSync(catalogPath, "utf8");
   assert.match(content, /id:\s*"freellm"/, "catalog.ts deve conter o id 'freellm'");
-  assert.match(content, /http:\/\/127\.0\.0\.1:8000\/v1/, "catalog.ts deve apontar para http://127.0.0.1:8000/v1");
+  assert.match(
+    content,
+    /http:\/\/127\.0\.0\.1:8000\/v1/,
+    "catalog.ts deve apontar para http://127.0.0.1:8000/v1",
+  );
 });
 
 test("Lote 1: FreeLLM-Local resolve configurações em server/llm.js", async () => {

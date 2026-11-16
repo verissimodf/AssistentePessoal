@@ -28,11 +28,16 @@ let hasCriticalFailure = false;
 // 1. Runtime & Plataforma
 console.log(`${BOLD}1. Runtime Node.js & Plataforma:${RESET}`);
 const nodeVer = process.version;
-const major = parseInt(nodeVer.replace(/^v/, "").split(".")[0], 10);
-if (major >= 22) {
-  pass(`Node.js ${nodeVer} (suporte a node:sqlite nativo e ES modules ativo)`);
+const [vMajor, vMinor, vPatch] = nodeVer
+  .replace(/^v/, "")
+  .split(".")
+  .map((n) => parseInt(n, 10));
+const isNode22234 =
+  vMajor > 22 || (vMajor === 22 && (vMinor > 23 || (vMinor === 23 && vPatch >= 4)));
+if (isNode22234) {
+  pass(`Node.js ${nodeVer} (atende ao requisito de segurança >= 22.23.4 com node:sqlite nativo)`);
 } else {
-  fail(`Node.js ${nodeVer} incompatível. Exige Node.js >= 22.0.0`);
+  fail(`Node.js ${nodeVer} incompatível. Requisito mínimo elevado para Node.js >= 22.23.4`);
   hasCriticalFailure = true;
 }
 info(`Plataforma OS: ${os.type()} ${os.release()} (${os.arch()})`);
@@ -42,16 +47,18 @@ console.log(`\n${BOLD}2. Banco de Dados & Schema SQLite:${RESET}`);
 try {
   const { db, DATA_DIR, currentVersion } = await import("../server/db.js");
   const { targetVersion, MIGRATIONS } = await import("../server/migrations.js");
-  
-  const curVer = currentVersion ? currentVersion(db) : db.prepare("PRAGMA user_version").get().user_version;
+
+  const curVer = currentVersion
+    ? currentVersion(db)
+    : db.prepare("PRAGMA user_version").get().user_version;
   const target = targetVersion();
-  
+
   if (curVer === target) {
     pass(`Versão do Schema: v${curVer} (Sincronizado com target v${target})`);
   } else {
     warn(`Versão do Schema atual: v${curVer} | Target disponível: v${target} (migração pendente)`);
   }
-  
+
   const integrity = db.prepare("PRAGMA integrity_check").get().integrity_check;
   if (integrity === "ok") {
     pass(`Integridade SQLite: ${integrity}`);
@@ -59,10 +66,10 @@ try {
     fail(`Integridade SQLite corrompida: ${integrity}`);
     hasCriticalFailure = true;
   }
-  
+
   const adminCount = db.prepare("SELECT COUNT(*) AS n FROM admins").get()?.n ?? 0;
   info(`Administradores registrados: ${adminCount}`);
-  
+
   const ownershipCount = db.prepare("SELECT COUNT(*) AS n FROM ownership").get()?.n ?? 0;
   info(`Recursos com isolamento de propriedade (ownership): ${ownershipCount}`);
 } catch (e) {
@@ -76,7 +83,7 @@ try {
   const { DATA_DIR } = await import("../server/db.js");
   const keyPath = join(DATA_DIR, "master.key");
   const hasEnvKey = !!process.env.JARVIS_MASTER_KEY;
-  
+
   if (hasEnvKey) {
     pass("Chave mestre configurada via variável de ambiente JARVIS_MASTER_KEY");
   } else if (existsSync(keyPath)) {
@@ -99,13 +106,15 @@ console.log(`\n${BOLD}4. Catálogo de Ferramentas & Inventário:${RESET}`);
 try {
   const { TOOL_DEFS } = await import("../server/tools.js");
   const { TOOL_META } = await import("../server/diagnostics.js");
-  
+
   const defKeys = Object.keys(TOOL_DEFS);
   const metaKeys = Object.keys(TOOL_META);
   const missing = defKeys.filter((k) => !metaKeys.includes(k));
-  
+
   if (missing.length === 0) {
-    pass(`Metadados de diagnóstico: 100% de cobertura (${defKeys.length}/${defKeys.length} ferramentas)`);
+    pass(
+      `Metadados de diagnóstico: 100% de cobertura (${defKeys.length}/${defKeys.length} ferramentas)`,
+    );
   } else {
     fail(`Ferramentas sem metadados em TOOL_META: ${missing.join(", ")}`);
     hasCriticalFailure = true;
@@ -120,7 +129,9 @@ try {
   const { getCatalogStatus } = await import("../server/skills.js");
   const status = getCatalogStatus();
   if (status.present && status.total > 0) {
-    pass(`Catálogo de Skills indexado: ${status.total} skills disponíveis (origem: ${status.source})`);
+    pass(
+      `Catálogo de Skills indexado: ${status.total} skills disponíveis (origem: ${status.source})`,
+    );
   } else if (status.present && status.total === 0) {
     warn("Catálogo de skills presente porém vazio. Execute setup-global-skills.");
   } else {

@@ -57,6 +57,8 @@ type Cut = {
   rightValue?: string;
   progress?: number;
   progressLabel?: string;
+  progressColor?: string;
+  columns?: number;
   terminalTitle?: string;
   prompt?: string;
   steps?: Array<{ type: string; cmd?: string; text?: string; duration?: number }>;
@@ -96,7 +98,7 @@ type Timeline = {
   duration: number;
   theme: string;
   cuts: Cut[];
-  overlays?: any[];
+  overlays?: Array<Record<string, unknown>>;
 };
 
 type MontageJob = {
@@ -118,77 +120,270 @@ const DEFAULT_PIPELINES: Pipeline[] = [
   {
     id: "screen-demo",
     name: "Screen Demo & Terminal",
-    description: "Walkthrough técnico com terminal sintético interativo, caixas de callout e destaques operacionais.",
+    description:
+      "Walkthrough técnico com terminal sintético interativo, caixas de callout e destaques operacionais.",
     aspectRatio: "16:9",
     width: 1920,
     height: 1080,
     fps: 30,
     defaultDuration: 25,
     theme: "dark-terminal",
-    palette: { bg: "#090d16", cardBg: "#0f172a", text: "#f8fafc", accent: "#00f0ff", highlight: "#38bdf8", border: "#1e293b" },
+    palette: {
+      bg: "#090d16",
+      cardBg: "#0f172a",
+      text: "#f8fafc",
+      accent: "#00f0ff",
+      highlight: "#38bdf8",
+      border: "#1e293b",
+    },
     allowedCuts: ["hero_title", "terminal_scene", "callout", "screenshot_scene", "progress_bar"],
     sampleCuts: [
-      { id: "c1", type: "hero_title", in_seconds: 0, out_seconds: 4, text: "JARVIS Core Engine", subtitle: "Arquitetura Local-First & Zero-Trust", backgroundColor: "#090d16", accentColor: "#00f0ff" },
-      { id: "c2", type: "terminal_scene", in_seconds: 4, out_seconds: 14, terminalTitle: "jarvis@node22 ~ zsh", prompt: "jarvis$", steps: [{ type: "cmd", cmd: "npm run doctor" }, { type: "out", text: "[OK] SQLite v38 ready\n[OK] FreeLLM-Local connected\n[OK] AES-256 cipher active" }], backgroundColor: "#05070f", accentColor: "#38bdf8" },
-      { id: "c3", type: "callout", in_seconds: 14, out_seconds: 20, title: "Soberania Local", text: "Zero vazamento de telemetria ou dados proprietários.", callout_type: "tip", accentColor: "#00f0ff", backgroundColor: "#0f172a" },
-      { id: "c4", type: "hero_title", in_seconds: 20, out_seconds: 25, text: "Pronto para Produção", subtitle: "jarvis.laytech.com.br", backgroundColor: "#090d16", accentColor: "#22c55e" },
+      {
+        id: "c1",
+        type: "hero_title",
+        in_seconds: 0,
+        out_seconds: 4,
+        text: "JARVIS Core Engine",
+        subtitle: "Arquitetura Local-First & Zero-Trust",
+        backgroundColor: "#090d16",
+        accentColor: "#00f0ff",
+      },
+      {
+        id: "c2",
+        type: "terminal_scene",
+        in_seconds: 4,
+        out_seconds: 14,
+        terminalTitle: "jarvis@node22 ~ zsh",
+        prompt: "jarvis$",
+        steps: [
+          { type: "cmd", cmd: "npm run doctor" },
+          {
+            type: "out",
+            text: "[OK] SQLite v38 ready\n[OK] FreeLLM-Local connected\n[OK] AES-256 cipher active",
+          },
+        ],
+        backgroundColor: "#05070f",
+        accentColor: "#38bdf8",
+      },
+      {
+        id: "c3",
+        type: "callout",
+        in_seconds: 14,
+        out_seconds: 20,
+        title: "Soberania Local",
+        text: "Zero vazamento de telemetria ou dados proprietários.",
+        callout_type: "tip",
+        accentColor: "#00f0ff",
+        backgroundColor: "#0f172a",
+      },
+      {
+        id: "c4",
+        type: "hero_title",
+        in_seconds: 20,
+        out_seconds: 25,
+        text: "Pronto para Produção",
+        subtitle: "jarvis.laytech.com.br",
+        backgroundColor: "#090d16",
+        accentColor: "#22c55e",
+      },
     ],
   },
   {
     id: "animated-explainer",
     name: "Animated Explainer & Dataviz",
-    description: "Explicações visuais de alta retenção com métricas comparativas, progressão de software e KPIs.",
+    description:
+      "Explicações visuais de alta retenção com métricas comparativas, progressão de software e KPIs.",
     aspectRatio: "16:9",
     width: 1920,
     height: 1080,
     fps: 30,
     defaultDuration: 24,
     theme: "flat-motion-graphics",
-    palette: { bg: "#0a0e1a", cardBg: "#111827", text: "#f9fafb", accent: "#6366f1", highlight: "#a855f7", border: "#1f2937" },
+    palette: {
+      bg: "#0a0e1a",
+      cardBg: "#111827",
+      text: "#f9fafb",
+      accent: "#6366f1",
+      highlight: "#a855f7",
+      border: "#1f2937",
+    },
     allowedCuts: ["hero_title", "callout", "comparison", "progress_bar", "kpi_grid"],
     sampleCuts: [
-      { id: "e1", type: "hero_title", in_seconds: 0, out_seconds: 4, text: "Da Ideia à Produção", subtitle: "Automatizando entregas de alta fidelidade", backgroundColor: "#0a0e1a", accentColor: "#6366f1" },
-      { id: "e2", type: "comparison", in_seconds: 4, out_seconds: 11, title: "Reutilização vs Processos Manuais", leftLabel: "Edição Manual", leftValue: "45 min", rightLabel: "OpenMontage", rightValue: "10 seg", accentColor: "#a855f7", backgroundColor: "#111827" },
-      { id: "e3", type: "progress_bar", in_seconds: 11, out_seconds: 17, title: "Automação de Pipelines", progress: 0.94, progressLabel: "94% de tarefas automatizadas", progressColor: "#22c55e", backgroundColor: "#111827" },
-      { id: "e4", type: "kpi_grid", in_seconds: 17, out_seconds: 24, title: "Ganhos em Escala", columns: 3, chartData: [{ label: "Latência", value: 38, suffix: "ms", change: -70 }, { label: "Uptime", value: 99.9, suffix: "%", change: 0.9 }, { label: "Custo", value: 0, suffix: "R$", change: -100 }], backgroundColor: "#0a0e1a" },
+      {
+        id: "e1",
+        type: "hero_title",
+        in_seconds: 0,
+        out_seconds: 4,
+        text: "Da Ideia à Produção",
+        subtitle: "Automatizando entregas de alta fidelidade",
+        backgroundColor: "#0a0e1a",
+        accentColor: "#6366f1",
+      },
+      {
+        id: "e2",
+        type: "comparison",
+        in_seconds: 4,
+        out_seconds: 11,
+        title: "Reutilização vs Processos Manuais",
+        leftLabel: "Edição Manual",
+        leftValue: "45 min",
+        rightLabel: "OpenMontage",
+        rightValue: "10 seg",
+        accentColor: "#a855f7",
+        backgroundColor: "#111827",
+      },
+      {
+        id: "e3",
+        type: "progress_bar",
+        in_seconds: 11,
+        out_seconds: 17,
+        title: "Automação de Pipelines",
+        progress: 0.94,
+        progressLabel: "94% de tarefas automatizadas",
+        progressColor: "#22c55e",
+        backgroundColor: "#111827",
+      },
+      {
+        id: "e4",
+        type: "kpi_grid",
+        in_seconds: 17,
+        out_seconds: 24,
+        title: "Ganhos em Escala",
+        columns: 3,
+        chartData: [
+          { label: "Latência", value: 38, suffix: "ms", change: -70 },
+          { label: "Uptime", value: 99.9, suffix: "%", change: 0.9 },
+          { label: "Custo", value: 0, suffix: "R$", change: -100 },
+        ],
+        backgroundColor: "#0a0e1a",
+      },
     ],
   },
   {
     id: "cinematic",
     name: "Cinematic Reel",
-    description: "Estética widescreen, tipografia monumental, ritmo contemplativo e paleta escura cinematográfica.",
+    description:
+      "Estética widescreen, tipografia monumental, ritmo contemplativo e paleta escura cinematográfica.",
     aspectRatio: "16:9",
     width: 1920,
     height: 1080,
     fps: 24,
     defaultDuration: 30,
     theme: "cinematic-noir",
-    palette: { bg: "#050505", cardBg: "#121212", text: "#ffffff", accent: "#f59e0b", highlight: "#d97706", border: "#262626" },
+    palette: {
+      bg: "#050505",
+      cardBg: "#121212",
+      text: "#ffffff",
+      accent: "#f59e0b",
+      highlight: "#d97706",
+      border: "#262626",
+    },
     allowedCuts: ["hero_title", "text_card", "stat_card", "callout"],
     sampleCuts: [
-      { id: "ci1", type: "hero_title", in_seconds: 0, out_seconds: 6, text: "SOBERANIA COMPUTACIONAL", subtitle: "O controle de volta às suas mãos", backgroundColor: "#050505", accentColor: "#f59e0b" },
-      { id: "ci2", type: "text_card", in_seconds: 6, out_seconds: 15, text: "Modelos abertos de última geração executando 100% no seu hardware local.", fontSize: 44, color: "#ffffff", backgroundColor: "#121212" },
-      { id: "ci3", type: "stat_card", in_seconds: 15, out_seconds: 22, stat: "100%", subtitle: "Privacidade absoluta garantida", accentColor: "#f59e0b", backgroundColor: "#050505" },
-      { id: "ci4", type: "hero_title", in_seconds: 22, out_seconds: 30, text: "J.A.R.V.I.S.", subtitle: "A inteligência definitiva sob o seu comando", backgroundColor: "#050505", accentColor: "#ffffff" },
+      {
+        id: "ci1",
+        type: "hero_title",
+        in_seconds: 0,
+        out_seconds: 6,
+        text: "SOBERANIA COMPUTACIONAL",
+        subtitle: "O controle de volta às suas mãos",
+        backgroundColor: "#050505",
+        accentColor: "#f59e0b",
+      },
+      {
+        id: "ci2",
+        type: "text_card",
+        in_seconds: 6,
+        out_seconds: 15,
+        text: "Modelos abertos de última geração executando 100% no seu hardware local.",
+        fontSize: 44,
+        color: "#ffffff",
+        backgroundColor: "#121212",
+      },
+      {
+        id: "ci3",
+        type: "stat_card",
+        in_seconds: 15,
+        out_seconds: 22,
+        stat: "100%",
+        subtitle: "Privacidade absoluta garantida",
+        accentColor: "#f59e0b",
+        backgroundColor: "#050505",
+      },
+      {
+        id: "ci4",
+        type: "hero_title",
+        in_seconds: 22,
+        out_seconds: 30,
+        text: "J.A.R.V.I.S.",
+        subtitle: "A inteligência definitiva sob o seu comando",
+        backgroundColor: "#050505",
+        accentColor: "#ffffff",
+      },
     ],
   },
   {
     id: "clip-factory",
     name: "Clip Factory (Shorts / Reels)",
-    description: "Vídeos verticais 9:16 de alta densidade para redes sociais com barra de progresso e hooks imediatos.",
+    description:
+      "Vídeos verticais 9:16 de alta densidade para redes sociais com barra de progresso e hooks imediatos.",
     aspectRatio: "9:16",
     width: 1080,
     height: 1920,
     fps: 30,
     defaultDuration: 15,
     theme: "vertical-kinetic",
-    palette: { bg: "#000000", cardBg: "#111827", text: "#ffffff", accent: "#f43f5e", highlight: "#fb7185", border: "#1f2937" },
+    palette: {
+      bg: "#000000",
+      cardBg: "#111827",
+      text: "#ffffff",
+      accent: "#f43f5e",
+      highlight: "#fb7185",
+      border: "#1f2937",
+    },
     allowedCuts: ["hero_title", "callout", "stat_card", "progress_bar"],
     sampleCuts: [
-      { id: "cf1", type: "hero_title", in_seconds: 0, out_seconds: 3, text: "IA LOCAL SEM CUSTO", subtitle: "Como rodar agentes de graça no PC", backgroundColor: "#000000", accentColor: "#f43f5e" },
-      { id: "cf2", type: "stat_card", in_seconds: 3, out_seconds: 8, stat: "R$ 0,00", subtitle: "Custo por token em hardware local", accentColor: "#f43f5e", backgroundColor: "#111827" },
-      { id: "cf3", type: "progress_bar", in_seconds: 8, out_seconds: 12, title: "Economia Anual", progress: 1.0, progressLabel: "100% de economia direta", progressColor: "#22c55e", backgroundColor: "#000000" },
-      { id: "cf4", type: "hero_title", in_seconds: 12, out_seconds: 15, text: "Veja o Tutorial", subtitle: "Link na bio", backgroundColor: "#000000", accentColor: "#f43f5e" },
+      {
+        id: "cf1",
+        type: "hero_title",
+        in_seconds: 0,
+        out_seconds: 3,
+        text: "IA LOCAL SEM CUSTO",
+        subtitle: "Como rodar agentes de graça no PC",
+        backgroundColor: "#000000",
+        accentColor: "#f43f5e",
+      },
+      {
+        id: "cf2",
+        type: "stat_card",
+        in_seconds: 3,
+        out_seconds: 8,
+        stat: "R$ 0,00",
+        subtitle: "Custo por token em hardware local",
+        accentColor: "#f43f5e",
+        backgroundColor: "#111827",
+      },
+      {
+        id: "cf3",
+        type: "progress_bar",
+        in_seconds: 8,
+        out_seconds: 12,
+        title: "Economia Anual",
+        progress: 1.0,
+        progressLabel: "100% de economia direta",
+        progressColor: "#22c55e",
+        backgroundColor: "#000000",
+      },
+      {
+        id: "cf4",
+        type: "hero_title",
+        in_seconds: 12,
+        out_seconds: 15,
+        text: "Veja o Tutorial",
+        subtitle: "Link na bio",
+        backgroundColor: "#000000",
+        accentColor: "#f43f5e",
+      },
     ],
   },
 ];
@@ -197,14 +392,16 @@ export function MontagePage() {
   const online = useBridgeStatus();
   const [pipelines, setPipelines] = useState<Pipeline[]>(DEFAULT_PIPELINES);
   const [selectedPipelineId, setSelectedPipelineId] = useState<string>("screen-demo");
-  const [topicPrompt, setTopicPrompt] = useState<string>("Apresentação do JARVIS Core & OpenMontage");
+  const [topicPrompt, setTopicPrompt] = useState<string>(
+    "Apresentação do JARVIS Core & OpenMontage",
+  );
   const [durationInput, setDurationInput] = useState<number>(25);
   const [timeline, setTimeline] = useState<Timeline>({
     pipelineId: "screen-demo",
     title: "Apresentação do JARVIS Core & OpenMontage",
     duration: 25,
     theme: "dark-terminal",
-    cuts: DEFAULT_PIPELINES[0].sampleCuts,
+    cuts: DEFAULT_PIPELINES[0]?.sampleCuts ?? [],
   });
 
   const [activeCutIndex, setActiveCutIndex] = useState<number>(0);
@@ -218,8 +415,12 @@ export function MontagePage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameRef = useRef<number | null>(null);
 
-  const selectedPipeline = useMemo(() => {
-    return pipelines.find((p) => p.id === selectedPipelineId) || pipelines[0];
+  const selectedPipeline: Pipeline = useMemo(() => {
+    return (
+      pipelines.find((p) => p.id === selectedPipelineId) ||
+      pipelines[0] ||
+      (DEFAULT_PIPELINES[0] as Pipeline)
+    );
   }, [pipelines, selectedPipelineId]);
 
   // Carrega pipelines do backend
@@ -325,8 +526,9 @@ export function MontagePage() {
         setActiveCutIndex(0);
         setFeedback("Timeline gerada localmente (Modo Demo)!");
       }
-    } catch (e: any) {
-      setFeedback(`Erro ao gerar timeline: ${e.message}`);
+    } catch (e) {
+      const err = e instanceof Error ? e : new Error(String(e));
+      setFeedback(`Erro ao gerar timeline: ${err.message}`);
     } finally {
       setIsGenerating(false);
     }
@@ -367,8 +569,9 @@ export function MontagePage() {
         setJobs((prev) => [mockJob, ...prev]);
         setFeedback("Vídeo renderizado com sucesso (Modo Demo)!");
       }
-    } catch (e: any) {
-      setFeedback(`Erro na renderização: ${e.message}`);
+    } catch (e) {
+      const err = e instanceof Error ? e : new Error(String(e));
+      setFeedback(`Erro na renderização: ${err.message}`);
     } finally {
       setIsRendering(false);
     }
@@ -377,7 +580,7 @@ export function MontagePage() {
   // Determina a cena ativa com base no currentTime
   useEffect(() => {
     const idx = timeline.cuts.findIndex(
-      (cut) => currentTime >= cut.in_seconds && currentTime < cut.out_seconds
+      (cut) => currentTime >= cut.in_seconds && currentTime < cut.out_seconds,
     );
     if (idx !== -1) {
       setActiveCutIndex(idx);
@@ -456,7 +659,7 @@ export function MontagePage() {
     ctx.fillText(
       `T: ${currentTime.toFixed(1)}s / ${timeline.duration}s  [CENA: ${currentCut.type.toUpperCase()}]`,
       24,
-      32
+      32,
     );
 
     // Barra de progresso do vídeo na base
@@ -595,7 +798,11 @@ export function MontagePage() {
 
         ctx.fillStyle = "#94a3b8";
         ctx.font = "16px sans-serif";
-        ctx.fillText(currentCut.progressLabel || `${Math.round(pVal * 100)}%`, width / 2, barY + 55);
+        ctx.fillText(
+          currentCut.progressLabel || `${Math.round(pVal * 100)}%`,
+          width / 2,
+          barY + 55,
+        );
         break;
       }
       case "kpi_grid": {
@@ -626,7 +833,11 @@ export function MontagePage() {
           if (item.change !== undefined) {
             ctx.fillStyle = item.change >= 0 ? "#22c55e" : "#f59e0b";
             ctx.font = "14px sans-serif";
-            ctx.fillText(`${item.change > 0 ? "+" : ""}${item.change}%`, cardX + colW / 2, topY + 140);
+            ctx.fillText(
+              `${item.change > 0 ? "+" : ""}${item.change}%`,
+              cardX + colW / 2,
+              topY + 140,
+            );
           }
         });
         break;
@@ -762,7 +973,9 @@ export function MontagePage() {
                   <Badge variant={isSelected ? "default" : "secondary"} className="text-[10px]">
                     {p.aspectRatio}
                   </Badge>
-                  <span className="text-[11px] font-mono text-muted-foreground">{p.defaultDuration}s</span>
+                  <span className="text-[11px] font-mono text-muted-foreground">
+                    {p.defaultDuration}s
+                  </span>
                 </div>
                 <h3 className="font-medium text-sm text-foreground leading-snug">{p.name}</h3>
                 <p className="text-xs text-muted-foreground line-clamp-2 mt-1.5">{p.description}</p>
@@ -785,7 +998,9 @@ export function MontagePage() {
             </div>
 
             <div>
-              <label className="text-xs text-muted-foreground mb-1 block">Tópico do Vídeo ou Tese Central</label>
+              <label className="text-xs text-muted-foreground mb-1 block">
+                Tópico do Vídeo ou Tese Central
+              </label>
               <Input
                 value={topicPrompt}
                 onChange={(e) => setTopicPrompt(e.target.value)}
@@ -825,7 +1040,9 @@ export function MontagePage() {
 
             {/* Presets Rápidos */}
             <div className="space-y-1.5 pt-2 border-t border-border">
-              <span className="text-[11px] text-muted-foreground block">Presets de Demonstração:</span>
+              <span className="text-[11px] text-muted-foreground block">
+                Presets de Demonstração:
+              </span>
               <div className="flex flex-wrap gap-1.5">
                 {[
                   "JARVIS Autonomous Core",
@@ -853,7 +1070,9 @@ export function MontagePage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Sliders className="h-4 w-4 text-primary" />
-                <h3 className="font-semibold text-sm text-foreground">Cortes da Cena ({timeline.cuts.length})</h3>
+                <h3 className="font-semibold text-sm text-foreground">
+                  Cortes da Cena ({timeline.cuts.length})
+                </h3>
               </div>
               <Button size="sm" variant="outline" onClick={handleAddCut} className="gap-1 text-xs">
                 <Plus className="h-3 w-3" /> Adicionar Cena
@@ -1008,8 +1227,8 @@ export function MontagePage() {
                             job.status === "ready"
                               ? "default"
                               : job.status === "failed"
-                              ? "destructive"
-                              : "secondary"
+                                ? "destructive"
+                                : "secondary"
                           }
                           className="text-[10px]"
                         >

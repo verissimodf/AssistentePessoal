@@ -17,9 +17,12 @@ const YELLOW = "\x1b[33m";
 const RESET = "\x1b[0m";
 
 const apiPort = process.env.JARVIS_PORT || process.env.PORT || "7777";
-const panelPort = process.env.PANEL_PORT || (process.env.NODE_ENV === "production" ? "8090" : "8080");
+const panelPort =
+  process.env.PANEL_PORT || (process.env.NODE_ENV === "production" ? "8090" : "8080");
 
-console.log(`${YELLOW}[boot] Iniciando ecossistema JARVIS (Backend :${apiPort} + Painel :${panelPort})...${RESET}`);
+console.log(
+  `${YELLOW}[boot] Iniciando ecossistema JARVIS (Backend :${apiPort} + Painel :${panelPort})...${RESET}`,
+);
 
 let isShuttingDown = false;
 
@@ -75,8 +78,10 @@ function shutdown() {
 
   try {
     if (isWin) {
-      if (serverProc.pid) spawn("taskkill", ["/F", "/T", "/PID", String(serverProc.pid)], { stdio: "ignore" });
-      if (clientProc.pid) spawn("taskkill", ["/F", "/T", "/PID", String(clientProc.pid)], { stdio: "ignore" });
+      if (serverProc.pid)
+        spawn("taskkill", ["/F", "/T", "/PID", String(serverProc.pid)], { stdio: "ignore" });
+      if (clientProc.pid)
+        spawn("taskkill", ["/F", "/T", "/PID", String(clientProc.pid)], { stdio: "ignore" });
     } else {
       serverProc.kill("SIGTERM");
       clientProc.kill("SIGTERM");

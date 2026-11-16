@@ -133,7 +133,7 @@ test("montage: geração automática de timeline a partir de tópico", () => {
   assert.ok(generated.cuts.length >= 3);
   assert.ok(
     generated.cuts[0].text.includes("Zero-Trust"),
-    "o primeiro corte deve incorporar o tópico fornecido"
+    "o primeiro corte deve incorporar o tópico fornecido",
   );
 });
 
@@ -202,7 +202,7 @@ test("montage: execução de ferramentas via callTool e verificação de escopos
   const timelineJson = await callTool(
     "montage_generate_timeline",
     { topic: "Deploy em Produção", pipelineId: "screen-demo", durationSeconds: 25 },
-    { principal: ADMIN }
+    { principal: ADMIN },
   );
   const timeline = JSON.parse(timelineJson);
   assert.equal(timeline.pipelineId, "screen-demo");
@@ -216,11 +216,11 @@ test("montage: execução de ferramentas via callTool e verificação de escopos
   const renderRes = await callTool(
     "montage_render_video",
     { timeline, pipelineId: "screen-demo", title: "Vídeo de Produção" },
-    { principal: ADMIN }
+    { principal: ADMIN },
   );
   assert.ok(
     renderRes.includes("enfileirada com sucesso"),
-    "deve retornar mensagem de sucesso com ID"
+    "deve retornar mensagem de sucesso com ID",
   );
 
   setMontageRenderer(null);

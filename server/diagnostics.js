@@ -544,6 +544,27 @@ export const TOOL_META = {
     limites: ["Isolamento rigoroso por adminId em ownership."],
     testes: ["tests/montage.test.mjs"],
   },
+  money_dispatch_command: {
+    nome: "Despacho de comandos estruturados (MoneyPrinterTurbo)",
+    portao: "Escopo media:generate (money_dispatch_command); parâmetros restritos.",
+    deps: "Worker FastAPI/Docker MoneyPrinterTurbo com fallback determinístico.",
+    limites: ["Comandos limitados e caminhos de host estritamente protegidos."],
+    testes: ["tests/moneyprinter.test.mjs"],
+  },
+  money_get_status: {
+    nome: "Consulta de status de tarefa (MoneyPrinterTurbo)",
+    portao: "Escopo media:read (money_get_status); isolamento por adminId.",
+    deps: "Fila de tarefas ativas de renderização.",
+    limites: ["Somente tarefas pertencentes ao proprietário."],
+    testes: ["tests/moneyprinter.test.mjs"],
+  },
+  money_list_artifacts: {
+    nome: "Listagem de artefatos de vídeo (MoneyPrinterTurbo)",
+    portao: "Escopo media:read (money_list_artifacts); isolamento de mídia.",
+    deps: "Diretório padrão determinado em storage.",
+    limites: ["Artefatos restritos ao escopo do administrador autenticado."],
+    testes: ["tests/moneyprinter.test.mjs"],
+  },
 };
 
 export const PROVIDER_NOMES = {

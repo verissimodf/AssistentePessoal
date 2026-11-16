@@ -8,7 +8,10 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
-const LIB = join(RAIZ, "scripts", "lib", "exit-reporter.sh");
+const LIB = join(RAIZ, "scripts", "lib", "exit-reporter.sh").replace(/\\/g, "/");
+
+const bashCheck = spawnSync("bash", ["-c", "exit 0"], { encoding: "utf8" });
+const isBashAvailable = bashCheck.status === 0;
 
 /** Executa a função com filhos de teste e devolve stderr + status. */
 function executar(script) {
@@ -16,7 +19,7 @@ function executar(script) {
   return { stderr: r.stderr, stdout: r.stdout, status: r.status };
 }
 
-test("reporta o índice e o status do componente que terminou", () => {
+test("reporta o índice e o status do componente que terminou", { skip: !isBashAvailable && "bash não disponível/funcional no host" }, () => {
   const { stderr, status } = executar(`
     sleep 2 & p1=$!
     (sleep 0.3; exit 0) & p2=$!
@@ -28,7 +31,7 @@ test("reporta o índice e o status do componente que terminou", () => {
   assert.match(stderr, /Docker reiniciar/);
 });
 
-test("propaga status de falha do filho", () => {
+test("propaga status de falha do filho", { skip: !isBashAvailable && "bash não disponível/funcional no host" }, () => {
   const { stderr, status } = executar(`
     sleep 2 & p1=$!
     (sleep 0.3; exit 3) & p2=$!
@@ -39,7 +42,7 @@ test("propaga status de falha do filho", () => {
   assert.match(stderr, /status=3/);
 });
 
-test("distingue término normal, encerramento solicitado e falha", () => {
+test("distingue término normal, encerramento solicitado e falha", { skip: !isBashAvailable && "bash não disponível/funcional no host" }, () => {
   const casos = [
     ["0", /término normal/],
     ["143", /encerramento solicitado \(SIGTERM\)/],
@@ -59,7 +62,7 @@ test("distingue término normal, encerramento solicitado e falha", () => {
   }
 });
 
-test("não falha quando o bash não suporta wait -n -p", () => {
+test("não falha quando o bash não suporta wait -n -p", { skip: !isBashAvailable && "bash não disponível/funcional no host" }, () => {
   // Simula a ausência do recurso forçando a variável de decisão usada pela função.
   const { stderr, status } = executar(`
     EXIT_REPORTER_FORCE_FALLBACK=1

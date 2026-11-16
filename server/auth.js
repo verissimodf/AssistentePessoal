@@ -195,6 +195,10 @@ export const TOOL_SCOPES = {
   montage_list_pipelines: "media:read",
   montage_generate_timeline: "media:generate",
   montage_render_video: "media:generate",
+  // MoneyPrinterTurbo: automação estruturada de vídeo e receita passiva
+  money_dispatch_command: "media:generate",
+  money_get_status: "media:read",
+  money_list_artifacts: "media:read",
 };
 
 /** Loopback sources (all local processes look identical here). */

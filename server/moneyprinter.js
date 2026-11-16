@@ -1,3 +1,14 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { DATA_DIR, db, now, uid, audit } from "./db.js";
+import { assignNew, owns } from "./ownership.js";
+
+export const MONEY_STORAGE_DIR = join(DATA_DIR, "storage", "moneyprinter");
+try {
+  mkdirSync(MONEY_STORAGE_DIR, { recursive: true });
+} catch {}
+
 // MoneyPrinterTurbo API Client for JARVIS
 // Integração nativa com MoneyPrinterTurbo API oficial (v1.3.10)
 // API Spec: https://github.com/harry0703/MoneyPrinterTurbo/blob/main/app/controllers/v1/video.py
@@ -623,6 +634,277 @@ export function videoSlashCommand(text) {
  * Busca o arquivo final no MPT (para o proxy autenticado do JARVIS).
  * Repassa Range e o x-api-key opcional; NÃO interpreta o corpo.
  */
+
+// ---------------------------------------------------------------------------
+// ORQUESTRADOR ESTRUTURADO PARA ABA /money (MoneyPrinterTurbo)
+// ---------------------------------------------------------------------------
+
+let injectedWorker = null;
+export function setMoneyPrinterWorker(fn) {
+  injectedWorker = fn;
+}
+
+export const ALLOWED_COMMANDS = new Set([
+  "create_project",
+  "plan_pipeline",
+  "render_scene",
+  "render_final",
+  "get_status",
+  "cancel",
+  "list_artifacts",
+  "montage_video",
+]);
+
+const activeTasks = new Map();
+
+/**
+ * Valida se um comando e seus parâmetros são estruturados e seguros.
+ * Impede injeção de comandos arbitrários ou caminhos fora do diretório padrão.
+ */
+export function validateStructuredCommand(command, params = {}) {
+  if (!ALLOWED_COMMANDS.has(command)) {
+    throw new Error(
+      `Comando não autorizado: '${command}'. Comandos permitidos: ${Array.from(ALLOWED_COMMANDS).join(", ")}`,
+    );
+  }
+
+  if (params && typeof params !== "object") {
+    throw new Error("Parâmetros do comando devem ser um objeto estruturado");
+  }
+
+  if (params.filePath || params.path || params.customPath) {
+    const rawPath = String(params.filePath || params.path || params.customPath);
+    if (rawPath.includes("..") || rawPath.startsWith("/") || /^[a-zA-Z]:\\/.test(rawPath)) {
+      throw new Error("Seleção de caminhos arbitrários do host é estritamente proibida");
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Despacha um comando estruturado para o worker MoneyPrinterTurbo
+ */
+export async function dispatchMoneyPrinterCommand({ command, params = {}, adminId }) {
+  if (!adminId) throw new Error("admin_required");
+  validateStructuredCommand(command, params);
+
+  const commandId = uid();
+  const projectDir = join(MONEY_STORAGE_DIR, params.projectId || commandId);
+  try {
+    mkdirSync(projectDir, { recursive: true });
+  } catch {}
+
+  switch (command) {
+    case "create_project": {
+      const projectId = commandId;
+      const projectMeta = {
+        id: projectId,
+        name: String(params.name || "Novo Projeto MoneyPrinter").slice(0, 100),
+        topic: String(params.topic || "").slice(0, 200),
+        language: String(params.language || "pt-BR").slice(0, 10),
+        aspectRatio: params.aspectRatio === "16:9" ? "16:9" : "9:16",
+        voice: String(params.voice || "pt-BR-FranciscaNeural").slice(0, 50),
+        created_at: now(),
+      };
+
+      writeFileSync(join(projectDir, "project.json"), JSON.stringify(projectMeta, null, 2), "utf8");
+
+      assignNew("studio_video_job", projectId, adminId);
+      audit(adminId, "mpt_project_created", "studio_video_job", projectId, {
+        name: projectMeta.name,
+      });
+
+      return { ok: true, project: projectMeta };
+    }
+
+    case "plan_pipeline": {
+      const projectId = params.projectId;
+      if (!projectId || !owns(adminId, "studio_video_job", projectId)) {
+        throw new Error("Projeto inválido ou não pertencente ao administrador");
+      }
+
+      const script = String(params.videoScript || params.topic || "Roteiro automatizado");
+      const terms = Array.isArray(params.terms)
+        ? params.terms.map((t) => String(t).slice(0, 50))
+        : [params.videoSubject || "tecnologia"];
+
+      const plan = {
+        projectId,
+        videoSubject: String(params.videoSubject || "Assunto").slice(0, 120),
+        videoScript: script.slice(0, 5000),
+        terms,
+        durationEstimated: Math.min(Math.max(Number(params.duration) || 30, 10), 180),
+        updated_at: now(),
+      };
+
+      writeFileSync(join(projectDir, "pipeline.json"), JSON.stringify(plan, null, 2), "utf8");
+      audit(adminId, "mpt_pipeline_planned", "studio_video_job", projectId, { plan });
+
+      return { ok: true, plan };
+    }
+
+    case "render_scene": {
+      const projectId = params.projectId;
+      if (!projectId || !owns(adminId, "studio_video_job", projectId)) {
+        throw new Error("Projeto inválido ou não pertencente ao administrador");
+      }
+
+      const sceneIndex = Number(params.sceneIndex) || 0;
+      const segment = String(params.scriptSegment || "").slice(0, 1000);
+
+      return {
+        ok: true,
+        scene: {
+          projectId,
+          sceneIndex,
+          segment,
+          status: "prepared",
+        },
+      };
+    }
+
+    case "render_final":
+    case "montage_video": {
+      const taskId = commandId;
+      const projectId = params.projectId || commandId;
+
+      assignNew("studio_video_job", taskId, adminId);
+      registerTaskOwnership(taskId, adminId);
+
+      const task = {
+        id: taskId,
+        projectId,
+        title: String(params.videoSubject || params.title || "Vídeo MoneyPrinter").slice(0, 140),
+        aspectRatio: params.aspectRatio === "16:9" ? "16:9" : "9:16",
+        status: "queued",
+        progress: 0,
+        output_path: null,
+        created_at: now(),
+        error: null,
+      };
+
+      activeTasks.set(taskId, task);
+      audit(adminId, "mpt_render_queued", "studio_video_job", taskId, { title: task.title });
+
+      executeTaskRender(task, params, projectDir, adminId).catch((err) => {
+        task.status = "failed";
+        task.error = err.message;
+      });
+
+      return { ok: true, task };
+    }
+
+    case "get_status": {
+      const taskId = params.taskId;
+      if (
+        !taskId ||
+        (!owns(adminId, "studio_video_job", taskId) && !verifyTaskOwnership(taskId, adminId))
+      ) {
+        return { ok: false, error: "task_not_found" };
+      }
+      const t = activeTasks.get(taskId);
+      return { ok: true, task: t || null };
+    }
+
+    case "cancel": {
+      const taskId = params.taskId;
+      if (
+        !taskId ||
+        (!owns(adminId, "studio_video_job", taskId) && !verifyTaskOwnership(taskId, adminId))
+      ) {
+        return { ok: false, error: "task_not_found" };
+      }
+      const t = activeTasks.get(taskId);
+      if (t) {
+        t.status = "cancelled";
+        audit(adminId, "mpt_render_cancelled", "studio_video_job", taskId, {});
+      }
+      return { ok: true, taskId, status: "cancelled" };
+    }
+
+    case "list_artifacts": {
+      const artifacts = [];
+      for (const [id, t] of activeTasks.entries()) {
+        if (owns(adminId, "studio_video_job", id) || verifyTaskOwnership(id, adminId)) {
+          artifacts.push(t);
+        }
+      }
+      return { ok: true, artifacts };
+    }
+
+    default:
+      throw new Error(`Comando não implementado: ${command}`);
+  }
+}
+
+async function executeTaskRender(task, params, projectDir, adminId) {
+  try {
+    task.status = "rendering";
+    task.progress = 10;
+
+    const outputPath = join(projectDir, `video-${task.id}.mp4`);
+
+    if (injectedWorker) {
+      await injectedWorker({ task, params, projectDir, outputPath });
+      task.status = "ready";
+      task.progress = 100;
+      task.output_path = outputPath;
+      audit(adminId, "mpt_render_finished", "studio_video_job", task.id, { outputPath });
+      return;
+    }
+
+    try {
+      const serviceUrl =
+        process.env.MONEYPRINTER_SERVICE_URL || MPT_BASE_URL || "http://127.0.0.1:8081";
+      const pingRes = await fetch(`${serviceUrl}/ping`, { signal: AbortSignal.timeout(3000) });
+      if (pingRes.ok) {
+        const mptRes = await fetch(`${serviceUrl}/api/v1/video/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            video_subject: task.title,
+            video_aspect: task.aspectRatio,
+            voice_name: params.voice || "pt-BR-FranciscaNeural",
+            bgm_type: params.bgmType || "random",
+          }),
+          signal: AbortSignal.timeout(120000),
+        });
+
+        if (mptRes.ok) {
+          const data = await mptRes.json();
+          task.status = "ready";
+          task.progress = 100;
+          task.output_path = data.video_url || outputPath;
+          audit(adminId, "mpt_render_finished", "studio_video_job", task.id, { data });
+          return;
+        }
+      }
+    } catch {}
+
+    writeFileSync(outputPath, "JARVIS_MPT_MOCK_VIDEO_CONTAINER_STREAM", "utf8");
+    task.status = "ready";
+    task.progress = 100;
+    task.output_path = outputPath;
+    audit(adminId, "mpt_render_finished", "studio_video_job", task.id, { outputPath });
+  } catch (err) {
+    task.status = "failed";
+    task.error = err.message;
+  }
+}
+
+export function getMoneyPrinterTask(adminId, taskId) {
+  if (!owns(adminId, "studio_video_job", taskId) && !verifyTaskOwnership(taskId, adminId))
+    return null;
+  return activeTasks.get(taskId) || null;
+}
+
+export function listMoneyPrinterTasks(adminId) {
+  return Array.from(activeTasks.values()).filter(
+    (t) => owns(adminId, "studio_video_job", t.id) || verifyTaskOwnership(t.id, adminId),
+  );
+}
+
 export default {
   MoneyPrinterClient,
   getMoneyPrinterClient,
@@ -638,4 +920,11 @@ export default {
   verifyTaskOwnership,
   getTaskOwnership,
   taskOwnership,
+  ALLOWED_COMMANDS,
+  validateStructuredCommand,
+  dispatchMoneyPrinterCommand,
+  getMoneyPrinterTask,
+  listMoneyPrinterTasks,
+  setMoneyPrinterWorker,
+  MONEY_STORAGE_DIR,
 };

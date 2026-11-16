@@ -22,6 +22,7 @@ import { Route as IntegrationsRouteImport } from './routes/integrations'
 import { Route as KnowledgeRouteImport } from './routes/knowledge'
 import { Route as LearningRouteImport } from './routes/learning'
 import { Route as MemoriaRouteImport } from './routes/memoria'
+import { Route as MoneyRouteImport } from './routes/money'
 import { Route as MontageRouteImport } from './routes/montage'
 import { Route as MultimodalRouteImport } from './routes/multimodal'
 import { Route as PoliciesRouteImport } from './routes/policies'
@@ -99,6 +100,11 @@ const MemoriaRoute = MemoriaRouteImport.update({
   path: '/memoria',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MoneyRoute = MoneyRouteImport.update({
+  id: '/money',
+  path: '/money',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MontageRoute = MontageRouteImport.update({
   id: '/montage',
   path: '/montage',
@@ -169,6 +175,7 @@ export interface FileRoutesByFullPath {
   '/knowledge': typeof KnowledgeRoute
   '/learning': typeof LearningRoute
   '/memoria': typeof MemoriaRoute
+  '/money': typeof MoneyRoute
   '/montage': typeof MontageRoute
   '/multimodal': typeof MultimodalRoute
   '/policies': typeof PoliciesRoute
@@ -195,6 +202,7 @@ export interface FileRoutesByTo {
   '/knowledge': typeof KnowledgeRoute
   '/learning': typeof LearningRoute
   '/memoria': typeof MemoriaRoute
+  '/money': typeof MoneyRoute
   '/montage': typeof MontageRoute
   '/multimodal': typeof MultimodalRoute
   '/policies': typeof PoliciesRoute
@@ -222,6 +230,7 @@ export interface FileRoutesById {
   '/knowledge': typeof KnowledgeRoute
   '/learning': typeof LearningRoute
   '/memoria': typeof MemoriaRoute
+  '/money': typeof MoneyRoute
   '/montage': typeof MontageRoute
   '/multimodal': typeof MultimodalRoute
   '/policies': typeof PoliciesRoute
@@ -250,6 +259,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/learning'
     | '/memoria'
+    | '/money'
     | '/montage'
     | '/multimodal'
     | '/policies'
@@ -276,6 +286,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/learning'
     | '/memoria'
+    | '/money'
     | '/montage'
     | '/multimodal'
     | '/policies'
@@ -302,6 +313,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/learning'
     | '/memoria'
+    | '/money'
     | '/montage'
     | '/multimodal'
     | '/policies'
@@ -329,6 +341,7 @@ export interface RootRouteChildren {
   KnowledgeRoute: typeof KnowledgeRoute
   LearningRoute: typeof LearningRoute
   MemoriaRoute: typeof MemoriaRoute
+  MoneyRoute: typeof MoneyRoute
   MontageRoute: typeof MontageRoute
   MultimodalRoute: typeof MultimodalRoute
   PoliciesRoute: typeof PoliciesRoute
@@ -435,6 +448,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MemoriaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/money': {
+      id: '/money'
+      path: '/money'
+      fullPath: '/money'
+      preLoaderRoute: typeof MoneyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/montage': {
       id: '/montage'
       path: '/montage'
@@ -529,6 +549,7 @@ const rootRouteChildren: RootRouteChildren = {
   KnowledgeRoute: KnowledgeRoute,
   LearningRoute: LearningRoute,
   MemoriaRoute: MemoriaRoute,
+  MoneyRoute: MoneyRoute,
   MontageRoute: MontageRoute,
   MultimodalRoute: MultimodalRoute,
   PoliciesRoute: PoliciesRoute,

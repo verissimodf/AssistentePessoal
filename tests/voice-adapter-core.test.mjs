@@ -51,8 +51,19 @@ test("amostra não pode escapar do diretório de vozes nem por symlink", async (
     const outside = join(root, "outside.wav");
     await writeFile(outside, Buffer.from("audio"));
     const link = join(voices, "link.wav");
-    await symlink(outside, link);
-    for (const path of [outside, link, `${voices}/../outside.wav`]) {
+    let hasSymlink = true;
+    try {
+      await symlink(outside, link);
+    } catch (e) {
+      if (process.platform === "win32" && (e.code === "EPERM" || e.code === "ENOTSUP")) {
+        hasSymlink = false;
+      } else {
+        throw e;
+      }
+    }
+    const pathsToTest = [outside, `${voices}/../outside.wav`];
+    if (hasSymlink) pathsToTest.push(link);
+    for (const path of pathsToTest) {
       await assert.rejects(
         prepareXttsRequest({ text: "Teste", speaker_wav: path }, { ...common, dataDir: root }),
         (error) => error instanceof AdapterRequestError && error.code === "invalid_voice_sample",

@@ -4,6 +4,9 @@
   "private": true,
   "sideEffects": false,
   "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "scripts": {
     "boot": "node scripts/boot.mjs",
     "stop": "node scripts/stop-services.mjs",

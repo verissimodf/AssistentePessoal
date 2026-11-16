@@ -380,6 +380,21 @@ export const TOOL_DEFS = {
       "Enfileira a renderização determinística de um vídeo OpenMontage a partir de uma timeline estruturada de cenas.",
     params: { timeline: "object", pipelineId: "string", title: "string" },
   },
+  money_dispatch_command: {
+    description:
+      "Despacha um comando estruturado para o worker MoneyPrinterTurbo (create_project, plan_pipeline, render_final, etc.).",
+    params: { command: "string", params: "object" },
+  },
+  money_get_status: {
+    description:
+      "Consulta o status e o progresso de uma tarefa de renderização do MoneyPrinterTurbo.",
+    params: { taskId: "string" },
+  },
+  money_list_artifacts: {
+    description:
+      "Lista os artefatos de vídeo e áudio gerados pelo MoneyPrinterTurbo pertencentes ao administrador.",
+    params: {},
+  },
 };
 // Alias exposed in the panel
 TOOL_DEFS.read_calendar.params = {};
@@ -2379,6 +2394,28 @@ export async function callTool(name, input, ctx) {
       } catch (e) {
         return `Erro ao enfileirar renderização OpenMontage: ${e.message}`;
       }
+    }
+    case "money_dispatch_command": {
+      const { dispatchMoneyPrinterCommand } = await import("./moneyprinter.js");
+      try {
+        const res = await dispatchMoneyPrinterCommand({
+          command: input.command,
+          params: input.params,
+          adminId,
+        });
+        return JSON.stringify(res, null, 2);
+      } catch (e) {
+        return `Erro ao executar comando MoneyPrinter: ${e.message}`;
+      }
+    }
+    case "money_get_status": {
+      const { getMoneyPrinterTask } = await import("./moneyprinter.js");
+      const task = getMoneyPrinterTask(adminId, input.taskId);
+      return JSON.stringify(task || { error: "not_found" }, null, 2);
+    }
+    case "money_list_artifacts": {
+      const { listMoneyPrinterTasks } = await import("./moneyprinter.js");
+      return JSON.stringify(listMoneyPrinterTasks(adminId), null, 2);
     }
     default:
       return `Ferramenta desconhecida: ${name}`;

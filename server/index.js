@@ -1079,6 +1079,45 @@ route("POST", "/api/montage/render", "media:generate", async ({ principal, body 
   return { job };
 });
 
+// MoneyPrinterTurbo: automação estruturada de vídeo e receita passiva
+route("POST", "/api/money/command", "media:generate", async ({ principal, body }) => {
+  const { dispatchMoneyPrinterCommand } = await import("./moneyprinter.js");
+  const adminId = me(principal);
+  const result = await dispatchMoneyPrinterCommand({
+    command: body?.command,
+    params: body?.params || {},
+    adminId,
+  });
+  return result;
+});
+
+route("GET", "/api/money/status/:id", "media:read", async ({ params, principal }) => {
+  const { getMoneyPrinterTask } = await import("./moneyprinter.js");
+  const task = getMoneyPrinterTask(me(principal), params.id);
+  if (!task) notFound();
+  return { task };
+});
+
+route("GET", "/api/money/artifacts", "media:read", async ({ principal }) => {
+  const { listMoneyPrinterTasks } = await import("./moneyprinter.js");
+  return { artifacts: listMoneyPrinterTasks(me(principal)) };
+});
+
+route("GET", "/api/money/health", "media:read", async () => {
+  const { MPT_SERVICE_URL } = await import("./moneyprinter.js");
+  try {
+    const res = await fetch(`${MPT_SERVICE_URL}/ping`, { signal: AbortSignal.timeout(2000) });
+    return { ok: true, workerOnline: res.ok, endpoint: MPT_SERVICE_URL };
+  } catch {
+    return {
+      ok: true,
+      workerOnline: false,
+      endpoint: MPT_SERVICE_URL,
+      fallback: "deterministic_local_mock",
+    };
+  }
+});
+
 route("GET", "/api/social/catalog", "media:read", ({ principal }) => ({
   providers: listSocialCatalog(me(principal)),
 }));

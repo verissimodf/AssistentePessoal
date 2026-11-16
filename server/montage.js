@@ -6,13 +6,7 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-  statSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { DATA_DIR, db, now, uid, audit } from "./db.js";
@@ -47,13 +41,7 @@ export const MONTAGE_PIPELINES = {
       highlight: "#38bdf8",
       border: "#1e293b",
     },
-    allowedCuts: [
-      "hero_title",
-      "terminal_scene",
-      "callout",
-      "screenshot_scene",
-      "progress_bar",
-    ],
+    allowedCuts: ["hero_title", "terminal_scene", "callout", "screenshot_scene", "progress_bar"],
     sampleCuts: [
       {
         id: "intro-title",
@@ -126,14 +114,7 @@ export const MONTAGE_PIPELINES = {
       highlight: "#a855f7",
       border: "#1f2937",
     },
-    allowedCuts: [
-      "hero_title",
-      "callout",
-      "comparison",
-      "progress_bar",
-      "kpi_grid",
-      "bar_chart",
-    ],
+    allowedCuts: ["hero_title", "callout", "comparison", "progress_bar", "kpi_grid", "bar_chart"],
     sampleCuts: [
       {
         id: "hook",
@@ -268,13 +249,7 @@ export const MONTAGE_PIPELINES = {
       highlight: "#0284c7",
       border: "#1e293b",
     },
-    allowedCuts: [
-      "hero_title",
-      "text_card",
-      "stat_card",
-      "callout",
-      "comparison",
-    ],
+    allowedCuts: ["hero_title", "text_card", "stat_card", "callout", "comparison"],
     sampleCuts: [
       {
         id: "doc-title",
@@ -716,17 +691,8 @@ async function executeMontageRender(job, props, jobDir, adminId) {
       if (hasAssetsTable) {
         db.prepare(
           `INSERT INTO studio_assets (id, job_id, kind, name, mime, bytes, width, height, sha256, created_at)
-           VALUES (?, ?, 'video', ?, 'video/mp4', ?, ?, ?, ?, ?)`
-        ).run(
-          assetId,
-          job.id,
-          `${job.title}.mp4`,
-          stat.size,
-          width,
-          height,
-          hash,
-          now()
-        );
+           VALUES (?, ?, 'video', ?, 'video/mp4', ?, ?, ?, ?, ?)`,
+        ).run(assetId, job.id, `${job.title}.mp4`, stat.size, width, height, hash, now());
         assignNew("studio_asset", assetId, adminId);
         job.asset_id = assetId;
       }
