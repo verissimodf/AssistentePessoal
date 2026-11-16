@@ -4,16 +4,16 @@
 > **A seção abaixo é a vigente.** As seções seguintes são registro histórico de releases
 > anteriores (1.10.0, 1.8.1, P0.3) e não devem ser usadas como estado atual.
 
-## Release atual — 1.12.0 (schema 37)
+## Release atual — 1.12.0 (schema 38)
 
 | Item | Valor |
 | --- | --- |
 | Versão | `1.12.0` (`package.json`, raiz e `server/`) |
-| Esquema | `37` (`PRAGMA user_version`) — migrações **v29–v37** |
+| Esquema | `38` (`PRAGMA user_version`) — migrações **v29–v38** |
 | Branch de release | `main` (tag anotada `v1.12.0`) |
 | Imagem | `assistente-pessoal:1.12.0` (rollback disponível em `1.9.2`) |
 | Build args | `BUILD_VERSION`, `BUILD_COMMIT`, `BUILD_COMMIT_STATUS`, `SCHEMA_VERSION`, `BUILD_TIME`, `RELEASE_BUILD=1` |
-| Runtime | Node.js `22.22-bookworm-slim` (`engines: node >= 22.13.0`) |
+| Runtime | Node.js `22-bookworm-slim` (`engines: node >= 22.23.4`) |
 | Compose | `docker-compose.yml`, serviço `assistente`, sem `ports:` (ingresso só pelo `nginx-app`) |
 | CI | `.github/workflows/ci.yml` — gitleaks, testes (ubuntu + windows), container e fluxo autenticado |
 

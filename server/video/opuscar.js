@@ -293,50 +293,29 @@ async function executeRenderJob(job, qmap, jobDir, adminId) {
       return;
     }
 
-    // Pipeline Real: Headless frame capture + FFmpeg muxing
-    const framesDir = join(jobDir, "frames");
-    mkdirSync(framesDir, { recursive: true });
+    const opuscarWorkerUrl = process.env.OPUSCAR_WORKER_URL;
+    if (opuscarWorkerUrl) {
+      job.progress = 30;
+      const res = await fetch(`${opuscarWorkerUrl}/render`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qmap, jobDir, outputPath }),
+        signal: AbortSignal.timeout(180_000),
+      });
+      if (!res.ok) {
+        throw new Error(`Worker Opuscar falhou com status ${res.status}`);
+      }
+      job.status = "ready";
+      job.progress = 100;
+      job.output_path = outputPath;
+      audit(adminId, "opuscar_film_rendered", "studio_video_job", job.id, { outputPath });
+      return;
+    }
 
-    // Em produção sem injectedRenderer, gera o vídeo determinístico via FFmpeg lavfi se Playwright não estiver em uso
-    const fps = qmap.meta.fps;
-    const duration = qmap.meta.duration;
-    const width = qmap.meta.width;
-    const height = qmap.meta.height;
-
-    // Gera MP4 real H.264 / AAC normalizado
-    await execFileAsync(
-      "ffmpeg",
-      [
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        `color=c=0x0a0a0c:s=${width}x${height}:d=${duration}:r=${fps}`,
-        "-f",
-        "lavfi",
-        "-i",
-        `sine=frequency=220:duration=${duration}`,
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-af",
-        "loudnorm=I=-14:LRA=11:TP=-1.5",
-        outputPath,
-      ],
-      { timeout: 120_000 },
+    // Fail-closed: sem motor de captura de frames Lemo-Opuscar configurado, nunca gera falso sucesso
+    throw new Error(
+      "opuscar_renderer_unconfigured: motor de captura de frames Lemo-Opuscar não configurado no host. Configure OPUSCAR_WORKER_URL para renderizar em produção.",
     );
-
-    job.status = "ready";
-    job.progress = 100;
-    job.output_path = outputPath;
-    audit(adminId, "opuscar_film_rendered", "opuscar_job", job.id, { outputPath });
   } catch (err) {
     job.status = "failed";
     job.error = err.message;

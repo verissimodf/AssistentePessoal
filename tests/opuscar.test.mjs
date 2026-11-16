@@ -143,3 +143,24 @@ test("opuscar: execução de ferramentas via callTool (opuscar_list_styles e opu
 
   setOpuscarRenderer(null);
 });
+
+test("opuscar: fail-closed na ausência de renderizador real configurado (A-04)", async () => {
+  setOpuscarRenderer(null);
+  delete process.env.OPUSCAR_WORKER_URL;
+
+  const job = await createOpuscarFilm({
+    qmap: {
+      meta: { title: "Filme Sem Renderer", duration: 10, style: "dark-documentary" },
+      subtitles: [],
+    },
+    code: "<canvas></canvas>",
+    adminId: ADMIN.adminId,
+  });
+
+  // Aguarda tentativa de renderização assíncrona
+  await new Promise((r) => setTimeout(r, 100));
+
+  const fetched = getOpuscarJob(job.id, ADMIN.adminId);
+  assert.equal(fetched.status, "failed", "deve falhar e não fingir sucesso com tela monocromática");
+  assert.match(fetched.error, /opuscar_renderer_unconfigured/);
+});

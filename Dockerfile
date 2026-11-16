@@ -4,7 +4,7 @@
 # sem publicar portas no host e sem vincular a 0.0.0.0 (a entrada descobre o IP do container).
 
 # ---------- build ----------
-FROM node:22.22-bookworm-slim AS build
+FROM node:22-bookworm-slim AS build
 WORKDIR /app
 
 # Painel: instalação reprodutível a partir do lockfile versionado.
@@ -54,7 +54,7 @@ LABEL org.opencontainers.image.revision="$BUILD_COMMIT" \
 RUN NITRO_PRESET=node-server npm run build
 
 # ---------- runtime ----------
-FROM node:22.22-bookworm-slim AS runtime
+FROM node:22-bookworm-slim AS runtime
 # Metadados de build na imagem FINAL (P0.3): o escopo de um `ARG` não atravessa um `FROM`, por
 # isso os ARGs são re-declarados aqui e o ficheiro gerado no estágio de build é copiado. Sem
 # estas linhas a imagem final reportaria `unknown` ("Não registrado") e não teria o label OCI —

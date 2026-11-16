@@ -289,3 +289,64 @@ test("moneyprinter: ferramentas registradas e execução via callTool", async ()
   const listRes = JSON.parse(listResStr);
   assert.ok(Array.isArray(listRes));
 });
+
+test("moneyprinter: proteção contra path traversal em projectId e ausência de falsos positivos (A-01 e A-02)", async () => {
+  // A-01: Rejeição de traversal em projectId
+  assert.throws(
+    () => validateStructuredCommand("plan_pipeline", { projectId: "../malicious_dir" }),
+    /Identificador de projeto inválido ou malformado/,
+  );
+  assert.throws(
+    () => validateStructuredCommand("render_final", { projectId: "sub/dir" }),
+    /Identificador de projeto inválido ou malformado/,
+  );
+  assert.throws(
+    () => validateStructuredCommand("render_final", { projectId: "sub\\dir" }),
+    /Identificador de projeto inválido ou malformado/,
+  );
+
+  // A-01: Rejeição de render_final com projectId não pertencente ao admin
+  await assert.rejects(
+    async () =>
+      dispatchMoneyPrinterCommand({
+        command: "render_final",
+        params: { projectId: "proj-estranho-nao-existente" },
+        adminId: ADMIN.adminId,
+      }),
+    /Projeto inválido ou não pertencente ao administrador/,
+  );
+
+  // A-02: Quando o serviço MPT está inacessível e não há worker mock, a tarefa DEVE falhar (nunca 'ready')
+  // e NUNCA gerar arquivo de texto fictício .mp4
+  const proj = await dispatchMoneyPrinterCommand({
+    command: "create_project",
+    params: { name: "Projeto Teste Falha" },
+    adminId: ADMIN.adminId,
+  });
+
+  setMoneyPrinterWorker(null); // remove qualquer mock
+
+  const renderRes = await dispatchMoneyPrinterCommand({
+    command: "render_final",
+    params: { projectId: proj.project.id, title: "Render Falha Real" },
+    adminId: ADMIN.adminId,
+  });
+
+  // Aguarda processamento assíncrono falhar
+  let status;
+  for (let i = 0; i < 50; i++) {
+    status = await dispatchMoneyPrinterCommand({
+      command: "get_status",
+      params: { taskId: renderRes.task.id },
+      adminId: ADMIN.adminId,
+    });
+    if (status.task && status.task.status !== "rendering" && status.task.status !== "queued") {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  assert.equal(status.ok, true);
+  assert.equal(status.task.status, "failed", "deve marcar failed quando serviço MPT estiver offline");
+  assert.ok(status.task.error, "deve conter mensagem de erro de renderização");
+});

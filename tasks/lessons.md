@@ -85,14 +85,29 @@
   2. Tratar `EPERM` e `ENOTSUP` de forma resiliente em testes que usam symlinks em plataformas Windows.
   3. Proteger testes que necessitam de interpretador POSIX bash com skip condicional quando não houver ambiente bash funcional no host.
 
-## 10. Gitleaks Exact-Match Allowlist e Formatação Obrigatória pós-Edição nos Testes
-- **Sintoma:** CI falhando no job `Secret scan (gitleaks)` com violação de `generic-api-key` em arquivo de teste e no job `Lint do painel` com dezenas de erros de `prettier/prettier`.
-- **Causa Raiz:**
-  1. O arquivo `.gitleaks.toml` possui allowlist baseada em regexes de strings exatas (`senha-muito-forte-1`, etc.). O uso de fixtures com sufixos diferentes (ex.: `senha-muito-forte-mpt1`) aciona a detecção de segredos mesmo em arquivos sob `tests/`.
-  2. Arquivos de testes editados manualmente sem execução de `npx eslint --fix` acumulam divergências de formatação Prettier que bloqueiam os jobs de CI nos runners Ubuntu e Windows.
+## 11. Validação de Entrada e Confinamento de Diretórios em Módulos de Mídia (A-01)
+- **Sintoma:** Possibilidade de criação de diretórios arbitrários fora de `data/moneyprinter/` via injeção de path traversal (`..`, `/`, `\`) no parâmetro `projectId`.
+- **Causa Raiz:** O sanitizador `validateStructuredCommand` validava parâmetros como `path` e `customPath`, mas omitia a chave `projectId`, e `dispatchMoneyPrinterCommand` chamava `mkdirSync` antes de checar ownership com `owns()`.
 - **Regra de Prevenção:**
-  1. Em fixtures de testes unitários que simulam senhas e tokens para o backend, reutilizar estritamente os literais já aprovados na allowlist de `.gitleaks.toml` (ex.: `senha-muito-forte-1`).
-  2. Sempre executar `npx eslint --fix <arquivos>` e validar com `npm run lint` antes de realizar commits que toquem testes ou código fonte.
+  1. Qualquer parâmetro que participe da composição de caminhos de arquivos (`join(...)`) deve ser validado com regex estrito (ex.: `^[a-zA-Z0-9_-]{1,64}$`) e sanitizado contra metacaracteres e sequências `..`.
+  2. Validações de controle de acesso e ownership (`owns(adminId, ...)`) devem ser executadas **antes** de qualquer operação de I/O em disco ou criação de diretórios.
+
+## 12. Princípio Fail-Closed em Motores de Vídeo e Renderizadores (A-02, A-03, A-04)
+- **Sintoma:** Em caso de indisponibilidade de serviços externos ou dependências de compilação de vídeo (como MoneyPrinterTurbo offline ou ausência de renderizador Remotion/Opuscar), o sistema gerava arquivos de texto renomeados para `.mp4` ou FFmpeg com telas estáticas e tons senoidais, marcando o job como `ready`.
+- **Causa Raiz:** Fallbacks sintéticos concebidos para testes rápidos vazaram para a lógica padrão de produção, gerando falsos positivos e corrompendo a integridade dos artefatos entregues ao usuário.
+- **Regra de Prevenção:**
+  1. O sistema deve operar sob **Fail-Closed**: se o motor de renderização real não estiver instalado, acessível ou configurado (via URL de worker ou binário validado), o job deve transitar para `failed` com código de erro explícito (`renderer_unconfigured`).
+  2. Falsos sucessos nunca devem mascarar falhas de infraestrutura.
+
+## 13. Adaptadores de E-mail de Produção e Proteção de Segredos (A-05)
+- **Sintoma:** Uso de transporte mock sintético por padrão em ambientes de produção mascara a ausência de conectividade real e impossibilita o envio/recebimento efetivo de e-mails corporativos.
+- **Causa Raiz:** O seam de transporte foi projetado de forma agnóstica, porém faltava a integração nativa com o ecossistema Cloudflare / Mailflare e o domínio corporativo `laytechc.com.br`.
+- **Regra de Prevenção:**
+  1. Adaptadores de transporte real (como `mail-cloudflare.js`) devem implementar estritamente o contrato (`list`, `read`, `search`, `send`, `verify`) com injeção de cliente HTTP para testes 100% offline.
+  2. Tokens de runtime (`CF_TOKEN`) e credenciais de deployment nunca devem ser impressos em logs, embutidos em mensagens de erro ou commitados no repositório.
+  3. Sanitização contra prompt injection e neutralização de HTML executável devem sempre ser aplicadas pelo core (`mail.js`), independente do provedor upstream.
+
+
 
 
 

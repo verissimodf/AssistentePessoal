@@ -20,7 +20,7 @@
 import { neutralizePromptData, stripHiddenUnicode } from "./text-normalize.js";
 
 /** Account kinds supported by the current connectors. */
-export const ACCOUNT_TYPES = ["gmail", "outlook"];
+export const ACCOUNT_TYPES = ["gmail", "outlook", "cloudflare"];
 
 /** Connection states surfaced to the UI (F4.5). */
 export const CONNECTION_STATES = ["connected", "error", "reconnect"];
@@ -248,7 +248,7 @@ export function redactAccount(account = {}) {
     type: account.type ?? null,
     enabled: !!account.enabled,
     user: masked,
-    hasPassword: !!account.appPassword,
+    hasPassword: !!(account.appPassword || account.apiKey || account.token),
     state: account.state ?? "error",
   };
 }
@@ -471,7 +471,8 @@ export function createMailService({
      */
     async testConnection(adminId, accountId) {
       const account = requireAccount(adminId, accountId);
-      if (!account.user || !account.appPassword) throw new MailError(400, "incomplete_config");
+      if (!account.user || (!account.appPassword && !account.apiKey && !account.token))
+        throw new MailError(400, "incomplete_config");
       const mode = typeof transport.kind === "string" ? transport.kind : "unknown";
       const channel = (r) => {
         if (r?.ok) return { ok: true, state: "connected", reason: null };
@@ -496,6 +497,14 @@ export function createMailService({
           Promise.resolve().then(() => transport.verify(account)),
           cfg.verifyTimeoutMs ?? cfg.timeoutMs,
         );
+        if (!raw) {
+          return {
+            account: accountId,
+            mode,
+            imap: { ok: false, state: "unsupported", reason: null },
+            smtp: { ok: false, state: "unsupported", reason: null },
+          };
+        }
         const imap = channel(raw?.imap);
         const smtp = channel(raw?.smtp);
         audit("mail.connection_test", {

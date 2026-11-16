@@ -225,3 +225,28 @@ test("montage: execução de ferramentas via callTool e verificação de escopos
 
   setMontageRenderer(null);
 });
+
+test("montage: fail-closed na ausência de renderizador real configurado (A-03)", async () => {
+  setMontageRenderer(null);
+  delete process.env.MONTAGE_WORKER_URL;
+
+  const timeline = generateMontageTimeline({
+    topic: "Teste Fail-Closed",
+    pipelineId: "screen-demo",
+    durationSeconds: 10,
+  });
+
+  const job = await createMontageRenderJob({
+    timeline,
+    pipelineId: "screen-demo",
+    title: "Job Sem Renderer",
+    adminId: ADMIN.adminId,
+  });
+
+  // Aguarda tentativa de renderização assíncrona
+  await new Promise((r) => setTimeout(r, 100));
+
+  const fetched = getMontageJob(ADMIN.adminId, job.id);
+  assert.equal(fetched.status, "failed", "deve falhar e não fingir sucesso com tela monocromática");
+  assert.match(fetched.error, /openmontage_renderer_unconfigured/);
+});

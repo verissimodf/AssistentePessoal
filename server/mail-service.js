@@ -7,6 +7,7 @@
 // inject a transport without touching routes or tools.
 import { createMailService, settingsAccountResolver } from "./mail.js";
 import { transportFromEnv } from "./mail-imap.js";
+import { createCloudflareMailTransport, cloudflareTransportFromEnv } from "./mail-cloudflare.js";
 import { getSettings } from "./settings.js";
 import { audit } from "./db.js";
 import { createOAuthMailTransport, oauthAccountResolver } from "./oauth.js";
@@ -86,16 +87,35 @@ function build(transport, limits, resolveAccount = settingsAccountResolver(getSe
   });
 }
 
-/** OAuth connections take precedence for the same admin/provider; IMAP/mock remain compatible. */
+/** Cloudflare and OAuth connections take precedence for the same admin/provider; IMAP/mock remain compatible. */
 const defaultTransport = () => {
-  const legacy = transportFromEnv(process.env) ?? createMockTransport();
+  const cfTransport = createCloudflareMailTransport();
+  const legacy =
+    cloudflareTransportFromEnv(process.env) ??
+    transportFromEnv(process.env) ??
+    createMockTransport();
   const oauth = createOAuthMailTransport();
   const dispatch =
     (method) =>
-    (...args) =>
-      args[0]?.oauth ? oauth[method](...args) : legacy[method](...args);
+    (...args) => {
+      if (args[0]?.oauth) return oauth[method](...args);
+      if (args[0]?.type === "cloudflare" || args[0]?.provider === "cloudflare") {
+        return cfTransport[method] ? cfTransport[method](...args) : undefined;
+      }
+      return legacy[method] ? legacy[method](...args) : undefined;
+    };
   const resolveLegacy = settingsAccountResolver(getSettings);
   const resolveAccount = (adminId, accountId) => {
+    if (accountId === "cloudflare") {
+      const saved = resolveLegacy(adminId, "cloudflare");
+      return {
+        type: "cloudflare",
+        enabled: saved?.enabled ?? true,
+        user: saved?.user || process.env.JARVIS_MAIL_FROM || "contato@laytechc.com.br",
+        apiKey: saved?.apiKey || process.env.JARVIS_MAILFLARE_API_KEY || process.env.CF_TOKEN,
+        workerUrl: saved?.workerUrl || process.env.JARVIS_MAILFLARE_URL,
+      };
+    }
     const provider =
       accountId === "gmail" ? "google" : accountId === "outlook" ? "microsoft" : null;
     const connected = provider && oauthAccountResolver(adminId, provider);
@@ -107,6 +127,7 @@ const defaultTransport = () => {
     read: dispatch("read"),
     search: dispatch("search"),
     send: dispatch("send"),
+    verify: dispatch("verify"),
     resolveAccount,
   };
 };

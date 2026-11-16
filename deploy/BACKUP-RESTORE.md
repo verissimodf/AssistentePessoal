@@ -67,7 +67,7 @@ sqlite3 "file:$BK/jarvis.db?mode=ro" "PRAGMA user_version; PRAGMA integrity_chec
    ```bash
    sqlite3 "file:data/jarvis.db?mode=ro" "PRAGMA user_version; PRAGMA integrity_check;"
    ```
-   Esperado: `12` e `ok` (release 1.7.9; confira o esquema da sua versão).
+   Esperado: `38` e `ok` (release 1.12.0; confira o esquema da sua versão).
 5. **Subir o container**:
    ```bash
    docker compose -f docker-compose.yml up -d --no-build

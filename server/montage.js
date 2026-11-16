@@ -638,69 +638,48 @@ async function executeMontageRender(job, props, jobDir, adminId) {
       return;
     }
 
-    // Renderizador determinístico com FFmpeg
-    const width = props.width || 1920;
-    const height = props.height || 1080;
-    const fps = props.fps || 30;
-    const duration = job.duration || 10;
-
-    // FFmpeg síntese visual de cards com base na paleta
-    job.progress = 30;
-    await execFileAsync(
-      "ffmpeg",
-      [
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        `color=c=0x090d16:s=${width}x${height}:d=${duration}:r=${fps}`,
-        "-f",
-        "lavfi",
-        "-i",
-        `sine=frequency=440:duration=${duration}`,
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-af",
-        "loudnorm=I=-14:LRA=11:TP=-1.5",
-        outputPath,
-      ],
-      { timeout: 180_000 },
-    );
-
-    job.status = "ready";
-    job.progress = 100;
-    job.output_path = outputPath;
-
-    // Registra asset no estúdio de mídia se studio_assets existir
-    try {
-      const stat = statSync(outputPath);
-      const assetId = uid();
-      const hash = createHash("sha256").update(readFileSync(outputPath)).digest("hex");
-      const hasAssetsTable = db
-        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='studio_assets'")
-        .get();
-
-      if (hasAssetsTable) {
-        db.prepare(
-          `INSERT INTO studio_assets (id, job_id, kind, name, mime, bytes, width, height, sha256, created_at)
-           VALUES (?, ?, 'video', ?, 'video/mp4', ?, ?, ?, ?, ?)`,
-        ).run(assetId, job.id, `${job.title}.mp4`, stat.size, width, height, hash, now());
-        assignNew("studio_asset", assetId, adminId);
-        job.asset_id = assetId;
+    const montageWorkerUrl = process.env.MONTAGE_WORKER_URL;
+    if (montageWorkerUrl) {
+      job.progress = 30;
+      const res = await fetch(`${montageWorkerUrl}/render`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ props, jobDir, outputPath }),
+        signal: AbortSignal.timeout(180_000),
+      });
+      if (!res.ok) {
+        throw new Error(`Worker OpenMontage falhou com status ${res.status}`);
       }
-    } catch {
-      // Ignora erro opcional de registro de asset secundário
+      job.status = "ready";
+      job.progress = 100;
+      job.output_path = outputPath;
+
+      try {
+        const stat = statSync(outputPath);
+        const assetId = uid();
+        const hash = createHash("sha256").update(readFileSync(outputPath)).digest("hex");
+        const hasAssetsTable = db
+          .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='studio_assets'")
+          .get();
+
+        if (hasAssetsTable) {
+          db.prepare(
+            `INSERT INTO studio_assets (id, job_id, kind, name, mime, bytes, width, height, sha256, created_at)
+             VALUES (?, ?, 'video', ?, 'video/mp4', ?, ?, ?, ?, ?)`,
+          ).run(assetId, job.id, `${job.title}.mp4`, stat.size, props.width || 1920, props.height || 1080, hash, now());
+          assignNew("studio_asset", assetId, adminId);
+          job.asset_id = assetId;
+        }
+      } catch {}
+
+      audit(adminId, "montage_job_rendered", "studio_video_job", job.id, { outputPath });
+      return;
     }
 
-    audit(adminId, "montage_job_rendered", "studio_video_job", job.id, { outputPath });
+    // Fail-closed: sem motor Remotion/OpenMontage real configurado, nunca gera falso sucesso
+    throw new Error(
+      "openmontage_renderer_unconfigured: motor Remotion/OpenMontage não configurado no host. Configure MONTAGE_WORKER_URL para renderizar em produção.",
+    );
   } catch (err) {
     job.status = "failed";
     job.error = err.message;

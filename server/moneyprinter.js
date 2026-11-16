@@ -672,6 +672,19 @@ export function validateStructuredCommand(command, params = {}) {
     throw new Error("Parâmetros do comando devem ser um objeto estruturado");
   }
 
+  if (params.projectId !== undefined) {
+    const rawPid = String(params.projectId).trim();
+    if (
+      !rawPid ||
+      rawPid.includes("..") ||
+      rawPid.includes("/") ||
+      rawPid.includes("\\") ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(rawPid)
+    ) {
+      throw new Error("Identificador de projeto inválido ou malformado");
+    }
+  }
+
   if (params.filePath || params.path || params.customPath) {
     const rawPath = String(params.filePath || params.path || params.customPath);
     if (rawPath.includes("..") || rawPath.startsWith("/") || /^[a-zA-Z]:\\/.test(rawPath)) {
@@ -690,10 +703,21 @@ export async function dispatchMoneyPrinterCommand({ command, params = {}, adminI
   validateStructuredCommand(command, params);
 
   const commandId = uid();
-  const projectDir = join(MONEY_STORAGE_DIR, params.projectId || commandId);
-  try {
+  let projectDir;
+
+  if (command === "create_project") {
+    projectDir = join(MONEY_STORAGE_DIR, commandId);
     mkdirSync(projectDir, { recursive: true });
-  } catch {}
+  } else if (params.projectId) {
+    const pid = String(params.projectId).trim();
+    if (!owns(adminId, "studio_video_job", pid)) {
+      throw new Error("Projeto inválido ou não pertencente ao administrador");
+    }
+    projectDir = join(MONEY_STORAGE_DIR, pid);
+    mkdirSync(projectDir, { recursive: true });
+  } else {
+    projectDir = join(MONEY_STORAGE_DIR, commandId);
+  }
 
   switch (command) {
     case "create_project": {
@@ -768,9 +792,13 @@ export async function dispatchMoneyPrinterCommand({ command, params = {}, adminI
     case "montage_video": {
       const taskId = commandId;
       const projectId = params.projectId || commandId;
+      if (params.projectId && !owns(adminId, "studio_video_job", params.projectId)) {
+        throw new Error("Projeto inválido ou não pertencente ao administrador");
+      }
 
       assignNew("studio_video_job", taskId, adminId);
       registerTaskOwnership(taskId, adminId);
+      const abortController = new AbortController();
 
       const task = {
         id: taskId,
@@ -782,6 +810,7 @@ export async function dispatchMoneyPrinterCommand({ command, params = {}, adminI
         output_path: null,
         created_at: now(),
         error: null,
+        abortController,
       };
 
       activeTasks.set(taskId, task);
@@ -818,6 +847,11 @@ export async function dispatchMoneyPrinterCommand({ command, params = {}, adminI
       const t = activeTasks.get(taskId);
       if (t) {
         t.status = "cancelled";
+        if (t.abortController) {
+          try {
+            t.abortController.abort();
+          } catch {}
+        }
         audit(adminId, "mpt_render_cancelled", "studio_video_job", taskId, {});
       }
       return { ok: true, taskId, status: "cancelled" };
@@ -847,6 +881,7 @@ async function executeTaskRender(task, params, projectDir, adminId) {
 
     if (injectedWorker) {
       await injectedWorker({ task, params, projectDir, outputPath });
+      if (task.status === "cancelled") return;
       task.status = "ready";
       task.progress = 100;
       task.output_path = outputPath;
@@ -854,42 +889,49 @@ async function executeTaskRender(task, params, projectDir, adminId) {
       return;
     }
 
-    try {
-      const serviceUrl =
-        process.env.MONEYPRINTER_SERVICE_URL || MPT_BASE_URL || "http://127.0.0.1:8081";
-      const pingRes = await fetch(`${serviceUrl}/ping`, { signal: AbortSignal.timeout(3000) });
-      if (pingRes.ok) {
-        const mptRes = await fetch(`${serviceUrl}/api/v1/video/generate`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            video_subject: task.title,
-            video_aspect: task.aspectRatio,
-            voice_name: params.voice || "pt-BR-FranciscaNeural",
-            bgm_type: params.bgmType || "random",
-          }),
-          signal: AbortSignal.timeout(120000),
-        });
+    const serviceUrl =
+      process.env.MONEYPRINTER_SERVICE_URL || MPT_BASE_URL || "http://127.0.0.1:8081";
+    const pingSignal = task.abortController
+      ? AbortSignal.any([AbortSignal.timeout(3000), task.abortController.signal])
+      : AbortSignal.timeout(3000);
 
-        if (mptRes.ok) {
-          const data = await mptRes.json();
-          task.status = "ready";
-          task.progress = 100;
-          task.output_path = data.video_url || outputPath;
-          audit(adminId, "mpt_render_finished", "studio_video_job", task.id, { data });
-          return;
-        }
-      }
-    } catch {}
+    const pingRes = await fetch(`${serviceUrl}/ping`, { signal: pingSignal });
+    if (!pingRes.ok) {
+      throw new Error(`Serviço MoneyPrinterTurbo respondeu status ${pingRes.status} no ping`);
+    }
 
-    writeFileSync(outputPath, "JARVIS_MPT_MOCK_VIDEO_CONTAINER_STREAM", "utf8");
+    const renderSignal = task.abortController
+      ? AbortSignal.any([AbortSignal.timeout(120000), task.abortController.signal])
+      : AbortSignal.timeout(120000);
+
+    const mptRes = await fetch(`${serviceUrl}/api/v1/video/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        video_subject: task.title,
+        video_aspect: task.aspectRatio,
+        voice_name: params.voice || "pt-BR-FranciscaNeural",
+        bgm_type: params.bgmType || "random",
+      }),
+      signal: renderSignal,
+    });
+
+    if (!mptRes.ok) {
+      throw new Error(`Serviço MoneyPrinterTurbo falhou na geração com status ${mptRes.status}`);
+    }
+
+    const data = await mptRes.json();
+    if (task.status === "cancelled") return;
+
     task.status = "ready";
     task.progress = 100;
-    task.output_path = outputPath;
-    audit(adminId, "mpt_render_finished", "studio_video_job", task.id, { outputPath });
+    task.output_path = data.video_url || outputPath;
+    audit(adminId, "mpt_render_finished", "studio_video_job", task.id, { data });
   } catch (err) {
+    if (task.status === "cancelled") return;
     task.status = "failed";
     task.error = err.message;
+    audit(adminId, "mpt_render_failed", "studio_video_job", task.id, { error: err.message });
   }
 }
 
