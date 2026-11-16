@@ -85,6 +85,16 @@
   2. Tratar `EPERM` e `ENOTSUP` de forma resiliente em testes que usam symlinks em plataformas Windows.
   3. Proteger testes que necessitam de interpretador POSIX bash com skip condicional quando não houver ambiente bash funcional no host.
 
+## 10. Gitleaks Exact-Match Allowlist e Formatação Obrigatória pós-Edição nos Testes
+- **Sintoma:** CI falhando no job `Secret scan (gitleaks)` com violação de `generic-api-key` em arquivo de teste e no job `Lint do painel` com dezenas de erros de `prettier/prettier`.
+- **Causa Raiz:**
+  1. O arquivo `.gitleaks.toml` possui allowlist baseada em regexes de strings exatas (`senha-muito-forte-1`, etc.). O uso de fixtures com sufixos diferentes (ex.: `senha-muito-forte-mpt1`) aciona a detecção de segredos mesmo em arquivos sob `tests/`.
+  2. Arquivos de testes editados manualmente sem execução de `npx eslint --fix` acumulam divergências de formatação Prettier que bloqueiam os jobs de CI nos runners Ubuntu e Windows.
+- **Regra de Prevenção:**
+  1. Em fixtures de testes unitários que simulam senhas e tokens para o backend, reutilizar estritamente os literais já aprovados na allowlist de `.gitleaks.toml` (ex.: `senha-muito-forte-1`).
+  2. Sempre executar `npx eslint --fix <arquivos>` e validar com `npm run lint` antes de realizar commits que toquem testes ou código fonte.
+
+
 
 
 

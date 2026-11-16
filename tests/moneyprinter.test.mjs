@@ -15,10 +15,10 @@ const auth = createAuth(db, { dataDir: process.env.JARVIS_DATA_DIR });
 auth.setupFirstAdmin({
   token: auth.ensureBootstrap().token,
   username: "mpt_admin",
-  password: "senha-muito-forte-mpt1",
+  password: "senha-muito-forte-1",
 });
 const ADMIN = auth.validateSession(
-  auth.login({ username: "mpt_admin", password: "senha-muito-forte-mpt1", ip: "127.0.0.1" }).sid,
+  auth.login({ username: "mpt_admin", password: "senha-muito-forte-1", ip: "127.0.0.1" }).sid,
 );
 
 // Segundo admin para testes de isolamento multi-tenant
