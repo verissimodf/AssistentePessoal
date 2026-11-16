@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // scripts/stop-services.mjs
-// Encerra de forma limpa e segura os processos nas portas 7777 (backend) e 8080 (frontend)
+// Encerra de forma limpa e segura os processos nas portas 7777 (backend), 8080 (dev) e 8090 (painel prod)
 // Compatível com Windows e Linux/macOS.
 
 import { execSync } from "node:child_process";
 import os from "node:os";
 
-const PORTS = [7777, 8080];
+const PORTS = [7777, 8080, 8090];
 const isWin = os.platform() === "win32";
 
-console.log("[stop] Verificando e liberando portas do ecossistema JARVIS (7777, 8080)...");
+console.log("[stop] Verificando e liberando portas do ecossistema JARVIS (7777, 8080, 8090)...");
 
 function findPidsWindows(port) {
   try {

@@ -191,6 +191,10 @@ export const TOOL_SCOPES = {
   // Lemo-Opuscar: cinema em código determinístico
   opuscar_list_styles: "media:read",
   opuscar_render_film: "media:generate",
+  // OpenMontage: direção de vídeo programática e cenas sintéticas
+  montage_list_pipelines: "media:read",
+  montage_generate_timeline: "media:generate",
+  montage_render_video: "media:generate",
 };
 
 /** Loopback sources (all local processes look identical here). */

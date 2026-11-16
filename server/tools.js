@@ -365,6 +365,21 @@ export const TOOL_DEFS = {
       "Gera filme determinístico em código (Canvas/WebGL) com mapa de sincronização Q-Map, legendas e normalização a -14 LUFS.",
     params: { qmap: "object", code: "string" },
   },
+  montage_list_pipelines: {
+    description:
+      "Lista os pipelines e modelos de cena do OpenMontage (screen-demo, animated-explainer, cinematic, documentary-montage, clip-factory).",
+    params: {},
+  },
+  montage_generate_timeline: {
+    description:
+      "Gera ou valida uma timeline estruturada de cortes e cenas do OpenMontage a partir de um tópico e pipeline selecionado.",
+    params: { topic: "string", pipelineId: "string", durationSeconds: "number" },
+  },
+  montage_render_video: {
+    description:
+      "Enfileira a renderização determinística de um vídeo OpenMontage a partir de uma timeline estruturada de cenas.",
+    params: { timeline: "object", pipelineId: "string", title: "string" },
+  },
 };
 // Alias exposed in the panel
 TOOL_DEFS.read_calendar.params = {};
@@ -2332,6 +2347,37 @@ export async function callTool(name, input, ctx) {
         return `Filme Lemo-Opuscar criado com sucesso! ID: ${job.id} (${job.style}, ${job.duration}s). Estado: ${job.status}.`;
       } catch (e) {
         return `Erro ao criar filme Lemo-Opuscar: ${e.message}`;
+      }
+    }
+    case "montage_list_pipelines": {
+      const { listMontagePipelines } = await import("./montage.js");
+      return JSON.stringify(listMontagePipelines(), null, 2);
+    }
+    case "montage_generate_timeline": {
+      const { generateMontageTimeline } = await import("./montage.js");
+      try {
+        const timeline = generateMontageTimeline({
+          topic: input.topic,
+          pipelineId: input.pipelineId,
+          durationSeconds: input.durationSeconds,
+        });
+        return JSON.stringify(timeline, null, 2);
+      } catch (e) {
+        return `Erro ao gerar timeline do OpenMontage: ${e.message}`;
+      }
+    }
+    case "montage_render_video": {
+      const { createMontageRenderJob } = await import("./montage.js");
+      try {
+        const job = await createMontageRenderJob({
+          timeline: input.timeline,
+          pipelineId: input.pipelineId,
+          title: input.title,
+          adminId,
+        });
+        return `Renderização OpenMontage enfileirada com sucesso! ID: ${job.id} (${job.pipelineName}, ${job.duration}s). Estado: ${job.status}.`;
+      } catch (e) {
+        return `Erro ao enfileirar renderização OpenMontage: ${e.message}`;
       }
     }
     default:

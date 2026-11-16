@@ -65,5 +65,14 @@
   1. Exportar `PROVIDER_NOMES` e estruturas canônicas em `server/diagnostics.js`.
   2. Ao validar migrações do SQLite, atestar contra a versão alvo do repositório remoto (`targetVersion() === 38`) com backup verificado e integridade via `PRAGMA integrity_check`.
 
+## 8. Padronização de Portas de Serviço e Mapeamento de Ownership para Motores de Vídeo
+- **Sintoma 1:** Portas de painel e serviços com divergência entre desenvolvimento e produção (`8080` dev vs `8090` produção no container / Tailscale).
+- **Causa Raiz 1:** Em desenvolvimento local, o Vite roda por padrão na porta `8080`. Em ambiente de produção e deploy Docker (`docker-compose.yml`, `docs/ARQUITETURA.md`, `nginx-app`), o painel é servido na porta `PANEL_PORT = 8090` interno, isolado no container sem publicação direta no host.
+- **Regra de Prevenção 1:** Scripts de ciclo de vida (`boot.mjs`, `stop-services.mjs`, `cli-doctor.mjs`) devem suportar e reconhecer explicitamente `PANEL_PORT` (`8090` em produção, `8080` em desenvolvimento), e o comando de encerramento (`npm run stop`) deve varrer as portas `7777`, `8080` e `8090`.
+- **Sintoma 2:** `CHECK constraint failed: resource_type IN (...)` ao tentar usar tipo de recurso não registrado no DDL da tabela `ownership` (como `montage_job`).
+- **Causa Raiz 2:** A tabela `ownership` possui uma constraint CHECK fechada para evitar poluição ou vazamento de privilégios.
+- **Regra de Prevenção 2:** Módulos de renderização programática e vídeo (como OpenMontage) devem associar seus jobs ao tipo canônico pré-autorizado `studio_video_job`, garantindo isolamento total por `adminId` sem violar a integridade referencial do SQLite.
+
+
 
 

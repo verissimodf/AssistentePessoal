@@ -523,6 +523,27 @@ export const TOOL_META = {
     limites: ["Q-Map validado estritamente; jobs isolados por adminId."],
     testes: ["tests/opuscar.test.mjs"],
   },
+  montage_list_pipelines: {
+    nome: "Catálogo de pipelines e cenas (OpenMontage)",
+    portao: "Escopo media:read (montage_list_pipelines); sem aprovação.",
+    deps: "Catálogo de templates de timeline Remotion.",
+    limites: ["Modelos pré-definidos com esquema tipado."],
+    testes: ["tests/montage.test.mjs"],
+  },
+  montage_generate_timeline: {
+    nome: "Gerador e validador de timeline (OpenMontage)",
+    portao: "Escopo media:generate (montage_generate_timeline); validação local.",
+    deps: "Orquestrador de cenas e cortes Remotion.",
+    limites: ["Cortes validados estritamente em tempo e formato."],
+    testes: ["tests/montage.test.mjs"],
+  },
+  montage_render_video: {
+    nome: "Renderização de vídeo programático (OpenMontage)",
+    portao: "Escopo media:generate (montage_render_video); isolamento por proprietário.",
+    deps: "Pipeline de renderização Remotion/FFmpeg determinístico.",
+    limites: ["Isolamento rigoroso por adminId em ownership."],
+    testes: ["tests/montage.test.mjs"],
+  },
 };
 
 export const PROVIDER_NOMES = {

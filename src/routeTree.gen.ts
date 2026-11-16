@@ -22,6 +22,7 @@ import { Route as IntegrationsRouteImport } from './routes/integrations'
 import { Route as KnowledgeRouteImport } from './routes/knowledge'
 import { Route as LearningRouteImport } from './routes/learning'
 import { Route as MemoriaRouteImport } from './routes/memoria'
+import { Route as MontageRouteImport } from './routes/montage'
 import { Route as MultimodalRouteImport } from './routes/multimodal'
 import { Route as PoliciesRouteImport } from './routes/policies'
 import { Route as ProactiveRouteImport } from './routes/proactive'
@@ -98,6 +99,11 @@ const MemoriaRoute = MemoriaRouteImport.update({
   path: '/memoria',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MontageRoute = MontageRouteImport.update({
+  id: '/montage',
+  path: '/montage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MultimodalRoute = MultimodalRouteImport.update({
   id: '/multimodal',
   path: '/multimodal',
@@ -163,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/knowledge': typeof KnowledgeRoute
   '/learning': typeof LearningRoute
   '/memoria': typeof MemoriaRoute
+  '/montage': typeof MontageRoute
   '/multimodal': typeof MultimodalRoute
   '/policies': typeof PoliciesRoute
   '/proactive': typeof ProactiveRoute
@@ -188,6 +195,7 @@ export interface FileRoutesByTo {
   '/knowledge': typeof KnowledgeRoute
   '/learning': typeof LearningRoute
   '/memoria': typeof MemoriaRoute
+  '/montage': typeof MontageRoute
   '/multimodal': typeof MultimodalRoute
   '/policies': typeof PoliciesRoute
   '/proactive': typeof ProactiveRoute
@@ -214,6 +222,7 @@ export interface FileRoutesById {
   '/knowledge': typeof KnowledgeRoute
   '/learning': typeof LearningRoute
   '/memoria': typeof MemoriaRoute
+  '/montage': typeof MontageRoute
   '/multimodal': typeof MultimodalRoute
   '/policies': typeof PoliciesRoute
   '/proactive': typeof ProactiveRoute
@@ -241,6 +250,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/learning'
     | '/memoria'
+    | '/montage'
     | '/multimodal'
     | '/policies'
     | '/proactive'
@@ -266,6 +276,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/learning'
     | '/memoria'
+    | '/montage'
     | '/multimodal'
     | '/policies'
     | '/proactive'
@@ -291,6 +302,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/learning'
     | '/memoria'
+    | '/montage'
     | '/multimodal'
     | '/policies'
     | '/proactive'
@@ -317,6 +329,7 @@ export interface RootRouteChildren {
   KnowledgeRoute: typeof KnowledgeRoute
   LearningRoute: typeof LearningRoute
   MemoriaRoute: typeof MemoriaRoute
+  MontageRoute: typeof MontageRoute
   MultimodalRoute: typeof MultimodalRoute
   PoliciesRoute: typeof PoliciesRoute
   ProactiveRoute: typeof ProactiveRoute
@@ -422,6 +435,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MemoriaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/montage': {
+      id: '/montage'
+      path: '/montage'
+      fullPath: '/montage'
+      preLoaderRoute: typeof MontageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/multimodal': {
       id: '/multimodal'
       path: '/multimodal'
@@ -509,6 +529,7 @@ const rootRouteChildren: RootRouteChildren = {
   KnowledgeRoute: KnowledgeRoute,
   LearningRoute: LearningRoute,
   MemoriaRoute: MemoriaRoute,
+  MontageRoute: MontageRoute,
   MultimodalRoute: MultimodalRoute,
   PoliciesRoute: PoliciesRoute,
   ProactiveRoute: ProactiveRoute,

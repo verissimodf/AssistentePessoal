@@ -1032,6 +1032,53 @@ route("POST", "/api/opuscar/render", "media:generate", async ({ principal, body 
   return { job };
 });
 
+// OpenMontage: direção de vídeo programática orientada a componentes Remotion
+route("GET", "/api/montage/pipelines", "media:read", async () => {
+  const { listMontagePipelines } = await import("./montage.js");
+  return { pipelines: listMontagePipelines() };
+});
+
+route("POST", "/api/montage/timeline", "media:generate", async ({ body }) => {
+  const { generateMontageTimeline, validateMontageTimeline } = await import("./montage.js");
+  if (body?.topic) {
+    const timeline = generateMontageTimeline({
+      topic: body.topic,
+      pipelineId: body.pipelineId,
+      durationSeconds: body.durationSeconds,
+    });
+    return { timeline };
+  }
+  if (body?.timeline) {
+    const validated = validateMontageTimeline(body.timeline);
+    return { timeline: validated };
+  }
+  throw new AuthError(400, "topic_or_timeline_required");
+});
+
+route("GET", "/api/montage/jobs", "media:read", async ({ principal }) => {
+  const { listMontageJobs } = await import("./montage.js");
+  return { jobs: listMontageJobs(me(principal)) };
+});
+
+route("GET", "/api/montage/jobs/:id", "media:read", async ({ params, principal }) => {
+  const { getMontageJob } = await import("./montage.js");
+  const job = getMontageJob(me(principal), params.id);
+  if (!job) notFound();
+  return { job };
+});
+
+route("POST", "/api/montage/render", "media:generate", async ({ principal, body }) => {
+  const { createMontageRenderJob } = await import("./montage.js");
+  const adminId = me(principal);
+  const job = await createMontageRenderJob({
+    timeline: body?.timeline,
+    pipelineId: body?.pipelineId,
+    title: body?.title,
+    adminId,
+  });
+  return { job };
+});
+
 route("GET", "/api/social/catalog", "media:read", ({ principal }) => ({
   providers: listSocialCatalog(me(principal)),
 }));
