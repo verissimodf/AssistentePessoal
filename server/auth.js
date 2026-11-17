@@ -195,6 +195,9 @@ export const TOOL_SCOPES = {
   montage_list_pipelines: "media:read",
   montage_generate_timeline: "media:generate",
   montage_render_video: "media:generate",
+  montage_verify_floor: "media:read",
+  montage_align_speech: "media:generate",
+  montage_export_capcut: "media:generate",
   // MoneyPrinterTurbo: automação estruturada de vídeo e receita passiva
   money_dispatch_command: "media:generate",
   money_get_status: "media:read",

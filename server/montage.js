@@ -12,6 +12,34 @@ import { createHash } from "node:crypto";
 import { DATA_DIR, db, now, uid, audit } from "./db.js";
 import { assignNew, owns } from "./ownership.js";
 
+import {
+  PLATFORM_SAFE_AREAS,
+  AUDIO_SPECS,
+  verifyCraftFloor,
+  sanitizeTimelineToFloor,
+} from "./media/craft-floor.js";
+import {
+  alignTimelineToSpeech,
+  detectSpeechPauses,
+  generateWordCues,
+} from "./media/speech-sync.js";
+import {
+  generateCapCutDraft,
+  exportCapCutDraftToDisk,
+} from "./media/capcut-export.js";
+
+export {
+  PLATFORM_SAFE_AREAS,
+  AUDIO_SPECS,
+  verifyCraftFloor,
+  sanitizeTimelineToFloor,
+  alignTimelineToSpeech,
+  detectSpeechPauses,
+  generateWordCues,
+  generateCapCutDraft,
+  exportCapCutDraftToDisk,
+};
+
 const execFileAsync = promisify(execFile);
 
 export const MONTAGE_ROOT = join(DATA_DIR, "video", "montage");
@@ -588,6 +616,10 @@ export async function createMontageRenderJob({ timeline, pipelineId, title, admi
   writeFileSync(join(jobDir, "props.json"), JSON.stringify(remotionProps, null, 2), "utf8");
   writeFileSync(join(jobDir, "timeline.json"), JSON.stringify(validatedTimeline, null, 2), "utf8");
 
+  const floorReport = verifyCraftFloor(validatedTimeline, {
+    platform: selectedPipeline.aspectRatio === "9:16" ? "shorts" : "landscape-16-9",
+  });
+
   assignNew("studio_video_job", jobId, adminId);
 
   const job = {
@@ -603,6 +635,7 @@ export async function createMontageRenderJob({ timeline, pipelineId, title, admi
     output_path: null,
     asset_id: null,
     error: null,
+    floorReport,
   };
 
   activeJobs.set(jobId, job);
@@ -610,6 +643,8 @@ export async function createMontageRenderJob({ timeline, pipelineId, title, admi
     title: job.title,
     pipeline: selectedPipeline.id,
     duration: job.duration,
+    floorScore: floorReport.score,
+    floorPassed: floorReport.passed,
   });
 
   // Dispara processamento assíncrono em background
@@ -685,3 +720,35 @@ async function executeMontageRender(job, props, jobDir, adminId) {
     job.error = err.message;
   }
 }
+
+/**
+ * Exporta uma timeline do OpenMontage diretamente para pasta de rascunho CapCut (Desktop / Mobile)
+ */
+export async function exportMontageToCapCut({ timeline, pipelineId, title, outputDir, adminId }) {
+  if (!adminId) throw new Error("admin_required");
+
+  const validatedTimeline = validateMontageTimeline(timeline);
+  const selectedPipeline =
+    getMontagePipeline(pipelineId || validatedTimeline.pipelineId) ||
+    MONTAGE_PIPELINES["animated-explainer"];
+
+  const draftTitle = title ? String(title).slice(0, 140) : validatedTimeline.title;
+  const targetDir = outputDir || join(MONTAGE_ROOT, "capcut_exports");
+  mkdirSync(targetDir, { recursive: true });
+
+  const result = exportCapCutDraftToDisk({
+    timeline: validatedTimeline,
+    pipeline: selectedPipeline,
+    title: draftTitle,
+    outputDir: targetDir,
+  });
+
+  assignNew("studio_asset", result.draftId, adminId);
+  audit(adminId, "montage_capcut_exported", "studio_asset", result.draftId, {
+    title: draftTitle,
+    folderPath: result.folderPath,
+  });
+
+  return result;
+}
+

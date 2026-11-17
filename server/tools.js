@@ -380,6 +380,21 @@ export const TOOL_DEFS = {
       "Enfileira a renderização determinística de um vídeo OpenMontage a partir de uma timeline estruturada de cenas.",
     params: { timeline: "object", pipelineId: "string", title: "string" },
   },
+  montage_verify_floor: {
+    description:
+      "Audita uma timeline do OpenMontage contra o piso de qualidade (Craft Floor), safe areas de redes sociais (TikTok, Reels, Shorts), contraste WCAG e tempos de leitura.",
+    params: { timeline: "object", platform: "string" },
+  },
+  montage_align_speech: {
+    description:
+      "Alinha temporalmente os cortes de uma timeline aos limites de palavras de uma transcrição falada (Speech-Sync).",
+    params: { timeline: "object", transcript: "object" },
+  },
+  montage_export_capcut: {
+    description:
+      "Exporta uma timeline do OpenMontage como rascunho oficial do CapCut (draft_content.json) com faixas editáveis separadas para vídeo, texto e áudio.",
+    params: { timeline: "object", pipelineId: "string", title: "string" },
+  },
   money_dispatch_command: {
     description:
       "Despacha um comando estruturado para o worker MoneyPrinterTurbo (create_project, plan_pipeline, render_final, etc.).",
@@ -2393,6 +2408,38 @@ export async function callTool(name, input, ctx) {
         return `Renderização OpenMontage enfileirada com sucesso! ID: ${job.id} (${job.pipelineName}, ${job.duration}s). Estado: ${job.status}.`;
       } catch (e) {
         return `Erro ao enfileirar renderização OpenMontage: ${e.message}`;
+      }
+    }
+    case "montage_verify_floor": {
+      const { verifyCraftFloor } = await import("./montage.js");
+      try {
+        const report = verifyCraftFloor(input.timeline, { platform: input.platform });
+        return JSON.stringify(report, null, 2);
+      } catch (e) {
+        return `Erro ao auditar piso de qualidade da timeline: ${e.message}`;
+      }
+    }
+    case "montage_align_speech": {
+      const { alignTimelineToSpeech } = await import("./montage.js");
+      try {
+        const aligned = alignTimelineToSpeech(input.timeline, input.transcript);
+        return JSON.stringify(aligned, null, 2);
+      } catch (e) {
+        return `Erro ao alinhar timeline com fala: ${e.message}`;
+      }
+    }
+    case "montage_export_capcut": {
+      const { exportMontageToCapCut } = await import("./montage.js");
+      try {
+        const result = await exportMontageToCapCut({
+          timeline: input.timeline,
+          pipelineId: input.pipelineId,
+          title: input.title,
+          adminId,
+        });
+        return `Rascunho CapCut exportado com sucesso! ID: ${result.draftId}. Pasta do rascunho: ${result.folderPath}`;
+      } catch (e) {
+        return `Erro ao exportar rascunho CapCut: ${e.message}`;
       }
     }
     case "money_dispatch_command": {

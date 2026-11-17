@@ -544,6 +544,27 @@ export const TOOL_META = {
     limites: ["Isolamento rigoroso por adminId em ownership."],
     testes: ["tests/montage.test.mjs"],
   },
+  montage_verify_floor: {
+    nome: "Auditoria de piso de qualidade (Floor vs Taste / OpenMontage)",
+    portao: "Escopo media:read (montage_verify_floor); sem aprovação.",
+    deps: "Regras de acessibilidade WCAG, tempos de leitura e safe areas.",
+    limites: ["Avaliação técnica objetiva de P0 a P3 sem impor estilo."],
+    testes: ["tests/craft-floor.test.mjs", "tests/montage.test.mjs"],
+  },
+  montage_align_speech: {
+    nome: "Alinhamento temporal de cortes por fala (Speech-Sync)",
+    portao: "Escopo media:generate (montage_align_speech); validação local.",
+    deps: "Normalizador de transcrições e timestamps fonéticos.",
+    limites: ["Distribuição proporcional garantindo que cues coincidam com palavras."],
+    testes: ["tests/speech-sync.test.mjs", "tests/montage.test.mjs"],
+  },
+  montage_export_capcut: {
+    nome: "Exportador de rascunhos para CapCut Desktop e Mobile",
+    portao: "Escopo media:generate (montage_export_capcut); isolamento por proprietário.",
+    deps: "Gerador de draft_content.json em microssegundos com faixas separadas.",
+    limites: ["Gravação restrita a diretórios controlados de rascunho."],
+    testes: ["tests/capcut-export.test.mjs", "tests/montage.test.mjs"],
+  },
   money_dispatch_command: {
     nome: "Despacho de comandos estruturados (MoneyPrinterTurbo)",
     portao: "Escopo media:generate (money_dispatch_command); parâmetros restritos.",

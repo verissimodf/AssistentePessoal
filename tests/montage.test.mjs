@@ -224,6 +224,46 @@ test("montage: execução de ferramentas via callTool e verificação de escopos
   );
 
   setMontageRenderer(null);
+
+  // 5. Execução: montage_verify_floor
+  assert.equal(TOOL_SCOPES.montage_verify_floor, "media:read");
+  assert.ok(TOOL_META.montage_verify_floor);
+  const floorReportRaw = await callTool(
+    "montage_verify_floor",
+    { timeline, platform: "landscape-16-9" },
+    { principal: ADMIN },
+  );
+  const floorReport = JSON.parse(floorReportRaw);
+  assert.equal(typeof floorReport.passed, "boolean");
+  assert.ok(floorReport.score >= 0);
+  assert.ok(Array.isArray(floorReport.findings));
+
+  // 6. Execução: montage_align_speech
+  assert.equal(TOOL_SCOPES.montage_align_speech, "media:generate");
+  assert.ok(TOOL_META.montage_align_speech);
+  const alignedRaw = await callTool(
+    "montage_align_speech",
+    {
+      timeline,
+      transcript: [
+        { id: "s1", text: "Início", start: 0, end: 5 },
+        { id: "s2", text: "Fim", start: 5, end: 12 },
+      ],
+    },
+    { principal: ADMIN },
+  );
+  const aligned = JSON.parse(alignedRaw);
+  assert.equal(aligned.cuts.length, timeline.cuts.length);
+
+  // 7. Execução: montage_export_capcut
+  assert.equal(TOOL_SCOPES.montage_export_capcut, "media:generate");
+  assert.ok(TOOL_META.montage_export_capcut);
+  const capcutRes = await callTool(
+    "montage_export_capcut",
+    { timeline, pipelineId: "screen-demo", title: "CapCut Export Test" },
+    { principal: ADMIN },
+  );
+  assert.ok(capcutRes.includes("Rascunho CapCut exportado com sucesso"));
 });
 
 test("montage: fail-closed na ausência de renderizador real configurado (A-03)", async () => {

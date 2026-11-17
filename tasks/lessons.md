@@ -107,6 +107,16 @@
   2. Tokens de runtime (`CF_TOKEN`) e credenciais de deployment nunca devem ser impressos em logs, embutidos em mensagens de erro ou commitados no repositório.
   3. Sanitização contra prompt injection e neutralização de HTML executável devem sempre ser aplicadas pelo core (`mail.js`), independente do provedor upstream.
 
+## 14. Governança Audiovisual RAEA: Floor vs. Taste, Speech-Sync e Intercâmbio CapCut
+- **Contexto:** Incorporação dos princípios de engenharia multimídia de alta retenção do ecossistema RAEA (`shinyobjectz/raea` e `raea-skills`) ao OpenMontage do J.A.R.V.I.S.
+- **Princípio Floor vs. Taste:**
+  1. O agente garante estritamente o **Floor** técnico objetivo: safe areas de plataformas (TikTok 108/320/120, Reels 210/310/84, Shorts 120/300/96), tempos mínimos de leitura (`0.3s/palavra + 1.0s base`), contraste WCAG (>= 3:1), limites anti-epilepsia WCAG 2.3.1 (<= 3 flashes/s), -14 LUFS e ducking de 12 dB na trilha musical.
+  2. O **Taste** subjetivo (paletas, fontes, estilo de corte, tom) pertence à marca e ao usuário (`taste.ts`, `brand.json`). O agente nunca deve impor decisões arbitrárias como "cortar a cada 2 segundos" ou gerar legendas clichê ("palavra amarela com emoji pop").
+- **Speech-Sync ("Cues land on words"):**
+  1. Cortes de cena, animações e revelações de texto devem sincronizar com os timestamps de início e fim fonéticos da transcrição (Whisper / STT), nunca por metrônomo rígido de BPM fixo.
+- **Intercâmbio de Linha do Tempo (CapCut Draft JSON):**
+  1. Ao gerar vídeos pelo J.A.R.V.I.S., fornecer exportação nativa em `draft_content.json` (com tempos em microssegundos `1s = 1.000.000 µs`), separando faixas de vídeo/canvas, texto/legendas e áudio, permitindo refinamento manual no CapCut Desktop/Mobile sem recompilação.
+
 
 
 
