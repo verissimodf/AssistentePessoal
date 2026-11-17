@@ -34,17 +34,17 @@ import { useI18n } from "@/lib/i18n";
 export const Route = createFileRoute("/workflows")({
   head: () => ({
     meta: [
-      { title: "Workflow Studio — Jarvis" },
+      { title: "Workflow Studio — Kayla" },
       {
         name: "description",
         content:
-          "Workflows duráveis com grafo versionado, execuções persistentes e reconciliação verificável.",
+          "Workflows duráveis com grafo versionado, execuções persistentes e governança auditável da Kayla.",
       },
-      { property: "og:title", content: "Workflow Studio — Jarvis" },
+      { property: "og:title", content: "Workflow Studio — Kayla" },
       {
         property: "og:description",
         content:
-          "Studio de workflows: grafo por lista, publicação imutável e execuções auditáveis.",
+          "Studio de workflows da Kayla: grafo por lista, publicação imutável e execuções auditáveis.",
       },
     ],
   }),

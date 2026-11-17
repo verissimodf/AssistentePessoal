@@ -25,16 +25,16 @@ import { useI18n } from "@/lib/i18n";
 export const Route = createFileRoute("/policies")({
   head: () => ({
     meta: [
-      { title: "Policy Studio — Jarvis" },
+      { title: "Policy Studio & Governança D9 — Kayla" },
       {
         name: "description",
         content:
-          "Políticas comportamentais avaliadas no servidor: negar, exigir aprovação ou permitir, com simulador.",
+          "Políticas de autonomia e governança D9 da Kayla: controle interativo, simulação em tempo real e fail-closed.",
       },
-      { property: "og:title", content: "Policy Studio — Jarvis" },
+      { property: "og:title", content: "Policy Studio & Governança D9 — Kayla" },
       {
         property: "og:description",
-        content: "Políticas versionadas com simulador de decisão — nada sai do seu computador.",
+        content: "Políticas versionadas e matriz de autonomia D9 com simulador de decisão da Kayla.",
       },
     ],
   }),
@@ -44,6 +44,21 @@ export const Route = createFileRoute("/policies")({
 const POL_SCOPES: PolicyScope[] = ["tool", "workflow", "agent"];
 const POL_EFFECTS: PolicyEffect[] = ["allow", "deny", "require_approval"];
 const POL_OPS: PolicyOp[] = ["eq", "ne", "in", "not_in", "exists"];
+
+const CRITICAL_TOOLS = [
+  { tool: "run_command", label: "Execução no Host (Shell)", scope: "host:run", desc: "Comandos bash/sh e manipulação de arquivos no host." },
+  { tool: "send_email", label: "Envio de E-mail Externo", scope: "comms:send", desc: "Disparo direto de e-mails via Mailflare/SMTP." },
+  { tool: "crawl_web", label: "Scraping Web (Crawl4AI)", scope: "web", desc: "Coleta autônoma e scraping em páginas web externas." },
+  { tool: "delegate_agent", label: "Delegação a Especialistas", scope: "workforce:run", desc: "Delegação de submissões e criação de subagentes filhos." },
+  { tool: "moneyprinter_generate", label: "Renderização de Vídeo", scope: "host:run", desc: "Geração de mídia e renderização com ffmpeg no container." },
+];
+
+const SIM_PRESETS = [
+  { label: "Executar Shell no Host", target: "run_command", tool: "run_command", scope: "host:run" },
+  { label: "Enviar E-mail Externo", target: "send_email", tool: "send_email", scope: "comms:send" },
+  { label: "Scraping Web Crawl4AI", target: "crawl_web", tool: "crawl_web", scope: "web" },
+  { label: "Delegação a Especialista", target: "delegate_agent", tool: "delegate_agent", scope: "workforce:run" },
+];
 
 type CondDraft = { field: string; op: PolicyOp; value: string };
 type PolForm = {
@@ -225,11 +240,110 @@ export function PoliciesPage() {
       conditions: edit.conditions.map((c, i) => (i === idx ? { ...c, ...patch } : c)),
     });
 
+  const setQuickAutonomy = async (item: (typeof CRITICAL_TOOLS)[number], effect: PolicyEffect) => {
+    if (!(await gated())) return;
+    const existing = (policies ?? []).find((p) => p.scope === "tool" && p.target === item.tool);
+    try {
+      if (existing) {
+        await updatePolicy(existing.id, { effect, enabled: true });
+      } else {
+        await createPolicy({
+          name: `Autonomia: ${item.label}`,
+          description: item.desc,
+          scope: "tool",
+          target: item.tool,
+          effect,
+          priority: 10,
+          enabled: true,
+          conditions: [],
+        });
+      }
+      toast.success(`Política para ${item.label} atualizada para ${effect}`);
+      refresh();
+    } catch (e) {
+      toast.error(String((e as Error).message));
+    }
+  };
+
   return (
     <div className="h-screen overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("pol_title")} sub={t("pol_sub")} />
       <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
         <div className="space-y-6">
+          {/* Matriz de Controle de Autonomia D9 */}
+          <section className="hud-panel p-4 space-y-3" data-testid="pol-autonomy-matrix">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="hud-label">Matriz de Autonomia & Supervisão D9</div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Regule em tempo real as permissões de ferramentas críticas sem precisar escrever regras manuais.
+                </p>
+              </div>
+              <Badge variant="outline" className="text-[10px] border-primary/30 text-primary">
+                Dual-Key D9
+              </Badge>
+            </div>
+
+            <div className="divide-y divide-border rounded-md border border-border bg-secondary/20">
+              {CRITICAL_TOOLS.map((item) => {
+                const activePol = (policies ?? []).find(
+                  (p) => p.scope === "tool" && p.target === item.tool && p.enabled,
+                );
+                const currentEffect = activePol?.effect ?? "require_approval";
+
+                return (
+                  <div key={item.tool} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 gap-2">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold">{item.label}</span>
+                        <code className="text-[10px] text-muted-foreground bg-secondary px-1.5 py-0.5 rounded font-mono">
+                          {item.tool}
+                        </code>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{item.desc}</p>
+                    </div>
+
+                    <div className="flex items-center gap-1 self-start sm:self-auto shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setQuickAutonomy(item, "allow")}
+                        className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+                          currentEffect === "allow"
+                            ? "bg-emerald-500/20 text-emerald-600 border-emerald-500/50 font-semibold"
+                            : "bg-secondary/40 text-muted-foreground border-border hover:bg-secondary"
+                        }`}
+                      >
+                        Permitir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQuickAutonomy(item, "require_approval")}
+                        className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+                          currentEffect === "require_approval"
+                            ? "bg-amber-500/20 text-amber-600 border-amber-500/50 font-semibold"
+                            : "bg-secondary/40 text-muted-foreground border-border hover:bg-secondary"
+                        }`}
+                      >
+                        Requer D9
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQuickAutonomy(item, "deny")}
+                        className={`px-2.5 py-1 rounded text-xs font-medium transition-colors border ${
+                          currentEffect === "deny"
+                            ? "bg-rose-500/20 text-rose-600 border-rose-500/50 font-semibold"
+                            : "bg-secondary/40 text-muted-foreground border-border hover:bg-secondary"
+                        }`}
+                      >
+                        Bloquear
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Lista de políticas */}
           <section>
             <div className="hud-label mb-2">{t("pol_list")}</div>
@@ -316,6 +430,21 @@ export function PoliciesPage() {
           {/* Simulador de decisão */}
           <section className="hud-panel space-y-2 p-4" data-testid="pol-sim">
             <div className="hud-label">{t("pol_sim_title")}</div>
+            <div className="flex flex-wrap items-center gap-1.5 pb-2">
+              <span className="text-[11px] text-muted-foreground mr-1">Cenários rápidos:</span>
+              {SIM_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className="inline-flex items-center rounded-full bg-secondary/80 hover:bg-primary/20 hover:text-primary px-2.5 py-0.5 text-[11px] font-medium transition-colors border border-border"
+                  onClick={() => {
+                    setSim({ kind: "tool", target: p.target, tool: p.tool, scope: p.scope });
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
             <div className="grid gap-2 md:grid-cols-2">
               <label className="text-xs">
                 {t("pol_kind")}

@@ -1202,6 +1202,42 @@ export const SPECIALIST_TEMPLATES = [
     permission_scopes: ["web", "documents:read", "skills:read"],
     instructions: SCRAPING_SPECIALIST_INSTRUCTIONS,
   },
+  {
+    key: "security-auditor",
+    name: "Auditor de Segurança Zero-Trust",
+    role: "specialist",
+    description:
+      "Auditoria SAST, varredura de dependências, conformidade D9 dual-key e mitigação de Prompt Injection.",
+    permitted_tools: ["document_search", "run_command", "fetch_url", "load_skill"],
+    permission_scopes: ["documents:read", "host:run", "web", "skills:read"],
+  },
+  {
+    key: "devops-architect",
+    name: "Arquiteto DevOps & GPU",
+    role: "specialist",
+    description:
+      "Gestão e telemetria de contêineres Docker, alocação de GPU/VRAM, rede Tailscale e integridade do cluster.",
+    permitted_tools: ["run_command", "fetch_url", "document_search", "load_skill"],
+    permission_scopes: ["host:run", "web", "documents:read", "skills:read"],
+  },
+  {
+    key: "quant-analyst",
+    name: "Analista Quant & Big Data",
+    role: "specialist",
+    description:
+      "Modelagem analítica, consultas estruturadas BigQuery/SQL, inferência preditiva e relatórios sintéticos.",
+    permitted_tools: ["document_search", "fetch_url", "web_search", "load_skill"],
+    permission_scopes: ["web", "documents:read", "skills:read"],
+  },
+  {
+    key: "frontend-craft",
+    name: "Designer UI/UX & Frontend Craft",
+    role: "specialist",
+    description:
+      "Padrões Modern Web, micro-interações ergonômicas, acessibilidade WCAG, Tailwind e componentes Radix.",
+    permitted_tools: ["document_search", "fetch_url", "load_skill"],
+    permission_scopes: ["documents:read", "web", "skills:read"],
+  },
 ];
 
 export const listTemplates = () =>

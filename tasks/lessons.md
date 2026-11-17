@@ -161,6 +161,18 @@
 - **Hub 4 (Workspace & Documentos):**
   1. Expansão de `/documentos` em abas: "Acervo & RAG Semântico", "Stirling-PDF Studio" (port 8080) e "AppFlowy Workspace" (port 3300), eliminando a fragmentação de ferramentas e viabilizando o uso interativo direto pelo painel executivo.
 
+## 20. Hubs 8, 9 e 10: Especialistas Laytech, Visualização de Grafo e Matriz de Autonomia D9
+- **Contexto:** Refinamento dos Hubs 8 (Workforce & Vibe-Coding), 9 (Knowledge Hub & Memória Contínua) e 10 (Governança, Políticas D9 e FinOps).
+- **Workforce de Especialistas (Hub 8):**
+  1. O catálogo de especialistas foi ampliado para 10 templates oficiais integrando as personas de engenharia da Laytech (`security-auditor`, `devops-architect`, `quant-analyst`, `frontend-craft`), com filtros rápidos de categoria e presets de objetivos de 1 clique, eliminando a barreira de configuração manual de JSON.
+  2. Testes de integridade de templates (`tests/workforce-core.test.mjs`) validam rigorosamente que nenhum especialista recebe wildcard (`*`) e que escopos e ferramentas respeitam o princípio do menor privilégio sob fail-closed.
+- **Topologia Semântica e Grafo de Conhecimento (Hub 9):**
+  1. A navegação do Knowledge Hub foi dividida em abas soberanas: "Acervo & Fontes", "Grafo de Conhecimento" e "Q&A Semântico RAG".
+  2. O visualizador de grafo utiliza renderização topológica pura em SVG com nós orbitais interativos (Hub Central, Bibliotecas, Notebooks e Fontes) e inspetor lateral com atalho de navegação em 1 clique, garantindo 0 dependências pesadas externas e 100% de compatibilidade em testes de JSDOM/Vitest ao manter o acervo padrão montado no estado inicial.
+- **Governança Dual-Key e Matriz de Autonomia D9 (Hub 10):**
+  1. Em `/policies`, a interface foi enriquecida com a "Matriz de Autonomia D9", provendo controle direto de 1 clique (`Permitir`, `Requer Aprovação D9`, `Bloquear`) sobre ferramentas críticas (`run_command`, `send_email`, `crawl_web`, `delegate_agent`, `moneyprinter_generate`), persistindo de forma transparente no SQLite com invalidação atômica de cache.
+  2. O simulador de decisão ganhou cenários rápidos de teste para validação imediata de regras, enquanto `/custos` expõe a telemetria de economia do Kokoro-82M (0 USD / ~2.5 GB VRAM poupados).
+
 
 
 

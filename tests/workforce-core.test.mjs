@@ -136,9 +136,18 @@ test("valida escopos, ferramentas e limites de definição", () => {
 
 test("template de especialista cria definition com escopos seguros (sem host:run genérico)", () => {
   const tpl = listTemplates();
-  assert.equal(tpl.length, 6);
+  assert.equal(tpl.length, 10);
   const dev = tpl.find((t) => t.key === "developer");
   assert.ok(dev.permission_scopes.includes("host:run")); // permitido: passa pelo hostpolicy + D9
+  const sec = tpl.find((t) => t.key === "security-auditor");
+  assert.ok(sec, "template de security-auditor deve existir");
+  assert.ok(sec.permitted_tools.includes("run_command"));
+  const devops = tpl.find((t) => t.key === "devops-architect");
+  assert.ok(devops, "template de devops-architect deve existir");
+  const quant = tpl.find((t) => t.key === "quant-analyst");
+  assert.ok(quant, "template de quant-analyst deve existir");
+  const craft = tpl.find((t) => t.key === "frontend-craft");
+  assert.ok(craft, "template de frontend-craft deve existir");
   const scraping = tpl.find((t) => t.key === "web-scraping");
   assert.ok(scraping, "template de scraping deve existir");
   assert.ok(scraping.instructions.includes("especialista de scraping"));

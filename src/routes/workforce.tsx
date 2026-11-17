@@ -28,13 +28,13 @@ import { useI18n } from "@/lib/i18n";
 export const Route = createFileRoute("/workforce")({
   head: () => ({
     meta: [
-      { title: "Agent Workforce — Jarvis" },
+      { title: "Workforce de Especialistas — Kayla" },
       {
         name: "description",
-        content: "Especialistas com escopo, orçamento e execuções de workforce verificáveis.",
+        content: "Especialistas autônomos com escopo, orçamento e execuções verificáveis sob governança D9.",
       },
-      { property: "og:title", content: "Agent Workforce — Jarvis" },
-      { property: "og:description", content: "Orquestração local de agentes do Jarvis." },
+      { property: "og:title", content: "Workforce de Especialistas — Kayla" },
+      { property: "og:description", content: "Orquestração local de especialistas Kayla sob governança D9." },
     ],
   }),
   component: WorkforcePage,
@@ -119,6 +119,13 @@ const toForm = (d: WorkforceDefinition): WfForm => ({
 
 const CANCELABLE = new Set(["queued", "running", "awaiting_approval"]);
 
+const PRESETS = [
+  { label: "Auditoria Zero-Trust", text: "Executar varredura de segurança Zero-Trust e conformidade D9 nas portas e dependências locais." },
+  { label: "Saúde DevOps & GPU", text: "Verificar status dos contêineres Docker, integridade Tailscale e telemetria de GPU RTX 3060." },
+  { label: "Pesquisa & RAG", text: "Sintetizar diretrizes recentes e consolidar acervo de conhecimento no Knowledge Hub." },
+  { label: "Triagem Executiva", text: "Analisar rascunhos de e-mail e comunicações pendentes para aprovação humana D9." },
+];
+
 export function WorkforcePage() {
   const { t } = useI18n();
   const [defs, setDefs] = useState<WorkforceDefinition[] | null>(null);
@@ -128,6 +135,7 @@ export function WorkforcePage() {
   const [runDefId, setRunDefId] = useState<string>("");
   const [objective, setObjective] = useState("");
   const [openRun, setOpenRun] = useState<string | null>(null);
+  const [tplFilter, setTplFilter] = useState<"all" | "eng" | "research" | "exec">("all");
 
   const statusLabels: Record<string, string> = {
     queued: t("wf_status_queued"),
@@ -278,6 +286,19 @@ export function WorkforcePage() {
                 </option>
               ))}
             </select>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] text-muted-foreground mr-1">Missões rápidas:</span>
+              {PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className="inline-flex items-center rounded-full bg-secondary/80 hover:bg-primary/20 hover:text-primary px-2.5 py-0.5 text-[11px] font-medium transition-colors border border-border"
+                  onClick={() => setObjective(p.text)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
             <Textarea
               rows={2}
               placeholder={t("wf_objective")}
@@ -474,9 +495,49 @@ export function WorkforcePage() {
           {/* Modelos prontos */}
           {templates !== null && templates.length > 0 && (
             <section className="hud-panel p-4" data-testid="wf-templates">
-              <div className="hud-label mb-2">{t("wf_templates")}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="hud-label">{t("wf_templates")}</div>
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${tplFilter === "all" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}
+                    onClick={() => setTplFilter("all")}
+                  >
+                    Todos ({templates.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${tplFilter === "eng" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}
+                    onClick={() => setTplFilter("eng")}
+                  >
+                    Engenharia & Ops
+                  </button>
+                  <button
+                    type="button"
+                    className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${tplFilter === "research" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}
+                    onClick={() => setTplFilter("research")}
+                  >
+                    Pesquisa & Saber
+                  </button>
+                  <button
+                    type="button"
+                    className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${tplFilter === "exec" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}
+                    onClick={() => setTplFilter("exec")}
+                  >
+                    Executivo
+                  </button>
+                </div>
+              </div>
               <div className="space-y-3">
-                {templates.map((tpl) => (
+                {templates
+                  .filter((tpl) => {
+                    if (tplFilter === "all") return true;
+                    if (tplFilter === "eng") return ["developer", "security-auditor", "devops-architect", "frontend-craft"].includes(tpl.key);
+                    if (tplFilter === "research") return ["research", "knowledge", "quant-analyst", "web-scraping"].includes(tpl.key);
+                    if (tplFilter === "exec") return ["executive", "assistant"].includes(tpl.key);
+                    return true;
+                  })
+                  .map((tpl) => (
                   <div
                     key={tpl.key}
                     className="flex items-start gap-3 border-t border-border pt-2 first:border-0 first:pt-0"

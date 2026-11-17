@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { FileText, Globe, Plus, Trash2, Type } from "lucide-react";
+import { BookOpen, Brain, FileText, Globe, Network, Plus, Search, Sparkles, Trash2, Type } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -38,13 +38,13 @@ import { useI18n, type TKey } from "@/lib/i18n";
 export const Route = createFileRoute("/knowledge")({
   head: () => ({
     meta: [
-      { title: "Knowledge Hub — Jarvis" },
+      { title: "Knowledge Hub — Kayla" },
       {
         name: "description",
-        content: "Bibliotecas, notebooks e fontes com pesquisa, perguntas e transformações.",
+        content: "Acervo de conhecimento local da Kayla: bibliotecas, notebooks, grafo semântico e pesquisa RAG.",
       },
-      { property: "og:title", content: "Knowledge Hub — Jarvis" },
-      { property: "og:description", content: "Acervo pessoal de conhecimento local do Jarvis." },
+      { property: "og:title", content: "Knowledge Hub — Kayla" },
+      { property: "og:description", content: "Acervo pessoal de conhecimento local da Kayla." },
     ],
   }),
   component: KnowledgePage,
@@ -93,6 +93,8 @@ export function KnowledgePage() {
   const [op, setOp] = useState<KhTransformOp>("summary");
   const [prompt, setPrompt] = useState("");
   const [transform, setTransform] = useState<KhTransformResult | null>(null);
+  const [activeTab, setActiveTab] = useState<"acervo" | "graph" | "rag_qa">("acervo");
+  const [selectedNode, setSelectedNode] = useState<{ id: string; name: string; type: "lib" | "notebook" | "source"; count?: number; info?: string } | null>(null);
 
   const ingestLabels: Record<string, string> = {
     pending: t("kh_status_pending"),
@@ -292,6 +294,276 @@ export function KnowledgePage() {
   return (
     <div className="h-screen overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("kh_title")} sub={t("kh_sub")} />
+
+      {/* Navegação Soberana de Abas do Knowledge Hub */}
+      <div className="flex flex-wrap items-center gap-2 mb-6 border-b border-border pb-3">
+        <Button
+          size="sm"
+          variant={activeTab === "acervo" ? "default" : "outline"}
+          onClick={() => setActiveTab("acervo")}
+          className="gap-2 text-xs"
+        >
+          <BookOpen className="h-4 w-4" />
+          Acervo & Fontes
+        </Button>
+        <Button
+          size="sm"
+          variant={activeTab === "graph" ? "default" : "outline"}
+          onClick={() => setActiveTab("graph")}
+          className="gap-2 text-xs"
+        >
+          <Network className="h-4 w-4" />
+          Grafo de Conhecimento
+        </Button>
+        <Button
+          size="sm"
+          variant={activeTab === "rag_qa" ? "default" : "outline"}
+          onClick={() => setActiveTab("rag_qa")}
+          className="gap-2 text-xs"
+        >
+          <Sparkles className="h-4 w-4" />
+          Q&A Semântico RAG
+        </Button>
+      </div>
+
+      {activeTab === "graph" && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="hud-panel p-4">
+              <div className="hud-label">Bibliotecas</div>
+              <div className="font-display text-2xl mt-1 text-primary">{(libs ?? []).length}</div>
+            </div>
+            <div className="hud-panel p-4">
+              <div className="hud-label">Notebooks Ativos</div>
+              <div className="font-display text-2xl mt-1 text-emerald-500">{(notebooks ?? []).length}</div>
+            </div>
+            <div className="hud-panel p-4">
+              <div className="hud-label">Fontes Carregadas</div>
+              <div className="font-display text-2xl mt-1 text-cyan-500">{(sources ?? []).length}</div>
+            </div>
+            <div className="hud-panel p-4">
+              <div className="hud-label">Arestas Semânticas</div>
+              <div className="font-display text-2xl mt-1 text-amber-500">
+                {(libs ?? []).length + (notebooks ?? []).length + (sources ?? []).length}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+            <div className="hud-panel p-4 flex flex-col items-center justify-center min-h-[460px] bg-secondary/20 relative overflow-hidden">
+              <div className="absolute top-3 left-4 text-xs text-muted-foreground flex items-center gap-2">
+                <Network className="h-3.5 w-3.5 text-primary" />
+                <span>Visualizador Topológico do Acervo Kayla (Clique em um nó para inspecionar)</span>
+              </div>
+              <svg viewBox="0 0 700 420" className="w-full max-w-[700px] h-auto select-none">
+                <circle cx="350" cy="210" r="110" fill="none" stroke="currentColor" strokeDasharray="3 3" className="text-border/40" />
+                <circle cx="350" cy="210" r="180" fill="none" stroke="currentColor" strokeDasharray="4 4" className="text-border/30" />
+
+                {(libs ?? []).map((l, i) => {
+                  const angle = (i * 2 * Math.PI) / Math.max(1, (libs ?? []).length);
+                  const lx = 350 + 110 * Math.cos(angle);
+                  const ly = 210 + 110 * Math.sin(angle);
+                  return (
+                    <g key={`edge-lib-${l.id}`}>
+                      <line x1="350" y1="210" x2={lx} y2={ly} stroke="currentColor" className="text-primary/30" strokeWidth="1.5" />
+                      {(notebooks ?? []).filter((n) => n.library_id === l.id).map((nb, j, arr) => {
+                        const nbAngle = angle - 0.4 + (j * 0.8) / Math.max(1, arr.length);
+                        const nbx = 350 + 180 * Math.cos(nbAngle);
+                        const nby = 210 + 180 * Math.sin(nbAngle);
+                        return (
+                          <line
+                            key={`edge-nb-${nb.id}`}
+                            x1={lx}
+                            y1={ly}
+                            x2={nbx}
+                            y2={nby}
+                            stroke="currentColor"
+                            className="text-emerald-500/40"
+                            strokeWidth="1.2"
+                          />
+                        );
+                      })}
+                    </g>
+                  );
+                })}
+
+                <g className="cursor-pointer" onClick={() => setSelectedNode({ id: "kayla-hub", name: "Kayla Core Hub", type: "lib", info: "Núcleo de integração e memória contínua do Assistente Pessoal." })}>
+                  <circle cx="350" cy="210" r="28" className="fill-primary/20 stroke-primary stroke-2" />
+                  <circle cx="350" cy="210" r="18" className="fill-primary" />
+                  <text x="350" y="214" textAnchor="middle" fill="white" fontSize="9" fontWeight="bold">KAYLA</text>
+                  <text x="350" y="250" textAnchor="middle" className="fill-foreground text-[10px] font-semibold">Memória RAG</text>
+                </g>
+
+                {(libs ?? []).map((l, i) => {
+                  const angle = (i * 2 * Math.PI) / Math.max(1, (libs ?? []).length);
+                  const lx = 350 + 110 * Math.cos(angle);
+                  const ly = 210 + 110 * Math.sin(angle);
+                  const isSel = selectedNode?.id === l.id;
+                  return (
+                    <g
+                      key={`node-lib-${l.id}`}
+                      className="cursor-pointer transition-transform hover:scale-110"
+                      onClick={() => {
+                        setLibId(l.id);
+                        setSelectedNode({ id: l.id, name: l.name, type: "lib", info: l.description || "Biblioteca de conhecimento." });
+                      }}
+                    >
+                      <circle cx={lx} cy={ly} r={isSel ? 20 : 16} className={isSel ? "fill-primary/40 stroke-primary stroke-2" : "fill-primary/15 stroke-primary/60 stroke-1"} />
+                      <circle cx={lx} cy={ly} r={isSel ? 12 : 9} className="fill-primary" />
+                      <text x={lx} y={ly + (ly > 210 ? 22 : -18)} textAnchor="middle" className="fill-foreground text-[9px] font-medium">
+                        {l.name.slice(0, 16)}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {(notebooks ?? []).map((n, i) => {
+                  const libIndex = (libs ?? []).findIndex((l) => l.id === n.library_id);
+                  const baseAngle = libIndex >= 0 ? (libIndex * 2 * Math.PI) / Math.max(1, (libs ?? []).length) : (i * 2 * Math.PI) / Math.max(1, (notebooks ?? []).length);
+                  const nbAngle = baseAngle - 0.3 + (i % 3) * 0.3;
+                  const nbx = 350 + 180 * Math.cos(nbAngle);
+                  const nby = 210 + 180 * Math.sin(nbAngle);
+                  const isSel = selectedNode?.id === n.id;
+                  return (
+                    <g
+                      key={`node-nb-${n.id}`}
+                      className="cursor-pointer transition-transform hover:scale-110"
+                      onClick={() => {
+                        setNbId(n.id);
+                        setSelectedNode({ id: n.id, name: n.name, type: "notebook", count: n.source_count, info: n.description || "Notebook com fontes indexadas." });
+                      }}
+                    >
+                      <circle cx={nbx} cy={nby} r={isSel ? 16 : 12} className={isSel ? "fill-emerald-500/40 stroke-emerald-500 stroke-2" : "fill-emerald-500/20 stroke-emerald-500/60 stroke-1"} />
+                      <circle cx={nbx} cy={nby} r={isSel ? 8 : 6} className="fill-emerald-500" />
+                      <text x={nbx} y={nby + (nby > 210 ? 18 : -14)} textAnchor="middle" className="fill-foreground text-[8px]">
+                        {n.name.slice(0, 14)}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+
+            <aside className="hud-panel p-4 space-y-3">
+              <div className="hud-label">Inspetor de Topologia</div>
+              {selectedNode ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="text-xs font-mono capitalize">{selectedNode.type}</Badge>
+                    <span className="font-semibold text-sm">{selectedNode.name}</span>
+                  </div>
+                  {selectedNode.info && (
+                    <p className="text-xs text-muted-foreground">{selectedNode.info}</p>
+                  )}
+                  {selectedNode.count !== undefined && (
+                    <div className="text-xs text-muted-foreground">
+                      Fontes associadas: <span className="font-semibold text-foreground">{selectedNode.count}</span>
+                    </div>
+                  )}
+                  <div className="pt-2 border-t border-border">
+                    <Button
+                      size="sm"
+                      className="w-full gap-2 text-xs"
+                      onClick={() => setActiveTab("acervo")}
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      Explorar no Acervo
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Selecione qualquer nó no grafo para visualizar conexões semânticas, tags, histórico de versões e abrir seu acervo correspondente.
+                </p>
+              )}
+            </aside>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "rag_qa" && (
+        <div className="space-y-6">
+          <section className="hud-panel p-6 space-y-4">
+            <div className="hud-label flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              <span>Consulta Semântica RAG & Síntese com Fontes Auditáveis</span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Faça perguntas em linguagem natural sobre qualquer notebook ou biblioteca. As respostas são geradas com citação exata de trechos (chunks) indexados no acervo.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <select
+                className="rounded-md border border-input bg-secondary p-2 text-sm"
+                value={scope}
+                onChange={(e) => setScope(e.target.value as typeof scope)}
+                aria-label={t("kh_scope")}
+              >
+                <option value="notebook">{t("kh_scope_notebook")}</option>
+                <option value="library">{t("kh_scope_library")}</option>
+              </select>
+              <Input
+                className="min-w-[260px] flex-1"
+                placeholder="Qual o objetivo central ou conclusão deste acervo?"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") runAsk();
+                }}
+              />
+              <Button size="sm" onClick={runAsk} disabled={!question.trim()}>
+                <Sparkles className="mr-1 h-3.5 w-3.5" />
+                Perguntar à Kayla
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] text-muted-foreground mr-1">Sugestões de pergunta:</span>
+              {[
+                "Sintetizar principais conclusões",
+                "Quais as limitações relatadas nas fontes?",
+                "Resumir evidências para relatório executivo",
+              ].map((sug) => (
+                <button
+                  key={sug}
+                  type="button"
+                  className="inline-flex items-center rounded-full bg-secondary/80 hover:bg-primary/20 hover:text-primary px-2.5 py-0.5 text-[11px] font-medium transition-colors border border-border"
+                  onClick={() => setQuestion(sug)}
+                >
+                  {sug}
+                </button>
+              ))}
+            </div>
+
+            {ask && (
+              <div className="space-y-3 rounded-md border border-border p-4 bg-secondary/30 mt-4">
+                <div className="flex items-center justify-between">
+                  <div className="hud-label">Resposta Fundamentada</div>
+                  <Badge variant={ask.sufficient ? "default" : "outline"} className="text-xs">
+                    {ask.sufficient ? "Evidência Suficiente" : "Fontes Parciais"}
+                  </Badge>
+                </div>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed">{ask.answer}</p>
+                {ask.citations.length > 0 && (
+                  <div className="border-t border-border pt-3">
+                    <div className="hud-label mb-2">Fontes Auditadas ({ask.citations.length})</div>
+                    <div className="grid gap-2 md:grid-cols-2">
+                      {ask.citations.map((c, i) => (
+                        <div key={`${c.chunk_id}-${i}`} className="hud-panel p-2.5 text-xs space-y-1">
+                          <div className="font-semibold text-primary">{c.source_title}</div>
+                          <p className="text-muted-foreground italic">"{c.snippet}"</p>
+                          <div className="text-[10px] text-muted-foreground">Chunk {c.chunk_index}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {activeTab === "acervo" && (
       <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
         {/* Coluna esquerda: bibliotecas e notebooks */}
         <aside className="space-y-6" data-testid="kh-sidebar">
@@ -706,6 +978,7 @@ export function KnowledgePage() {
           </section>
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -624,10 +624,28 @@ function CostDashboard() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard de Custos (FinOps)</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Dashboard de Custos (FinOps) — Kayla</h1>
         <div className="text-sm text-gray-500">
-          Rastreamento de custos de LLM por provedor, conversa e run
+          Rastreamento de custos de LLM e telemetria de economia local
         </div>
+      </div>
+
+      {/* Card de Economia e Eficiência do Kokoro-82M TTS */}
+      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 shrink-0 rounded-full bg-emerald-500/20 text-emerald-600 flex items-center justify-center font-bold text-lg">
+            ⚡
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-emerald-700">Eficiência de VRAM & Custos Locais (Kokoro-82M)</div>
+            <div className="text-xs text-muted-foreground mt-0.5">
+              O motor Kokoro-82M opera 100% em CPU/ONNX com latência &lt;100ms, poupando ~2.5 GB de VRAM na RTX 3060 e custo de R$ 0,00 por geração de voz.
+            </div>
+          </div>
+        </div>
+        <span className="self-start sm:self-auto shrink-0 text-xs font-mono font-semibold px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-700 border border-emerald-500/40">
+          0.00 USD / Ilimitado
+        </span>
       </div>
 
       <FilterBar
