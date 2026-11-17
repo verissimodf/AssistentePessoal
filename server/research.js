@@ -666,3 +666,19 @@ export async function deepenResearch(
   ).run(JSON.stringify(plan), now(), projectId);
   return executeResearch(adminId, projectId, { fetcher, oneShotFn });
 }
+
+/** Exclui um projeto de pesquisa e todos os seus artefatos subordinados. */
+export function deleteResearch(adminId, projectId) {
+  if (!adminId || !projectId) return false;
+  if (!owns(adminId, "research_project", projectId)) return false;
+  tx(() => {
+    db.prepare("DELETE FROM research_conflicts WHERE project_id = ?").run(projectId);
+    db.prepare("DELETE FROM research_claims WHERE project_id = ?").run(projectId);
+    db.prepare("DELETE FROM research_evidence WHERE project_id = ?").run(projectId);
+    db.prepare("DELETE FROM research_sources WHERE project_id = ?").run(projectId);
+    db.prepare("DELETE FROM research_reports WHERE project_id = ?").run(projectId);
+    db.prepare("DELETE FROM research_projects WHERE id = ?").run(projectId);
+  });
+  audit("research.deleted", { admin: adminId, ids: [projectId] });
+  return true;
+}

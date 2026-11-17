@@ -705,3 +705,44 @@ export function recoverStudioJobs() {
   }
   return changed;
 }
+
+/** Exclui um asset gerado ou importado no estúdio e limpa o arquivo físico se existir. */
+export function deleteStudioAsset(adminId, id) {
+  if (!adminId || !id) return false;
+  const row = db.prepare("SELECT * FROM studio_assets WHERE id = ?").get(String(id));
+  if (!row || ownerOf("studio_asset", row.id) !== adminId) return false;
+  try {
+    if (row.path && existsSync(row.path)) {
+      rmSync(row.path, { force: true });
+    }
+  } catch (err) {
+    console.error("[studio] falha ao remover arquivo do asset:", err);
+  }
+  db.prepare("DELETE FROM studio_assets WHERE id = ?").run(String(id));
+  audit("studio.asset_deleted", { admin: adminId, asset: id });
+  return true;
+}
+
+/** Exclui um job de imagem pelo ID. */
+export function deleteStudioJob(adminId, id) {
+  if (!adminId || !id) return false;
+  const row = db.prepare("SELECT * FROM studio_jobs WHERE id = ?").get(String(id));
+  if (!row || row.owner_admin_id !== adminId) return false;
+  db.prepare("DELETE FROM studio_jobs WHERE id = ?").run(String(id));
+  audit("studio.job_deleted", { admin: adminId, job: id });
+  return true;
+}
+
+/** Limpa todos os jobs que falharam para o administrador. */
+export function clearFailedStudioJobs(adminId) {
+  if (!adminId) return { cleared: 0 };
+  const rows = db
+    .prepare("SELECT id FROM studio_jobs WHERE owner_admin_id = ? AND status = 'failed'")
+    .all(adminId);
+  const ids = rows.map((r) => r.id);
+  if (ids.length > 0) {
+    db.prepare("DELETE FROM studio_jobs WHERE owner_admin_id = ? AND status = 'failed'").run(adminId);
+    audit("studio.jobs_cleared", { admin: adminId, count: ids.length });
+  }
+  return { cleared: ids.length, ids };
+}

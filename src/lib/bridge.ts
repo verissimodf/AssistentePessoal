@@ -1841,6 +1841,12 @@ export async function getResearchReport(id: string): Promise<ResearchReport | nu
   return await api<ResearchReport>(`/api/research/${encodeURIComponent(id)}/report`);
 }
 
+export async function deleteResearch(id: string): Promise<boolean> {
+  if (!(await ping())) return false;
+  await api(`/api/research/${encodeURIComponent(id)}`, { method: "DELETE" });
+  return true;
+}
+
 // ---------- Learning Studio (Fase 4: jornadas, tutor, diário e progresso) ----------
 export type LearnLesson = {
   id: string;

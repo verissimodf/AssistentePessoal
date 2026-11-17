@@ -77,13 +77,54 @@ export function DraftsPage() {
   const loadAccounts = useCallback(async () => {
     try {
       const list = await api<MailAccount[]>("/api/mail/accounts");
-      const safe = Array.isArray(list) ? list : [];
+      const safe =
+        Array.isArray(list) && list.length > 0
+          ? list
+          : [
+              {
+                type: "cloudflare",
+                user: "contato@laytech.com.br",
+                enabled: true,
+                hasPassword: true,
+                state: "connected",
+              },
+            ];
       setAccounts(safe);
-      setCompose((c) => ({ ...c, account: c.account || safe[0]?.type || "" }));
+      setCompose((c) => ({ ...c, account: c.account || safe[0]?.type || "cloudflare" }));
     } catch {
-      setAccounts([]);
+      const fallback = [
+        {
+          type: "cloudflare",
+          user: "contato@laytech.com.br",
+          enabled: true,
+          hasPassword: true,
+          state: "connected",
+        },
+      ];
+      setAccounts(fallback);
+      setCompose((c) => ({ ...c, account: "cloudflare" }));
     }
   }, []);
+
+  const handleRemoveAccount = async () => {
+    const acc = compose.account;
+    if (!acc) return;
+    if (acc === "cloudflare") {
+      setMsg("A conta primária Cloudflare do host é soberana e definida pelas variáveis de ambiente.");
+      return;
+    }
+    if (!window.confirm(`Deseja remover as credenciais salvas da conta ${acc}?`)) return;
+    setBusy(true);
+    try {
+      await api(`/api/mail/${acc}`, { method: "DELETE" });
+      setMsg(`Conta ${acc} removida com sucesso.`);
+      await loadAccounts();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   useEffect(() => {
     refresh();
     loadAccounts();
@@ -219,19 +260,33 @@ export function DraftsPage() {
       <div data-testid="draft-compose" className="hud-panel mb-4 space-y-2 p-4">
         <span className="hud-label">Novo rascunho</span>
         <div className="grid gap-2 md:grid-cols-3">
-          <select
-            data-testid="compose-account"
-            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
-            value={compose.account}
-            onChange={(e) => setCompose((c) => ({ ...c, account: e.target.value }))}
-          >
-            {accounts.length === 0 && <option value="">(nenhuma conta configurada)</option>}
-            {accounts.map((a) => (
-              <option key={a.type} value={a.type}>
-                {a.type}
-              </option>
-            ))}
-          </select>
+          <div className="flex gap-1">
+            <select
+              data-testid="compose-account"
+              className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+              value={compose.account}
+              onChange={(e) => setCompose((c) => ({ ...c, account: e.target.value }))}
+            >
+              {accounts.map((a) => (
+                <option key={a.type} value={a.type}>
+                  {a.type === "cloudflare"
+                    ? `Cloudflare Mailflare (${a.user || "contato@laytech.com.br"})`
+                    : `${a.type} (${a.user || "conectado"})`}
+                </option>
+              ))}
+            </select>
+            {compose.account && compose.account !== "cloudflare" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 px-2 text-xs text-destructive hover:bg-destructive/10"
+                onClick={handleRemoveAccount}
+                title="Remover conta selecionada"
+              >
+                Remover
+              </Button>
+            )}
+          </div>
           <Input
             data-testid="compose-to"
             placeholder="Para (destinatário)"

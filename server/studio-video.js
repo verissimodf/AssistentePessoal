@@ -1055,3 +1055,43 @@ export const videoJobDirFiles = (id) => {
     return [];
   }
 };
+
+/** Exclui um job de vídeo e limpa o diretório local de frames/saída se existir. */
+export function deleteVideoJob(adminId, id) {
+  if (!adminId || !id) return false;
+  const row = getRow(id);
+  if (!row || ownerOf("studio_video_job", row.id) !== adminId) return false;
+  try {
+    const dir = join(VIDEO_ROOT, String(id));
+    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+  } catch (err) {
+    console.error("[studio-video] falha ao remover diretório do job:", err);
+  }
+  db.prepare("DELETE FROM studio_video_jobs WHERE id = ?").run(String(id));
+  audit("studio.video_job_deleted", { admin: adminId, job: id });
+  return true;
+}
+
+/** Limpa todos os jobs de vídeo que falharam para o administrador. */
+export function clearFailedVideoJobs(adminId) {
+  if (!adminId) return { cleared: 0 };
+  const rows = db
+    .prepare(
+      `SELECT j.id FROM studio_video_jobs j JOIN ownership o
+       ON o.resource_type='studio_video_job' AND o.resource_id=j.id AND o.owner_admin_id=?
+       WHERE j.status='failed'`,
+    )
+    .all(adminId);
+  const ids = rows.map((r) => r.id);
+  if (ids.length > 0) {
+    for (const id of ids) {
+      try {
+        const dir = join(VIDEO_ROOT, String(id));
+        if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+      } catch {}
+      db.prepare("DELETE FROM studio_video_jobs WHERE id = ?").run(String(id));
+    }
+    audit("studio.video_jobs_cleared", { admin: adminId, count: ids.length });
+  }
+  return { cleared: ids.length, ids };
+}

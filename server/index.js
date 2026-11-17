@@ -153,6 +153,9 @@ import {
   saveStudioUpload,
   studioStatus,
   StudioError,
+  deleteStudioAsset,
+  deleteStudioJob,
+  clearFailedStudioJobs,
   recoverStudioJobs,
 } from "./studio.js";
 import {
@@ -165,6 +168,8 @@ import {
   trimStudioAsset,
   videoStatus,
   recoverVideoJobs,
+  deleteVideoJob,
+  clearFailedVideoJobs,
   VideoError,
 } from "./studio-video.js";
 import {
@@ -267,6 +272,7 @@ import {
   generatePlan as generateResearchPlan,
   executeResearch as executeResearchProject,
   deepenResearch,
+  deleteResearch,
 } from "./research.js";
 import {
   createLearningProject,
@@ -828,8 +834,13 @@ function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" }
     }
     status = 206;
   }
+  const isDownload = req.url && (req.url.includes("download=1") || req.url.includes("download=true"));
+  const disposition = isDownload
+    ? { "content-disposition": `attachment; filename="${encodeURIComponent(file.name || "asset")}"` }
+    : {};
   res.writeHead(status, {
     ...cors,
+    ...disposition,
     "content-type": file.mime || "application/octet-stream",
     "content-length": String(end - start + 1),
     "accept-ranges": "bytes",
@@ -903,6 +914,19 @@ route("GET", "/api/studio/assets/:id", "media:read", ({ params, principal, req, 
   streamLocalMedia(req, res, file);
   return { __stream: true };
 });
+route("DELETE", "/api/studio/assets/:id", "media:generate", ({ params, principal }) => {
+  const ok = deleteStudioAsset(me(principal), params.id);
+  if (!ok) notFound();
+  return { ok: true, id: params.id };
+});
+route("DELETE", "/api/studio/jobs/:id", "media:generate", ({ params, principal }) => {
+  const ok = deleteStudioJob(me(principal), params.id);
+  if (!ok) notFound();
+  return { ok: true, id: params.id };
+});
+route("POST", "/api/studio/jobs/clear-failed", "media:generate", ({ principal }) => {
+  return clearFailedStudioJobs(me(principal));
+});
 
 // ---------------------------------------------------------------------------
 // Estúdio de vídeo (WanGP local, opcional). Sem worker o provedor fica desligado.
@@ -943,6 +967,14 @@ route("POST", "/api/studio/video/jobs/:id/retry", "media:generate", ({ params, p
   } catch (e) {
     throw videoErr(e);
   }
+});
+route("DELETE", "/api/studio/video/jobs/:id", "media:generate", ({ params, principal }) => {
+  const ok = deleteVideoJob(me(principal), params.id);
+  if (!ok) notFound();
+  return { ok: true, id: params.id };
+});
+route("POST", "/api/studio/video/jobs/clear-failed", "media:generate", ({ principal }) => {
+  return clearFailedVideoJobs(me(principal));
 });
 route(
   "POST",
@@ -3347,6 +3379,11 @@ route("GET", "/api/research/:id/report", "research:read", ({ params, principal }
     .all(params.id);
   if (!reports.length) notFound();
   return { ...reports[0], citations: JSON.parse(reports[0].citations_json) };
+});
+route("DELETE", "/api/research/:id", "research:write", ({ params, principal }) => {
+  const ok = deleteResearch(me(principal), params.id);
+  if (!ok) notFound();
+  return { ok: true, id: params.id };
 });
 
 // ---------- Learning Studio (evolução Fase 4) ----------

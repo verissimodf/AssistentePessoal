@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  CheckSquare,
   Clapperboard,
   Download,
   Film,
@@ -10,6 +11,7 @@ import {
   Scissors,
   Sparkles,
   Square,
+  Trash2,
   Upload,
   Wand2,
 } from "lucide-react";
@@ -166,6 +168,7 @@ function StudioPage() {
   const [error, setError] = useState("");
   const [online, setOnline] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  const [selectedAssets, setSelectedAssets] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     if (!(await ping())) {
@@ -238,26 +241,119 @@ function StudioPage() {
     };
   }, []);
 
-  const handleDownloadAsset = async (asset: StudioAsset) => {
+  const handleDownloadAsset = async (asset: Asset) => {
     try {
-      const r = await fetch(`${bridgeUrl()}/api/studio/assets/${asset.id}`, { credentials: "include" });
-      if (!r.ok) throw new Error(`Falha no download (${r.status})`);
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
+      let downloadUrl = urls[asset.id];
+      let needsRevoke = false;
+      if (!downloadUrl) {
+        const r = await fetch(`${bridgeUrl()}/api/studio/assets/${asset.id}`, { credentials: "include" });
+        if (!r.ok) throw new Error(`Falha no download (${r.status})`);
+        const blob = await r.blob();
+        downloadUrl = URL.createObjectURL(blob);
+        needsRevoke = true;
+      }
       const a = document.createElement("a");
-      a.href = url;
+      a.href = downloadUrl;
       a.download = asset.name || `asset-${asset.id}.${asset.kind === "video" ? "mp4" : "png"}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      setTimeout(() => {
-        try {
-          URL.revokeObjectURL(url);
-        } catch {}
-      }, 10_000);
+      if (needsRevoke) {
+        setTimeout(() => {
+          try {
+            URL.revokeObjectURL(downloadUrl);
+          } catch {}
+        }, 15_000);
+      }
       toast.success("Download iniciado com sucesso!");
     } catch (err: unknown) {
       toast.error(`Erro ao baixar arquivo: ${String((err as Error)?.message || err)}`);
+    }
+  };
+
+  const toggleSelectAsset = (id: string) => {
+    setSelectedAssets((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllAssets = () => {
+    setSelectedAssets(new Set(assets.map((a) => a.id)));
+  };
+
+  const deselectAllAssets = () => {
+    setSelectedAssets(new Set());
+  };
+
+  const deleteAsset = async (id: string) => {
+    try {
+      await api(`/api/studio/assets/${id}`, { method: "DELETE" });
+      setSelectedAssets((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      await load();
+      toast.success("Ativo excluído com sucesso.");
+    } catch (e) {
+      toast.error(`Erro ao excluir ativo: ${String((e as Error)?.message || e)}`);
+    }
+  };
+
+  const deleteSelectedAssets = async () => {
+    if (selectedAssets.size === 0) return;
+    try {
+      for (const id of Array.from(selectedAssets)) {
+        await api(`/api/studio/assets/${id}`, { method: "DELETE" }).catch(() => null);
+      }
+      setSelectedAssets(new Set());
+      await load();
+      toast.success("Ativos selecionados foram excluídos.");
+    } catch (e) {
+      toast.error(`Erro ao excluir ativos: ${String((e as Error)?.message || e)}`);
+    }
+  };
+
+  const deleteJob = async (id: string) => {
+    try {
+      await api(`/api/studio/jobs/${id}`, { method: "DELETE" });
+      await load();
+      toast.success("Job excluído com sucesso.");
+    } catch (e) {
+      toast.error(`Erro ao excluir job: ${String((e as Error)?.message || e)}`);
+    }
+  };
+
+  const clearFailedJobs = async () => {
+    try {
+      const res = await api<{ cleared: number }>("/api/studio/jobs/clear-failed", { method: "POST" });
+      await load();
+      toast.success(`${res.cleared} job(s) com falha foram limpos.`);
+    } catch (e) {
+      toast.error(`Erro ao limpar jobs com falha: ${String((e as Error)?.message || e)}`);
+    }
+  };
+
+  const deleteVidJob = async (id: string) => {
+    try {
+      await api(`/api/studio/video/jobs/${id}`, { method: "DELETE" });
+      await load();
+      toast.success("Job de vídeo excluído.");
+    } catch (e) {
+      toast.error(`Erro ao excluir job de vídeo: ${String((e as Error)?.message || e)}`);
+    }
+  };
+
+  const clearFailedVidJobs = async () => {
+    try {
+      const res = await api<{ cleared: number }>("/api/studio/video/jobs/clear-failed", { method: "POST" });
+      await load();
+      toast.success(`${res.cleared} job(s) de vídeo com falha foram limpos.`);
+    } catch (e) {
+      toast.error(`Erro ao limpar jobs de vídeo: ${String((e as Error)?.message || e)}`);
     }
   };
 
@@ -688,7 +784,19 @@ function StudioPage() {
             <div className="font-display flex items-center gap-2">
               <Clapperboard className="h-4 w-4 text-primary" /> Clipes
             </div>
-            <span className="text-xs text-muted-foreground">{videoJobs.length} registro(s)</span>
+            <div className="flex items-center gap-2">
+              {videoJobs.some((j) => j.status === "failed") && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void clearFailedVidJobs()}
+                  className="h-7 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
+                >
+                  <Trash2 className="mr-1 h-3 w-3" /> Limpar Falhas
+                </Button>
+              )}
+              <span className="text-xs text-muted-foreground">{videoJobs.length} registro(s)</span>
+            </div>
           </div>
           {videoJobs.slice(0, 20).map((job) => (
             <div key={job.id} className="space-y-2 p-3">
@@ -711,6 +819,15 @@ function StudioPage() {
                     <RefreshCw className="h-3 w-3" /> Tentar de novo
                   </Button>
                 )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void deleteVidJob(job.id)}
+                  className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
+                  title="Excluir job de clipe"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
               </div>
               {ACTIVE_VIDEO.includes(job.status) && (
                 <div className="flex items-center gap-2">
@@ -738,7 +855,19 @@ function StudioPage() {
       <div className="hud-panel divide-y divide-border/60">
         <div className="flex items-center justify-between p-4">
           <div className="font-display">Jobs de imagem</div>
-          <span className="text-xs text-muted-foreground">{jobs.length} registro(s)</span>
+          <div className="flex items-center gap-2">
+            {jobs.some((j) => j.status === "failed") && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void clearFailedJobs()}
+                className="h-7 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
+              >
+                <Trash2 className="mr-1 h-3 w-3" /> Limpar Falhas
+              </Button>
+            )}
+            <span className="text-xs text-muted-foreground">{jobs.length} registro(s)</span>
+          </div>
         </div>
         {jobs.length === 0 && (
           <p className="p-4 text-sm text-muted-foreground">Nenhum job ainda.</p>
@@ -757,73 +886,161 @@ function StudioPage() {
                 <Square className="h-3 w-3" /> Cancelar
               </Button>
             )}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void deleteJob(job.id)}
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
+              title="Excluir job de imagem"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
           </div>
         ))}
       </div>
 
       <div className="space-y-3">
-        <div className="font-display flex items-center gap-2">
-          <ImageIcon className="h-4 w-4 text-primary" /> Galeria
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="font-display flex items-center gap-2">
+            <ImageIcon className="h-4 w-4 text-primary" /> Galeria ({assets.length})
+          </div>
+          {assets.length > 0 && (
+            <div className="flex items-center gap-2">
+              {selectedAssets.size > 0 ? (
+                <>
+                  <span className="text-xs text-muted-foreground">
+                    {selectedAssets.size} selecionado(s)
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => void deleteSelectedAssets()}
+                    className="h-7 text-xs"
+                  >
+                    <Trash2 className="mr-1 h-3 w-3" /> Excluir selecionados
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={deselectAllAssets}
+                    className="h-7 text-xs"
+                  >
+                    Desmarcar
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={selectAllAssets}
+                  className="h-7 text-xs"
+                >
+                  <CheckSquare className="mr-1 h-3 w-3" /> Selecionar todos
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         {assets.length === 0 ? (
           <p className="hud-panel p-4 text-sm text-muted-foreground">Nenhum ativo gerado.</p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {assets.map((asset) => (
-              <div key={asset.id} className="hud-panel overflow-hidden">
-                {asset.kind === "video" ? (
-                  urls[asset.id] ? (
-                    <video
+            {assets.map((asset) => {
+              const isSelected = selectedAssets.has(asset.id);
+              return (
+                <div
+                  key={asset.id}
+                  className={`hud-panel relative overflow-hidden transition-all ${
+                    isSelected ? "ring-2 ring-primary border-primary" : ""
+                  }`}
+                >
+                  {/* Checkbox de seleção */}
+                  <div className="absolute top-2 left-2 z-10">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSelectAsset(asset.id);
+                      }}
+                      className={`h-6 w-6 rounded border flex items-center justify-center transition-colors cursor-pointer ${
+                        isSelected
+                          ? "bg-primary border-primary text-primary-foreground"
+                          : "bg-background/80 border-border/80 hover:bg-background"
+                      }`}
+                      title={isSelected ? "Desmarcar" : "Selecionar"}
+                    >
+                      {isSelected ? (
+                        <CheckSquare className="h-4 w-4" />
+                      ) : (
+                        <Square className="h-4 w-4 text-muted-foreground/60" />
+                      )}
+                    </button>
+                  </div>
+
+                  {asset.kind === "video" ? (
+                    urls[asset.id] ? (
+                      <video
+                        src={urls[asset.id]}
+                        controls
+                        preload="metadata"
+                        className="aspect-video w-full bg-black object-contain"
+                      />
+                    ) : (
+                      <div className="flex aspect-video items-center justify-center text-xs text-muted-foreground">
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> carregando
+                      </div>
+                    )
+                  ) : urls[asset.id] ? (
+                    <img
                       src={urls[asset.id]}
-                      controls
-                      preload="metadata"
-                      className="aspect-video w-full bg-black object-contain"
+                      alt={asset.name}
+                      className="aspect-square w-full object-cover"
                     />
                   ) : (
-                    <div className="flex aspect-video items-center justify-center text-xs text-muted-foreground">
+                    <div className="flex aspect-square items-center justify-center text-xs text-muted-foreground">
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" /> carregando
                     </div>
-                  )
-                ) : urls[asset.id] ? (
-                  <img
-                    src={urls[asset.id]}
-                    alt={asset.name}
-                    className="aspect-square w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex aspect-square items-center justify-center text-xs text-muted-foreground">
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> carregando
+                  )}
+                  <div className="flex items-center justify-between gap-2 p-2 text-xs">
+                    <span className="truncate">{asset.name}</span>
+                    <span className="text-muted-foreground">
+                      {asset.width}×{asset.height}
+                      {asset.meta?.duration ? ` · ${asset.meta.duration.toFixed(1)}s` : ""}
+                    </span>
                   </div>
-                )}
-                <div className="flex items-center justify-between gap-2 p-2 text-xs">
-                  <span className="truncate">{asset.name}</span>
-                  <span className="text-muted-foreground">
-                    {asset.width}×{asset.height}
-                    {asset.meta?.duration ? ` · ${asset.meta.duration.toFixed(1)}s` : ""}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 border-t border-border/60 p-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadAsset(asset)}
-                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline cursor-pointer bg-transparent border-0 p-0 font-medium"
-                  >
-                    <Download className="h-3 w-3" /> Baixar
-                  </button>
-                  {asset.kind === "video" && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 p-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadAsset(asset)}
+                        className="inline-flex items-center gap-1 text-xs text-primary hover:underline cursor-pointer bg-transparent border-0 p-0 font-medium"
+                      >
+                        <Download className="h-3 w-3" /> Baixar
+                      </button>
+                      {asset.kind === "video" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setEditing(asset.id);
+                            setEditStart("0");
+                            setEditEnd(String(Math.min(2, asset.meta?.duration ?? 2)));
+                          }}
+                        >
+                          <Scissors className="h-3 w-3" /> Usar na edição
+                        </Button>
+                      )}
+                    </div>
                     <Button
                       size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setEditing(asset.id);
-                        setEditStart("0");
-                        setEditEnd(String(Math.min(2, asset.meta?.duration ?? 2)));
-                      }}
+                      variant="ghost"
+                      onClick={() => void deleteAsset(asset.id)}
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
+                      title="Excluir ativo"
                     >
-                      <Scissors className="h-3 w-3" /> Usar na edição
+                      <Trash2 className="h-3.5 w-3.5" />
                     </Button>
-                  )}
-                </div>
+                  </div>
                 {editing === asset.id && (
                   <div className="space-y-2 border-t border-border/60 p-2">
                     <div className="flex flex-wrap items-end gap-2">
@@ -867,9 +1084,10 @@ function StudioPage() {
                   </div>
                 )}
               </div>
-            ))}
-          </div>
-        )}
+            );
+          })}
+        </div>
+      )}
       </div>
     </div>
   );

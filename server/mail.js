@@ -573,5 +573,10 @@ export function createMailService({
       rate(adminId, accountId, kind, "peek");
       return { ok: true };
     },
+
+    /** Resolver de conta delegado para verificação e listagem em rotas do servidor. */
+    resolveAccount(adminId, accountId) {
+      return resolveAccount?.(adminId, accountId) ?? null;
+    },
   };
 }

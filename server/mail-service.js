@@ -106,7 +106,13 @@ const defaultTransport = () => {
     };
   const resolveLegacy = settingsAccountResolver(getSettings);
   const resolveAccount = (adminId, accountId) => {
-    if (accountId === "cloudflare") {
+    const target =
+      !accountId || accountId === "default"
+        ? process.env.JARVIS_MAIL_TRANSPORT === "cloudflare" || process.env.JARVIS_MAILFLARE_URL
+          ? "cloudflare"
+          : "gmail"
+        : accountId;
+    if (target === "cloudflare") {
       const saved = resolveLegacy(adminId, "cloudflare");
       return {
         type: "cloudflare",
@@ -117,9 +123,9 @@ const defaultTransport = () => {
       };
     }
     const provider =
-      accountId === "gmail" ? "google" : accountId === "outlook" ? "microsoft" : null;
+      target === "gmail" ? "google" : target === "outlook" ? "microsoft" : null;
     const connected = provider && oauthAccountResolver(adminId, provider);
-    return connected ? { ...connected, type: accountId } : resolveLegacy(adminId, accountId);
+    return connected ? { ...connected, type: target } : resolveLegacy(adminId, target);
   };
   return {
     kind: legacy.kind,

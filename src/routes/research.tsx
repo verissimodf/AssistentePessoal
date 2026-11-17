@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { FileText, Globe, Library, Plus, Telescope, ExternalLink } from "lucide-react";
+import { FileText, Globe, Library, Plus, Telescope, ExternalLink, Trash2, Copy, Download } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ import {
   getResearchReport,
   listResearch,
   planResearch,
+  deleteResearch,
   ping,
   type ResearchEvidence,
   type ResearchListItem,
@@ -202,6 +203,42 @@ export function ResearchPage() {
     }
   };
 
+  const handleDelete = async (id: string) => {
+    if (!window.confirm("Deseja realmente excluir esta pesquisa e todos os seus artefatos?")) return;
+    try {
+      await deleteResearch(id);
+      toast.success("Pesquisa excluída com sucesso!");
+      if (openId === id) {
+        setOpenId(null);
+        setDetail(null);
+        setReport(null);
+      }
+      refresh();
+    } catch (e) {
+      toast.error(`Falha ao excluir: ${String((e as Error).message || e)}`);
+    }
+  };
+
+  const handleCopyReport = () => {
+    if (!report?.content) return;
+    navigator.clipboard.writeText(report.content);
+    toast.success("Relatório copiado para a área de transferência!");
+  };
+
+  const handleDownloadReport = () => {
+    if (!report?.content || !detail) return;
+    const blob = new Blob([report.content], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `relatorio-pesquisa-${detail.id.slice(0, 8)}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast.success("Download do relatório concluído!");
+  };
+
   const evBadge = (e: ResearchEvidence) => evidenceTypeBadge(e.type, evLabels);
 
   return (
@@ -241,9 +278,20 @@ export function ResearchPage() {
 
       {openId && detail ? (
         <div className="space-y-6" data-testid="rs-detail">
-          <Button size="sm" variant="outline" onClick={close}>
-            {t("rs_back")}
-          </Button>
+          <div className="flex items-center justify-between">
+            <Button size="sm" variant="outline" onClick={close}>
+              {t("rs_back")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-destructive hover:bg-destructive/10"
+              onClick={() => handleDelete(detail.id)}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Excluir Pesquisa
+            </Button>
+          </div>
 
           <section className="hud-panel space-y-2 p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -444,9 +492,23 @@ export function ResearchPage() {
                   </Badge>
                 ))}
               </div>
-              <Button size="sm" variant="outline" onClick={() => loadReport(detail.id)}>
-                {t("rs_load_report")}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" onClick={() => loadReport(detail.id)}>
+                  {t("rs_load_report")}
+                </Button>
+                {report && (
+                  <>
+                    <Button size="sm" variant="outline" onClick={handleCopyReport}>
+                      <Copy className="mr-1.5 h-3.5 w-3.5" />
+                      Copiar Relatório
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={handleDownloadReport}>
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      Baixar (.md)
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
             {report ? (
               <div className="space-y-3" data-testid="rs-report">
@@ -502,10 +564,21 @@ export function ResearchPage() {
                         {badge.label}
                       </Badge>
                       <span className="flex-1 text-sm">{p.question}</span>
-                      <Button size="sm" variant="outline" onClick={() => open(p.id)}>
-                        <Telescope className="h-3 w-3" />
-                        {t("rs_open")}
-                      </Button>
+                      <div className="flex items-center gap-1.5">
+                        <Button size="sm" variant="outline" onClick={() => open(p.id)}>
+                          <Telescope className="h-3 w-3" />
+                          {t("rs_open")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                          onClick={() => handleDelete(p.id)}
+                          title="Excluir pesquisa"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
                     {Array.isArray(p.sources) && (
                       <div className="hud-label mt-2 text-xs">
