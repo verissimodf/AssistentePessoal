@@ -97,4 +97,28 @@ describe("InboxPage", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("shows recovery options when account fails or 404 occurs", async () => {
+    api.mockImplementation(async (path: string) => {
+      if (path === "/api/mail/accounts") {
+        return [
+          { type: "gmail", user: "old@gmail.com", enabled: true, hasPassword: false },
+          { type: "cloudflare", user: "contato@laytech.com.br", enabled: true, hasPassword: true },
+        ];
+      }
+      if (path.includes("/messages")) {
+        throw new Error("404: account_not_found");
+      }
+      return {};
+    });
+
+    render(<InboxPage />);
+
+    expect(screen.getByText("Desvincular")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Falha de Acesso na Conta Selecionada/)).toBeInTheDocument();
+      expect(screen.getByText("Alternar para Cloudflare Mailflare")).toBeInTheDocument();
+    });
+  });
 });

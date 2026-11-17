@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { Upload, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/AppShell";
 import { ConnectionTest } from "@/components/ConnectionTest";
@@ -369,9 +369,34 @@ function SettingsPage() {
                     />
                   </Field>
                 ))}
-                {((c.fields as readonly string[]).includes("appPassword") || c.id === "cloudflare") && (
-                  <ConnectionTest account={c.id} />
-                )}
+                <div className="flex items-center justify-between pt-1">
+                  {((c.fields as readonly string[]).includes("appPassword") || c.id === "cloudflare") && (
+                    <ConnectionTest account={c.id} />
+                  )}
+                  {(v.hasKey || v.user || v.enabled) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                      onClick={async () => {
+                        if (!confirm(`Remover as credenciais e desvincular a conta "${c.name}"?`)) return;
+                        try {
+                          await api(`/api/mail/${c.id}`, { method: "DELETE" });
+                          setNested("comms", c.id, "enabled", false);
+                          setNested("comms", c.id, "user", "");
+                          setNested("comms", c.id, "hasKey", false);
+                          toast.success(`Conta ${c.name} desvinculada.`);
+                        } catch (err: unknown) {
+                          toast.error(`Falha ao desvincular: ${String((err as Error)?.message || err)}`);
+                        }
+                      }}
+                    >
+                      <Trash2 className="mr-1 h-3.5 w-3.5" />
+                      Desvincular
+                    </Button>
+                  )}
+                </div>
               </div>
             );
           })}

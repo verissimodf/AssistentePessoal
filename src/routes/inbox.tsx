@@ -16,6 +16,7 @@ import {
   Square,
   ChevronRight,
   Filter,
+  Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ export function InboxPage() {
   const [filterUnseen, setFilterUnseen] = useState<boolean>(false);
   const [replyOpen, setReplyOpen] = useState<boolean>(false);
   const [replyBody, setReplyBody] = useState<string>("");
+  const [errorState, setErrorState] = useState<string | null>(null);
 
   const activeAccountObj = useMemo(
     () => accounts.find((a) => a.type === selectedAccount),
@@ -89,8 +91,11 @@ export function InboxPage() {
       const list = await api<MailAccount[]>("/api/mail/accounts");
       const safe = Array.isArray(list) ? list : [];
       setAccounts(safe);
-      if (safe.length > 0 && !safe.some((a) => a.type === selectedAccount)) {
-        setSelectedAccount(safe[0].type);
+      if (safe.length > 0) {
+        if (!safe.some((a) => a.type === selectedAccount)) {
+          const cf = safe.find((a) => a.type === "cloudflare");
+          setSelectedAccount(cf ? cf.type : safe[0].type);
+        }
       }
     } catch {
       // Default to cloudflare if accounts call fails or returns empty
@@ -104,6 +109,27 @@ export function InboxPage() {
       ]);
     }
   }, [selectedAccount]);
+
+  const handleDeleteAccount = async (accType: string) => {
+    if (!accType) return;
+    if (!window.confirm(`Deseja remover as configurações da conta "${accType}"? Ela será desvinculada do painel.`)) {
+      return;
+    }
+    try {
+      await api(`/api/mail/${accType}`, { method: "DELETE" });
+      toast.success(`Conta ${accType} desvinculada com sucesso.`);
+      setErrorState(null);
+      const list = await api<MailAccount[]>("/api/mail/accounts");
+      const safe = Array.isArray(list) ? list : [];
+      setAccounts(safe);
+      const nextAcc = safe.find((a) => a.type === "cloudflare") || safe[0];
+      setSelectedAccount(nextAcc ? nextAcc.type : "cloudflare");
+      setSelectedMessage(null);
+      setConnStatus(null);
+    } catch (err: unknown) {
+      toast.error(`Falha ao desvincular conta: ${String((err as Error)?.message || err)}`);
+    }
+  };
 
   const loadMessages = useCallback(async () => {
     if (!selectedAccount) return;
@@ -125,8 +151,10 @@ export function InboxPage() {
       }
       setMessages(res.messages || []);
       setSelectedIds(new Set());
+      setErrorState(null);
     } catch (err: unknown) {
       const msg = String((err as Error)?.message || err);
+      setErrorState(msg);
       toast.error(`Falha ao carregar e-mails: ${msg}`);
       setMessages([]);
     } finally {
@@ -286,6 +314,17 @@ export function InboxPage() {
             {testingConn ? "Testando…" : "Testar Conexão"}
           </Button>
 
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+            onClick={() => handleDeleteAccount(selectedAccount)}
+            title={`Desvincular ${selectedAccount}`}
+          >
+            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+            Desvincular
+          </Button>
+
           {connStatus && (
             <Badge
               variant="outline"
@@ -326,6 +365,40 @@ export function InboxPage() {
           </Link>
         </div>
       </div>
+
+      {errorState && (
+        <div className="flex flex-col gap-2.5 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs text-foreground backdrop-blur-sm">
+          <div className="flex items-center gap-2 font-semibold text-destructive">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>Falha de Acesso na Conta Selecionada ({selectedAccount})</span>
+          </div>
+          <p className="text-muted-foreground">
+            A conta <strong className="text-foreground">{selectedAccount}</strong> retornou um erro ao buscar mensagens (<code>{errorState}</code>). Isso ocorre caso ela esteja desativada ou com credenciais obsoletas no banco de dados.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => {
+                setSelectedAccount("cloudflare");
+                setErrorState(null);
+              }}
+            >
+              <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+              Alternar para Cloudflare Mailflare
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
+              onClick={() => handleDeleteAccount(selectedAccount)}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Desvincular Conta ({selectedAccount})
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Search and Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -179,6 +179,33 @@ test("mail: accounts are listed per admin, credentials redacted", async () => {
   );
 });
 
+test("mail: disabled accounts are filtered and DELETE /api/mail/:account unlinks cleanly", async () => {
+  // A sets outlook with enabled: false
+  await req("/api/settings", {
+    method: "PUT",
+    body: {
+      comms: { outlook: { enabled: false, user: "ana@outlook.test" } },
+    },
+    s: A,
+  });
+  let accs = await json(await req("/api/mail/accounts", { s: A }));
+  assert.equal(accs.body.some((x) => x.type === "outlook"), false, "disabled account is omitted");
+
+  // Invalid account deletion fails with 400
+  const badDel = await json(await req("/api/mail/invalid_acc", { method: "DELETE", s: A }));
+  assert.equal(badDel.status, 400);
+
+  // Unauthenticated deletion fails with 401
+  const unauthDel = await req("/api/mail/gmail", { method: "DELETE" });
+  assert.equal(unauthDel.status, 401);
+
+  // A deletes outlook cleanly
+  const del = await json(await req("/api/mail/outlook", { method: "DELETE", s: A }));
+  assert.equal(del.status, 200);
+  assert.equal(del.body.ok, true);
+  assert.equal(del.body.removed, "outlook");
+});
+
 test("mail: ownership — another admin's account is indistinguishable from a non-existent one", async () => {
   const foreign = await json(await req("/api/mail/outlook/messages", { s: A }));
   const missing = await json(await req("/api/mail/yahoo/messages", { s: A }));

@@ -329,3 +329,134 @@ export function listCalendarEvents(adminId, accountId, { limit = 100 } = {}) {
     .all(accountId, Math.min(Math.max(Number(limit) || 100, 1), 500))
     .map((e) => ({ ...e, recurrence: parseJson(e.recurrence_json, []) }));
 }
+
+export function ensureDefaultCalendarAccount(adminId) {
+  if (!adminId) return null;
+  const existing = listCalendarAccounts(adminId);
+  if (existing.length > 0) return existing[0];
+  let it = db
+    .prepare("SELECT * FROM if_integrations WHERE owner_admin_id = ? AND kind = 'calendar'")
+    .get(adminId);
+  if (!it) {
+    const itId = uid();
+    const ts = now();
+    db.prepare(
+      "INSERT INTO if_integrations (id, owner_admin_id, kind, adapter, name, version, capabilities_json, config_json, policy_json, status, created_at, updated_at) VALUES (?, ?, 'calendar', 'calendar-core', 'Calendário Principal', '1', '[]', '{}', '{}', 'configured', ?, ?)",
+    ).run(itId, adminId, ts, ts);
+    assignNew("if_integration", itId, adminId);
+    it = { id: itId };
+  }
+  return connectCalendarAccount(adminId, it.id, {
+    provider: "fixture",
+    providerAccount: "principal",
+    config: { label: "Calendário Executivo Kayla" },
+  });
+}
+
+export function listAllEvents(adminId, { limit = 200 } = {}) {
+  if (!adminId) return [];
+  ensureDefaultCalendarAccount(adminId);
+  return db
+    .prepare(
+      "SELECT id, external_id, title, starts_at_utc, ends_at_utc, timezone, recurrence_json, status, updated_at FROM cal_events WHERE owner_admin_id = ? AND status = 'confirmed' ORDER BY starts_at_utc ASC LIMIT ?",
+    )
+    .all(adminId, Math.min(Math.max(Number(limit) || 200, 1), 500))
+    .map((e) => ({ ...e, recurrence: parseJson(e.recurrence_json, []) }));
+}
+
+export function createCalendarEvent(
+  adminId,
+  { accountId, title, starts_at_utc, ends_at_utc, timezone = "UTC" } = {},
+) {
+  if (!adminId) throw new Error("if_owner_required");
+  const t = clean(title, 200).trim();
+  if (!t) throw new Error("cal_title_required");
+  let acc = accountId ? getCalendarAccount(adminId, accountId) : null;
+  if (!acc) acc = ensureDefaultCalendarAccount(adminId);
+  if (!acc) throw new Error("cal_account_not_found");
+
+  const id = uid();
+  const extId = `local-${id}`;
+  const sUtc = starts_at_utc ? new Date(starts_at_utc).toISOString() : new Date().toISOString();
+  const eUtc = ends_at_utc
+    ? new Date(ends_at_utc).toISOString()
+    : new Date(Date.now() + 3600_000).toISOString();
+  const tz = clean(timezone, 60) || "UTC";
+  const checksum = Buffer.from(JSON.stringify({ extId, t, sUtc, eUtc }))
+    .toString("base64")
+    .slice(0, 120);
+
+  db.prepare(
+    "INSERT INTO cal_events (id, owner_admin_id, account_id, external_id, title, starts_at_utc, ends_at_utc, timezone, recurrence_json, status, checksum, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+  ).run(id, adminId, acc.id, extId, t, sUtc, eUtc, tz, "[]", "confirmed", checksum, now());
+
+  detectConflicts(adminId, acc.id);
+  audit("calendar.event_created", { admin: adminId, id, accountId: acc.id, title: t });
+  return {
+    id,
+    external_id: extId,
+    title: t,
+    starts_at_utc: sUtc,
+    ends_at_utc: eUtc,
+    timezone: tz,
+    status: "confirmed",
+  };
+}
+
+export function listAllConflicts(adminId) {
+  if (!adminId) return [];
+  return db
+    .prepare(
+      "SELECT c.*, a.provider, a.provider_account FROM cal_conflicts c JOIN cal_accounts a ON a.id = c.account_id WHERE c.owner_admin_id = ? AND c.resolved_at IS NULL ORDER BY c.detected_at DESC",
+    )
+    .all(adminId)
+    .map((c) => ({
+      ...c,
+      eventA: db
+        .prepare("SELECT external_id, title, starts_at_utc, ends_at_utc FROM cal_events WHERE id = ?")
+        .get(c.event_a),
+      eventB: db
+        .prepare("SELECT external_id, title, starts_at_utc, ends_at_utc FROM cal_events WHERE id = ?")
+        .get(c.event_b),
+    }));
+}
+
+export function exportIcs(adminId) {
+  if (!adminId) return "";
+  const events = db
+    .prepare(
+      "SELECT id, title, starts_at_utc, ends_at_utc, timezone FROM cal_events WHERE owner_admin_id = ? AND status = 'confirmed' ORDER BY starts_at_utc",
+    )
+    .all(adminId);
+
+  const formatIcsDate = (dStr) => {
+    try {
+      return new Date(dStr).toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+    } catch {
+      return "";
+    }
+  };
+
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Laytech//Kayla Executive Calendar//PT",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+  ];
+
+  for (const ev of events) {
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${ev.id}@kayla.laytech.com.br`);
+    lines.push(`DTSTAMP:${formatIcsDate(new Date())}`);
+    lines.push(`DTSTART:${formatIcsDate(ev.starts_at_utc)}`);
+    if (ev.ends_at_utc) {
+      lines.push(`DTEND:${formatIcsDate(ev.ends_at_utc)}`);
+    }
+    lines.push(`SUMMARY:${(ev.title || "Compromisso").replace(/[\r\n]/g, " ")}`);
+    lines.push("END:VEVENT");
+  }
+
+  lines.push("END:VCALENDAR");
+  return lines.join("\r\n");
+}

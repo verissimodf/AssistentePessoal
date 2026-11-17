@@ -12,11 +12,20 @@ import {
   Loader2,
   Eye,
   Sparkles,
+  ExternalLink,
+  Split,
+  Combine,
+  ScanText,
+  Minimize2,
+  Lock,
+  Kanban,
+  FileSpreadsheet,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -143,6 +152,7 @@ export function DocumentsPage() {
   const [loadingView, setLoadingView] = useState(false);
   const [reindexingId, setReindexingId] = useState<string | null>(null);
   const [reindexingAll, setReindexingAll] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>("acervo");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -381,7 +391,21 @@ export function DocumentsPage() {
         </div>
       </PageHeader>
 
-      {/* Banner Auto-Healer RAG para Documentos Pendentes */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList className="grid w-full grid-cols-3 max-w-md">
+          <TabsTrigger value="acervo" onClick={() => setActiveTab("acervo")}>
+            Acervo & RAG
+          </TabsTrigger>
+          <TabsTrigger value="stirling" onClick={() => setActiveTab("stirling")}>
+            Stirling-PDF Studio
+          </TabsTrigger>
+          <TabsTrigger value="appflowy" onClick={() => setActiveTab("appflowy")}>
+            AppFlowy Workspace
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="acervo" className="space-y-6">
+          {/* Banner Auto-Healer RAG para Documentos Pendentes */}
       {pendingCount > 0 && (
         <div
           className="hud-panel mb-6 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between border-amber-500/30 bg-amber-500/10"
@@ -590,6 +614,147 @@ export function DocumentsPage() {
           </div>
         )}
       </div>
+    </TabsContent>
+
+    <TabsContent value="stirling" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-4 backdrop-blur-sm">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-primary" />
+            <h3 className="font-semibold text-foreground">Stirling-PDF Studio (:8080)</h3>
+            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+              Container Ativo
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Suíte soberana de processamento e manipulação de PDFs no host: OCR, fusão, compressão e conversão.
+          </p>
+        </div>
+        <a
+          href="http://100.87.104.126:8080"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-9 items-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+        >
+          <ExternalLink className="mr-1.5 h-4 w-4" />
+          Abrir Stirling-PDF Web (:8080)
+        </a>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="hud-panel p-4 space-y-2">
+          <div className="flex items-center gap-2 text-primary font-medium text-xs">
+            <Combine className="h-4 w-4" />
+            <span>Mesclar PDFs</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Junte múltiplos relatórios, contratos e anexos em um único arquivo PDF unificado.
+          </p>
+        </div>
+        <div className="hud-panel p-4 space-y-2">
+          <div className="flex items-center gap-2 text-primary font-medium text-xs">
+            <Split className="h-4 w-4" />
+            <span>Dividir PDF</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Extraia páginas selecionadas ou divida documentos por capítulos e seções.
+          </p>
+        </div>
+        <div className="hud-panel p-4 space-y-2">
+          <div className="flex items-center gap-2 text-primary font-medium text-xs">
+            <ScanText className="h-4 w-4" />
+            <span>OCR Inteligente</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Adicione camada de texto pesquisável a PDFs escaneados para indexação pelo RAG da Kayla.
+          </p>
+        </div>
+        <div className="hud-panel p-4 space-y-2">
+          <div className="flex items-center gap-2 text-primary font-medium text-xs">
+            <Minimize2 className="h-4 w-4" />
+            <span>Comprimir PDF</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Otimize tamanho e resolução para envios por e-mail e armazenamento econômico.
+          </p>
+        </div>
+        <div className="hud-panel p-4 space-y-2">
+          <div className="flex items-center gap-2 text-primary font-medium text-xs">
+            <FileCode className="h-4 w-4" />
+            <span>Converter Documentos</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Converta arquivos Word, Imagens e HTML para PDF compatível com padrão A-1a/b.
+          </p>
+        </div>
+        <div className="hud-panel p-4 space-y-2">
+          <div className="flex items-center gap-2 text-primary font-medium text-xs">
+            <Lock className="h-4 w-4" />
+            <span>Segurança & Senhas</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Proteja com criptografia AES ou remova senhas de visualização autorizadas.
+          </p>
+        </div>
+      </div>
+    </TabsContent>
+
+    <TabsContent value="appflowy" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-4 backdrop-blur-sm">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Kanban className="h-5 w-5 text-primary" />
+            <h3 className="font-semibold text-foreground">AppFlowy Collaborative Workspace (:3300)</h3>
+            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+              Container Ativo
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Workspace soberano para notas ricas, wikis de projetos e quadros Kanban sincronizados no host.
+          </p>
+        </div>
+        <a
+          href="http://100.87.104.126:3300"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-9 items-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+        >
+          <ExternalLink className="mr-1.5 h-4 w-4" />
+          Abrir AppFlowy Web (:3300)
+        </a>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="hud-panel p-4 space-y-2">
+          <div className="flex items-center gap-2 text-primary font-medium text-xs">
+            <FileText className="h-4 w-4" />
+            <span>Notas em Blocos</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Editor fluido no padrão Notion para atas de reuniões, especificações técnicas e planos.
+          </p>
+        </div>
+        <div className="hud-panel p-4 space-y-2">
+          <div className="flex items-center gap-2 text-primary font-medium text-xs">
+            <Kanban className="h-4 w-4" />
+            <span>Quadros Kanban</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Acompanhe o ciclo de vida de tarefas executivas e sprints de desenvolvimento.
+          </p>
+        </div>
+        <div className="hud-panel p-4 space-y-2">
+          <div className="flex items-center gap-2 text-primary font-medium text-xs">
+            <FileSpreadsheet className="h-4 w-4" />
+            <span>Tabelas & Metadados</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Bancos de dados relacionais leves para inventário, clientes e entregas operacionais.
+          </p>
+        </div>
+      </div>
+    </TabsContent>
+  </Tabs>
 
       {/* Modal / Dialog de Inspeção de Chunks */}
       <Dialog open={!!selectedDoc} onOpenChange={(open) => !open && setSelectedDoc(null)}>

@@ -6,6 +6,7 @@ import {
   Bot,
   Brain,
   Briefcase,
+  Calendar,
   Cable,
   Clapperboard,
   Coins,
@@ -75,10 +76,11 @@ export const HUBS: HubDefinition[] = [
   {
     id: "agenda",
     label: "Agenda & Tempo",
-    icon: Briefcase,
-    primaryTo: "/projeto",
-    description: "Agendamento, prazos e calendário",
+    icon: Calendar,
+    primaryTo: "/agenda",
+    description: "Calendário executivo, Cal.diy e prazos",
     subRoutes: [
+      { to: "/agenda", label: "Calendário Executivo", icon: Calendar },
       { to: "/projeto", label: "Projetos & Prazos", icon: Briefcase },
     ],
   },
@@ -98,9 +100,9 @@ export const HUBS: HubDefinition[] = [
     label: "Workspace & Notas",
     icon: FileText,
     primaryTo: "/documentos",
-    description: "Acervo de documentos e notas",
+    description: "Acervo RAG, Stirling-PDF e AppFlowy",
     subRoutes: [
-      { to: "/documentos", label: "Documentos", icon: FileText },
+      { to: "/documentos", label: "Documentos & PDF", icon: FileText },
     ],
   },
   {

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Eye, ListChecks, Monitor, Play, Plus, Square, Undo2 } from "lucide-react";
+import { Eye, ListChecks, Monitor, Play, Plus, Square, Undo2, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -31,13 +31,13 @@ import { useI18n } from "@/lib/i18n";
 export const Route = createFileRoute("/computer")({
   head: () => ({
     meta: [
-      { title: "Computer Studio — Jarvis" },
+      { title: "Computer Studio & OpenHands — Kayla" },
       {
         name: "description",
         content:
-          "Sessões de navegador observáveis: observação com hash, planos one-shot verificados e memória procedural — escritas sob aprovação D9.",
+          "Sessões de computador observáveis, OpenHands (:8085), planos one-shot verificados e automações procedurais sob aprovação humana D9.",
       },
-      { property: "og:title", content: "Computer Studio — Jarvis" },
+      { property: "og:title", content: "Computer Studio & OpenHands — Kayla" },
       {
         property: "og:description",
         content:
@@ -223,6 +223,35 @@ export function ComputerPage() {
   return (
     <div className="h-screen overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("ci_title")} sub={t("ci_sub")} />
+
+      {/* OpenHands Integration Bar */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-3.5 backdrop-blur-sm">
+        <div className="flex items-center gap-3">
+          <Monitor className="h-5 w-5 text-primary" />
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-foreground">OpenHands Software Agent (:8085)</span>
+              <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+                Container Ativo
+              </Badge>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Agente de código e navegação autónoma de interface com sandbox Docker local.
+            </p>
+          </div>
+        </div>
+
+        <a
+          href="http://100.87.104.126:8085"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-8 items-center rounded-md border border-primary/30 bg-primary/10 px-3 text-xs font-medium text-primary hover:bg-primary/20"
+        >
+          <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+          Abrir OpenHands Web (:8085)
+        </a>
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
         <div className="space-y-6">
           {/* Sessões */}

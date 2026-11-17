@@ -22,4 +22,12 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).toBe("/rascunhos");
   });
+
+  it("matches the executive calendar page for /agenda", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/agenda");
+
+    expect(matches.at(-1)?.routeId).toBe("/agenda");
+  });
 });

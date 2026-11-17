@@ -363,6 +363,10 @@ import {
   syncCalendarAccount,
   listCalendarEvents,
   listConflicts,
+  listAllEvents,
+  createCalendarEvent,
+  listAllConflicts,
+  exportIcs,
 } from "./calendar.js";
 import { listScheduledJobs } from "./jobs.js";
 import {
@@ -3267,6 +3271,25 @@ route(
     return c;
   },
 );
+route("GET", "/api/calendar/events", "integrations:read", ({ query, principal }) =>
+  listAllEvents(me(principal), { limit: numParam(query.get("limit")) }),
+);
+route("POST", "/api/calendar/events", "integrations:write", ({ body, principal }) =>
+  createCalendarEvent(me(principal), body || {}),
+);
+route("GET", "/api/calendar/conflicts", "integrations:read", ({ principal }) =>
+  listAllConflicts(me(principal)),
+);
+route("GET", "/api/calendar/ics", "integrations:read", ({ principal, res }) => {
+  const icsData = exportIcs(me(principal));
+  res.writeHead(200, {
+    "content-type": "text/calendar; charset=utf-8",
+    "content-disposition": 'attachment; filename="kayla-agenda.ics"',
+    "cache-control": "no-store",
+  });
+  res.end(icsData);
+  return { __stream: true };
+});
 
 // ---------- Deep Research (evolução Fase 4, docs/evolution/phase-4) ----------
 const researchError = (e) => {
@@ -3544,14 +3567,49 @@ route("POST", "/api/ownership/purge/:id/cancel", "session", ({ params, principal
 const numParam = (v) => (v === null || v === "" ? undefined : Number(v));
 route("GET", "/api/mail/accounts", "comms:read", ({ principal }) => {
   const comms = getSettings(principal.adminId)?.comms || {};
-  const list = ACCOUNT_TYPES.filter((t) => comms[t]).map((t) => redactAccount({ ...comms[t], type: t }));
-  if (!list.some((a) => a.type === "cloudflare") && comms.cloudflare?.enabled !== false) {
+  const list = ACCOUNT_TYPES.filter(
+    (t) => comms[t] && comms[t].enabled !== false && typeof comms[t] === "object",
+  ).map((t) => redactAccount({ ...comms[t], type: t }));
+
+  const cfConfigured = Boolean(
+    process.env.JARVIS_MAILFLARE_API_KEY ||
+      process.env.CF_TOKEN ||
+      process.env.JARVIS_MAILFLARE_URL ||
+      process.env.JARVIS_MAIL_TRANSPORT === "cloudflare",
+  );
+
+  if (comms.cloudflare?.enabled !== false) {
     const cf = getMailService().resolveAccount?.(principal.adminId, "cloudflare");
-    if (cf && (cf.apiKey || process.env.JARVIS_MAILFLARE_API_KEY || process.env.CF_TOKEN || process.env.JARVIS_MAILFLARE_URL || process.env.JARVIS_MAIL_TRANSPORT === "cloudflare")) {
-      list.push(redactAccount({ ...cf, type: "cloudflare" }));
+    if (cf && (cf.apiKey || cfConfigured)) {
+      const redacted = redactAccount({ ...cf, type: "cloudflare" });
+      const cfIdx = list.findIndex((a) => a.type === "cloudflare");
+      if (cfIdx >= 0) {
+        list[cfIdx] = redacted;
+        // Se Cloudflare for o transporte primário pelo .env, prioriza no topo
+        if (process.env.JARVIS_MAIL_TRANSPORT === "cloudflare" || process.env.JARVIS_MAILFLARE_URL) {
+          list.splice(cfIdx, 1);
+          list.unshift(redacted);
+        }
+      } else {
+        if (process.env.JARVIS_MAIL_TRANSPORT === "cloudflare" || process.env.JARVIS_MAILFLARE_URL) {
+          list.unshift(redacted);
+        } else {
+          list.push(redacted);
+        }
+      }
     }
   }
   return list;
+});
+route("DELETE", "/api/mail/:account", "session", ({ params, principal }) => {
+  const account = params.account;
+  if (!ACCOUNT_TYPES.includes(account)) throw new MailError(400, "invalid_account");
+  updateSettings(
+    { comms: { [account]: null } },
+    { adminId: me(principal), allowGlobal: false },
+  );
+  audit("mail.account_removed", { account, adminId: me(principal) });
+  return { ok: true, removed: account };
 });
 // P1-B: prova conectividade e autenticação IMAP/SMTP SEM enviar mensagem. Sessão humana + CSRF.
 // Falha de conexão é RESULTADO do teste (200 com estados), não erro do servidor; configuração

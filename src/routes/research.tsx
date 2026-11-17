@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { FileText, Globe, Library, Plus, Telescope } from "lucide-react";
+import { FileText, Globe, Library, Plus, Telescope, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -28,13 +28,13 @@ import { useI18n, type TKey } from "@/lib/i18n";
 export const Route = createFileRoute("/research")({
   head: () => ({
     meta: [
-      { title: "Deep Research — Jarvis" },
+      { title: "Deep Research & Web Intelligence — Kayla" },
       {
         name: "description",
         content:
-          "Investigações com plano-hipótese, fontes com qualidade, evidências verbatim e relatório citado.",
+          "Investigações autônomas com SearXNG e Crawl4AI, plano-hipótese, fontes verificadas, evidências verbatim e síntese citada.",
       },
-      { property: "og:title", content: "Deep Research — Jarvis" },
+      { property: "og:title", content: "Deep Research & Web Intelligence — Kayla" },
       {
         property: "og:description",
         content:
@@ -207,6 +207,37 @@ export function ResearchPage() {
   return (
     <div className="h-screen overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("rs_title")} sub={t("rs_sub")} />
+
+      {/* Motores Integrados Bar */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-3.5 backdrop-blur-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <Globe className="h-4 w-4 text-primary" />
+            <span className="text-xs font-semibold text-foreground">Odysseus-SearXNG</span>
+            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+              Porta 7080 Ativa
+            </Badge>
+          </div>
+          <span className="text-muted-foreground/40 hidden sm:inline">•</span>
+          <div className="flex items-center gap-2">
+            <Telescope className="h-4 w-4 text-primary" />
+            <span className="text-xs font-semibold text-foreground">Crawl4AI Engine</span>
+            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+              Porta 11235 Ativa
+            </Badge>
+          </div>
+        </div>
+
+        <a
+          href="http://100.87.104.126:7080"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-7 items-center rounded border border-primary/30 bg-primary/10 px-2.5 text-[11px] font-medium text-primary hover:bg-primary/20"
+        >
+          <ExternalLink className="mr-1 h-3 w-3" />
+          Abrir SearXNG Web (:7080)
+        </a>
+      </div>
 
       {openId && detail ? (
         <div className="space-y-6" data-testid="rs-detail">

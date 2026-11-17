@@ -14,6 +14,9 @@ import {
   ArrowRight,
   Terminal,
   Mic,
+  ExternalLink,
+  MessageCircle,
+  Bot,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
@@ -44,15 +47,15 @@ import { useI18n } from "@/lib/i18n";
 export const Route = createFileRoute("/agentes")({
   head: () => ({
     meta: [
-      { title: "Agentes e Skills — Jarvis" },
+      { title: "Agentes, Skills & Chatwoot — Kayla" },
       {
         name: "description",
-        content: "Crie agentes personalizados e explore o Hub Global de Skills especializadas.",
+        content: "Crie agentes personalizados, explore o Hub Global de Skills e gerencie o Chatwoot Omnichannel.",
       },
-      { property: "og:title", content: "Agentes e Skills — Jarvis" },
+      { property: "og:title", content: "Agentes, Skills & Chatwoot — Kayla" },
       {
         property: "og:description",
-        content: "Gerenciamento de agentes e catálogo global de 257+ skills.",
+        content: "Gerenciamento de agentes, catálogo de skills e central de atendimento Chatwoot.",
       },
     ],
   }),
@@ -245,6 +248,13 @@ export function AgentsPage({ defaultTab = "skills" }: { defaultTab?: string } = 
             <span>Agentes Pessoais</span>
             <Badge variant="outline" className="px-1.5 py-0 text-xs font-mono">
               {items.length}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="chatwoot" className="flex items-center gap-2">
+            <MessageCircle className="h-4 w-4 text-emerald-400" />
+            <span>Chatwoot Desk</span>
+            <Badge variant="outline" className="px-1.5 py-0 text-xs font-mono border-emerald-500/40 text-emerald-400">
+              :3100
             </Badge>
           </TabsTrigger>
         </TabsList>
@@ -708,6 +718,63 @@ export function AgentsPage({ defaultTab = "skills" }: { defaultTab?: string } = 
                   {t("cancel")}
                 </Button>
               </div>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ================= ABA CHATWOOT OMNICHANNEL ================= */}
+        <TabsContent value="chatwoot" className="space-y-6 focus-visible:outline-none">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-4 backdrop-blur-sm">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <MessageCircle className="h-5 w-5 text-emerald-400" />
+                <h3 className="font-semibold text-foreground">Chatwoot Omnichannel Desk (:3100)</h3>
+                <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+                  Container Ativo
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Central unificada de conversas para WhatsApp, Telegram, Live Chat e canais sociais integrada à inteligência da Kayla.
+              </p>
+            </div>
+            <a
+              href="http://100.87.104.126:3100"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/20"
+            >
+              <ExternalLink className="mr-1.5 h-4 w-4" />
+              Abrir Chatwoot Desk (:3100)
+            </a>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="hud-panel p-4 space-y-2">
+              <div className="flex items-center gap-2 text-foreground font-medium text-xs">
+                <Bot className="h-4 w-4 text-emerald-400" />
+                <span>Triagem com Kayla IA</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Atendimento automático inicial de leads e clientes com roteamento e handoff para atendentes humanos.
+              </p>
+            </div>
+            <div className="hud-panel p-4 space-y-2">
+              <div className="flex items-center gap-2 text-foreground font-medium text-xs">
+                <Layers className="h-4 w-4 text-emerald-400" />
+                <span>Múltiplas Caixas de Entrada</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Centralize suporte, vendas e parcerias em inboxes dedicadas com SLAs e marcação de tags.
+              </p>
+            </div>
+            <div className="hud-panel p-4 space-y-2">
+              <div className="flex items-center gap-2 text-foreground font-medium text-xs">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                <span>Histórico Soberano</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Base PostgreSQL local com persistência de mensagens, mídias e auditoria de conversas.
+              </p>
             </div>
           </div>
         </TabsContent>

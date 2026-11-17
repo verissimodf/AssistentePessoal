@@ -144,6 +144,24 @@
 - **Conectividade MCP:**
   1. O endpoint `/mcp` do Mailflare provê Streamable HTTP para ferramentas de agentes autônomos. A autenticação utiliza Bearer token gerado na instância (`/api/agent/mcp-keys`), mantendo conformidade Zero-Trust sem exposição de segredos.
 
+## 18. Desvinculação de Contas Comms, Priorização por .env e Resiliência contra 404
+- **Contexto:** Erro 404 (`account_not_found`) em `/inbox` quando contas legadas/desativadas existiam no SQLite e ausência de interface de remoção.
+- **Roteamento e Filtragem Defensiva:**
+  1. A rota `GET /api/mail/accounts` deve filtrar rigorosamente contas salvas onde `enabled === false`, garantindo que nenhuma conta inoperante chegue ao cliente como seleção primária.
+  2. Quando o host possui variáveis de ambiente ativas para um provedor (`JARVIS_MAIL_TRANSPORT=cloudflare` ou `JARVIS_MAILFLARE_URL`), esse provedor deve ser priorizado no topo (`unshift`), tornando-se o padrão imediato.
+  3. Prover rota REST explícita `DELETE /api/mail/:account` sob sessão admin autenticada, aplicando `comms[account] = null` no SQLite com auditoria completa.
+- **UX com Auto-Recuperação:**
+  1. O cliente `/inbox` não pode travar em estado de erro: ao detectar `account_not_found`, deve renderizar um card de auto-recuperação oferecendo alternar para o provedor padrão ou desvincular a conta com 1 clique.
+
+## 19. Unificação de Hubs e Abas Soberanas (Agenda RFC 5545, Stirling-PDF, AppFlowy e Ferramentas Docker)
+- **Contexto:** Integração e reaproveitamento dos containers existentes (`caldiy:3200`, `stirling-pdf:8080`, `appflowy:3300`, `searxng:7080`, `openhands:8085`, `chatwoot:3100`).
+- **Hub 3 (Agenda & Tempo):**
+  1. Criação da rota dedicada `/agenda` com visualização mensal e timeline executiva diária, sincronização com Cal.diy e exportação nativa RFC 5545 iCalendar (`.ics`).
+  2. Detecção automática de sobreposição de horários via SQLite `cal_conflicts`, com feedback visual e recomendações preventivas da Kayla.
+- **Hub 4 (Workspace & Documentos):**
+  1. Expansão de `/documentos` em abas: "Acervo & RAG Semântico", "Stirling-PDF Studio" (port 8080) e "AppFlowy Workspace" (port 3300), eliminando a fragmentação de ferramentas e viabilizando o uso interativo direto pelo painel executivo.
+
+
 
 
 

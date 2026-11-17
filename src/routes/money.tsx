@@ -15,6 +15,7 @@ import {
   Music,
   Mic,
   Sliders,
+  ExternalLink,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -27,12 +28,13 @@ import { api, useBridgeStatus } from "@/lib/bridge";
 export const Route = createFileRoute("/money")({
   head: () => ({
     meta: [
-      { title: "MoneyPrinter — Jarvis" },
+      { title: "MoneyPrinter & Vídeo IA — Kayla" },
       {
         name: "description",
         content:
-          "Automação de vídeos curtos, roteirização, voz sintética e geração de receita passiva via MoneyPrinterTurbo.",
+          "Automação de vídeos curtos, roteirização, voz neural Kokoro e geração de receita passiva via MoneyPrinterTurbo (:8081).",
       },
+      { property: "og:title", content: "MoneyPrinter & Vídeo IA — Kayla" },
     ],
   }),
   component: MoneyPrinterPage,
@@ -277,6 +279,15 @@ export function MoneyPrinterPage() {
               ? "Worker MPT Conectado (Porta 8081)"
               : "Fallback Determinístico Local"}
           </Badge>
+          <a
+            href="http://100.87.104.126:8081"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-8 items-center rounded-md border border-primary/30 bg-primary/10 px-2.5 text-xs font-medium text-primary hover:bg-primary/20"
+          >
+            <ExternalLink className="mr-1 h-3.5 w-3.5" />
+            Abrir MoneyPrinter (:8081)
+          </a>
           <Button
             variant="outline"
             size="sm"
