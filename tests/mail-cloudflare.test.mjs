@@ -224,3 +224,72 @@ test("service integration: sanitizes untrusted body through core", async () => {
   assert.equal(message.body.includes("<script>"), false, "sanitised through core");
   assert.match(message.body, /Corpo do e-mail/);
 });
+
+test("send: auto-discovers mailboxId when Mailflare requires it (400) and normalises fromAddr/textBody", async () => {
+  const sentPayloads = [];
+  const fakeFetch = async (url, init = {}) => {
+    const method = init.method || "GET";
+    if (method === "POST" && url.includes("/api/v1/send")) {
+      const payload = JSON.parse(init.body);
+      sentPayloads.push(payload);
+      if (!payload.mailboxId) {
+        return {
+          ok: false,
+          status: 400,
+          async json() {
+            return { error: { fieldErrors: { mailboxId: ["required"] } } };
+          },
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { id: "cf-mbx-send-1" };
+        },
+      };
+    }
+    if (method === "GET" && url.includes("/api/v1/messages")) {
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            messages: [
+              {
+                id: "m1",
+                mailboxId: "mbx_auto_123",
+                fromAddr: "cliente@empresa.com",
+                subject: "Oi",
+                textBody: "Texto limpo",
+                read: false,
+                createdAt: "2026-11-17T12:00:00.000Z",
+              },
+            ],
+          };
+        },
+      };
+    }
+    return { ok: false, status: 404, async json() { return {}; } };
+  };
+
+  const transport = createCloudflareMailTransport({ fetchClient: fakeFetch });
+  const res = await transport.send(ACCOUNT, {
+    to: "dest@exemplo.com",
+    subject: "Teste",
+    text: "Corpo",
+  });
+  assert.equal(res.messageId, "cf-mbx-send-1");
+  assert.equal(sentPayloads.length, 2);
+  assert.equal(sentPayloads[1].mailboxId, "mbx_auto_123");
+
+  const meta = mailflareRowToMeta({
+    id: "m1",
+    fromAddr: "cliente@empresa.com",
+    subject: "Oi",
+    read: true,
+    createdAt: "2026-11-17T12:00:00.000Z",
+  });
+  assert.equal(meta.from, "cliente@empresa.com");
+  assert.equal(meta.unseen, false);
+});

@@ -754,7 +754,7 @@ export function DocumentsPage() {
             <Kanban className="h-5 w-5 text-primary" />
             <h3 className="font-semibold text-foreground">AppFlowy Collaborative Workspace</h3>
             <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
-              Proxy /services/appflowy/
+              Proxy /app/
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -762,7 +762,7 @@ export function DocumentsPage() {
           </p>
         </div>
         <a
-          href="/services/appflowy/"
+          href="/app/"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex h-9 items-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"

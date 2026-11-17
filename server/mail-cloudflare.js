@@ -19,8 +19,9 @@ const sanitizeUrl = (url) => String(url || "").trim().replace(/\/+$/, "");
 export function mailflareRowToMeta(row = {}) {
   const sender =
     row.from ||
+    row.fromAddr ||
     row.sender ||
-    (row.fromName ? `${row.fromName} <${row.fromAddress || ""}>` : row.fromAddress) ||
+    (row.fromName ? `${row.fromName} <${row.fromAddress || row.fromAddr || ""}>` : row.fromAddress) ||
     "";
   const date = row.createdAt || row.date || row.receivedAt;
   return {
@@ -28,7 +29,7 @@ export function mailflareRowToMeta(row = {}) {
     date: date ? new Date(date).toISOString() : new Date().toISOString(),
     from: String(sender).trim(),
     subject: String(row.subject ?? ""),
-    unseen: !(row.isRead || row.readAt || row.seen),
+    unseen: !(row.read || row.isRead || row.readAt || row.seen),
   };
 }
 
@@ -37,7 +38,10 @@ export function createCloudflareMailTransport({
   defaultUrl = DEFAULT_MAILFLARE_URL,
   defaultToken = null,
   defaultFrom = DEFAULT_MAIL_FROM,
+  defaultMailboxId = null,
 } = {}) {
+  let cachedMailboxId = null;
+
   const getEndpoint = (account) => {
     const url = sanitizeUrl(
       account?.workerUrl ||
@@ -61,7 +65,13 @@ export function createCloudflareMailTransport({
       account?.user ||
       process.env.JARVIS_MAIL_FROM ||
       defaultFrom;
-    return { url, token, from };
+    const mailboxId =
+      account?.mailboxId ||
+      process.env.JARVIS_MAILFLARE_MAILBOX_ID ||
+      defaultMailboxId ||
+      cachedMailboxId ||
+      null;
+    return { url, token, from, mailboxId };
   };
 
   const callApi = async (account, path, options = {}) => {
@@ -134,6 +144,8 @@ export function createCloudflareMailTransport({
         `/api/v1/messages?limit=${encodeURIComponent(safeLimit)}&offset=${encodeURIComponent(safeOffset)}`,
       );
       const rawList = Array.isArray(data?.messages) ? data.messages : Array.isArray(data) ? data : [];
+      const discoveredMbx = rawList.find((r) => r?.mailboxId)?.mailboxId;
+      if (discoveredMbx && !cachedMailboxId) cachedMailboxId = String(discoveredMbx);
       const messages = rawList.map(mailflareRowToMeta);
       const total = Number.isFinite(data?.total) ? data.total : messages.length;
       return { messages, total };
@@ -157,8 +169,10 @@ export function createCloudflareMailTransport({
         throw err;
       }
       const message = data?.message || data || {};
+      if (message.mailboxId && !cachedMailboxId) cachedMailboxId = String(message.mailboxId);
       const meta = mailflareRowToMeta(message);
-      const body = message.text || message.body || message.html || "";
+      const body =
+        message.textBody || message.text || message.body || message.htmlBody || message.html || "";
       return { ...meta, body };
     },
 
@@ -175,25 +189,49 @@ export function createCloudflareMailTransport({
       const path = `/api/v1/messages?q=${q}&limit=${encodeURIComponent(safeLimit)}&offset=${encodeURIComponent(safeOffset)}`;
       const data = await callApi(account, path);
       const rawList = Array.isArray(data?.messages) ? data.messages : Array.isArray(data) ? data : [];
+      const discoveredMbx = rawList.find((r) => r?.mailboxId)?.mailboxId;
+      if (discoveredMbx && !cachedMailboxId) cachedMailboxId = String(discoveredMbx);
       const messages = rawList.map(mailflareRowToMeta);
       const total = Number.isFinite(data?.total) ? data.total : messages.length;
       return { messages, total };
     },
 
     async send(account, { to, subject, text, html } = {}) {
-      const { from } = getEndpoint(account);
-      const payload = {
-        from: from || DEFAULT_MAIL_FROM,
+      const endpoint = getEndpoint(account);
+      const buildPayload = (mbxId) => ({
+        ...(mbxId ? { mailboxId: mbxId } : {}),
+        from: endpoint.from || DEFAULT_MAIL_FROM,
         to,
         subject: subject || "",
         text: text || "",
         ...(html ? { html } : {}),
-      };
-      const res = await callApi(account, "/api/v1/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
       });
+      const postSend = (mbxId) =>
+        callApi(account, "/api/v1/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildPayload(mbxId)),
+        });
+
+      let res;
+      try {
+        res = await postSend(endpoint.mailboxId);
+      } catch (err) {
+        if (!endpoint.mailboxId && (err?.status === 400 || err?.status === 422)) {
+          const probe = await callApi(account, "/api/v1/messages?limit=1");
+          const rows = Array.isArray(probe?.messages)
+            ? probe.messages
+            : Array.isArray(probe)
+              ? probe
+              : [];
+          const found = rows.find((r) => r?.mailboxId)?.mailboxId;
+          if (!found) throw err;
+          cachedMailboxId = String(found);
+          res = await postSend(cachedMailboxId);
+        } else {
+          throw err;
+        }
+      }
       return { messageId: res?.id || res?.messageId || `cf-${Date.now()}` };
     },
   };

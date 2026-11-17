@@ -3708,7 +3708,10 @@ const rejectBadDraftInput = (e) => {
 route("POST", "/api/mail/drafts", "session", ({ body, principal }) => {
   const account = String(body?.account ?? "");
   // The account must resolve FOR THIS ADMIN (ownership) — otherwise composition is meaningless.
-  if (!getSettings(principal.adminId)?.comms?.[account])
+  const resolved =
+    getSettings(principal.adminId)?.comms?.[account] ||
+    getMailService().resolveAccount?.(principal.adminId, account);
+  if (!resolved || resolved.enabled === false)
     throw new AuthError(400, "invalid_account");
   let outgoing;
   try {

@@ -738,7 +738,7 @@ export function AgentsPage({ defaultTab = "skills" }: { defaultTab?: string } = 
               </p>
             </div>
             <a
-              href="/services/chatwoot/"
+              href="/app/login"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-9 items-center rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/20"
