@@ -207,3 +207,18 @@
 - **Estúdio Criativo (Jobs com Falha, Download e Deleção em Lote):**
   1. Disponibilização do botão "Limpar Falhas" (`POST /api/studio/jobs/clear-failed` e `POST /api/studio/video/jobs/clear-failed`) para expurgar execuções com erro de motor (engine_error/benchmarks antigos).
   2. Adição de controle de seleção em lote com checkboxes e deleção individual/massa na Galeria (`DELETE /api/studio/assets/:id`), além de suporte a Content-Disposition nativo para download de arquivos de mídia.
+
+## 24. Mailflare `mailboxId`, Chatwoot v4 Vite/Router e AppFlowy Base URL + GoTrue
+- **Contexto:** Correção de três falhas em produção: tela branca ao abrir Chatwoot Desk pós-cadastro, erro 502 ao enviar rascunho de e-mail via Cloudflare Mailflare e erro 404/conexão ao criar conta/entrar no AppFlowy Web.
+- **Cloudflare Mailflare (`POST /api/v1/send`):**
+  1. O contrato Zod do worker Mailflare exige o campo `mailboxId` no envio (`POST /api/v1/send`) e retorna mensagens com os campos `fromAddr`, `read`, `textBody` e `htmlBody`.
+  2. Sem `mailboxId`, o worker devolvia 400, que o núcleo de e-mail convertia em `MailError(502)`, levando a Cloudflare a substituir o JSON por uma página HTML `502 Bad Gateway`.
+  3. Em `server/mail-cloudflare.js`, passamos a ler `JARVIS_MAILFLARE_MAILBOX_ID` (ou `account.mailboxId`) com autodescoberta automática via `GET /api/v1/messages?limit=1` e cache em memória, além de normalizar `fromAddr`/`read`/`textBody`/`htmlBody`.
+  4. Em `server/index.js`, `POST /api/mail/drafts` passou a aceitar contas resolvidas por `resolveAccount` (`.env`), não apenas contas salvas em `admin_settings`.
+- **Chatwoot Desk v4 (Tela Branca e `FRONTEND_URL`):**
+  1. O Chatwoot v4 serve seus bundles via `/vite/` (não apenas `/packs/`), autentica via `/auth/sign_in` + `/api/v1/` + `/cable` e usa Vue Router a partir de `/app/login` e `/app/accounts/...`. Abrir `/services/chatwoot/` deixava o Vue Router sem rota e sem JS `/vite/`, resultando em página branca.
+  2. Atualizado `CHATWOOT_FRONTEND_URL=https://jarvis.laytech.com.br`, redirecionado `/services/chatwoot/` para `/app/login` e mapeados `/vite/`, `/app/login`, `/app/accounts/`, `/app/auth/`, `/auth/sign_in`, `/api/v1/`, `/rails/`, `/brand-assets/` e `/cable` no Nginx.
+  3. Confirmado no Postgres do Chatwoot que o SuperAdmin `contato@laytech.com.br` já possui `confirmed_at` preenchido (dispensa e-mail de confirmação).
+- **AppFlowy Collaborative Workspace (`/login`, `/gotrue/` e `APPFLOWY_BASE_URL`):**
+  1. Com `APPFLOWY_BASE_URL=http://127.0.0.1:3300`, o frontend web tentava enviar signup/login para `http://127.0.0.1:3300/gotrue`, falhando em navegadores remotos, além de redirecionar para `/login?action=signUpPassword...` (404 no Nginx).
+  2. Atualizado `APPFLOWY_BASE_URL=https://jarvis.laytech.com.br` (mantendo `GOTRUE_MAILER_AUTOCONFIRM=true`) e mapeados `/login`, `/gotrue/`, `/ws`, `/minio/`, `/minio-api/`, `/static/`, `/app/` e os endpoints exclusivos `/api/(workspace|user|file_storage|...)` no Nginx sem colisão com Kayla ou Chatwoot.
