@@ -92,3 +92,35 @@ export async function prepareXttsRequest(
     },
   };
 }
+
+export async function prepareKokoroRequest(
+  body,
+  { kokoroUrl = process.env.KOKORO_URL || "http://127.0.0.1:8880", defaultVoice = "pf_dora" } = {},
+) {
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    throw new AdapterRequestError(400, "invalid_request");
+  if (typeof body.text !== "string" || !body.text.trim())
+    throw new AdapterRequestError(400, "text_required");
+  if (body.text.length > MAX_TTS_TEXT_LENGTH) throw new AdapterRequestError(413, "text_too_large");
+
+  const language = String(body.lang || "pt")
+    .slice(0, 2)
+    .toLowerCase();
+  if (!/^[a-z]{2}$/.test(language)) throw new AdapterRequestError(400, "invalid_language");
+
+  const voice = String(body.speaker || (language === "en" ? "af_heart" : defaultVoice));
+  return {
+    url: new URL("/v1/audio/speech", kokoroUrl),
+    init: {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        input: body.text,
+        voice,
+        response_format: "wav",
+        speed: 1.0,
+      }),
+    },
+  };
+}
+

@@ -9,8 +9,9 @@ export interface Avatar3DProps {
 }
 
 /**
- * Holographic 3D Avatar Core (Three.js WebGL with memory hygiene & harmonic damping).
- * Dynamic import ensures SSR safety. Includes graceful CSS/SVG fallback for headless/jsdom environments.
+ * Kayla Human 3D Avatar (Three.js WebGL with ARKit-style Morph Targets & Spectral Lip-Sync).
+ * Supports real-time jaw/mouth modulation, periodic eye blinking, idle breathing motion,
+ * on-demand FPS throttling, and graceful SSR/headless fallback.
  */
 export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
   const mount = useRef<HTMLDivElement>(null);
@@ -23,11 +24,7 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
 
   useEffect(() => {
     let disposed = false;
-    let cleaned = false;
-    let hasCleanup = false;
     let cleanup = () => {};
-    // Liberação do renderer destacada para também rodar em inicialização parcial (sem contexto
-    // WebGL ou erro antes do cleanup final). Nunca deixa canvas/contexto órfão.
     let disposeRenderer = () => {};
 
     import("three")
@@ -35,11 +32,12 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
         if (disposed || !mount.current) return;
         const el = mount.current;
 
-        // Paleta holográfica inspirada em design-dna (--primary, --accent, --cyan)
+        // Paleta Kayla: base ciano tecnológico com acentos dourados e azuis
         const colorPrimary = new THREE.Color("#3fd6f0");
         const colorAccent = new THREE.Color("#f2a93b");
         const colorListening = new THREE.Color("#22d3ee");
         const colorSpeaking = new THREE.Color("#38bdf8");
+        const colorSkin = new THREE.Color("#e2e8f0");
 
         let renderer: InstanceType<typeof THREE.WebGLRenderer>;
         try {
@@ -52,12 +50,13 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
           setWebglSupported(false);
           return;
         }
+
         disposeRenderer = () => {
           try {
             renderer.dispose();
             renderer.forceContextLoss();
           } catch {
-            /* contexto já perdido */
+            /* Contexto já limpo */
           }
           if (renderer.domElement.parentElement === el) {
             el.removeChild(renderer.domElement);
@@ -70,202 +69,277 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
           return;
         }
 
-        renderer.setPixelRatio(
-          Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio : 1),
-        );
+        renderer.setPixelRatio(Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio : 1));
         el.appendChild(renderer.domElement);
 
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-        camera.position.z = 8.5;
+        camera.position.set(0, 0, 7.5);
 
-        const group = new THREE.Group();
-        scene.add(group);
+        const rootGroup = new THREE.Group();
+        scene.add(rootGroup);
 
-        // Geometrias e Materiais com gerenciamento de ciclo de vida
-        const shellGeo = new THREE.IcosahedronGeometry(1.6, 2);
-        const shellMat = new THREE.MeshBasicMaterial({
+        // --- Geometria Facial Esculpida com Blendshapes ARKit ---
+        // Cabeça com anatomia de proporções estilizadas
+        const headGeo = new THREE.SphereGeometry(1.4, 48, 48);
+        headGeo.scale(1.0, 1.25, 1.05);
+
+        // Morph Targets canônicos para Lip-Sync e Expressão
+        const posAttr = headGeo.attributes.position;
+        const vertexCount = posAttr.count;
+
+        // 0: jawOpen (abertura de mandíbula e lábios)
+        const jawOpenPos = new Float32Array(vertexCount * 3);
+        // 1: mouthSmile (elevação dos cantos dos lábios)
+        const mouthSmilePos = new Float32Array(vertexCount * 3);
+        // 2: mouthPucker (projeção labial para consoantes)
+        const mouthPuckerPos = new Float32Array(vertexCount * 3);
+        // 3: eyeBlink (fechamento palpebral)
+        const eyeBlinkPos = new Float32Array(vertexCount * 3);
+
+        for (let i = 0; i < vertexCount; i++) {
+          const x = posAttr.getX(i);
+          const y = posAttr.getY(i);
+          const z = posAttr.getZ(i);
+
+          // Posições base
+          jawOpenPos[i * 3] = x;
+          jawOpenPos[i * 3 + 1] = y;
+          jawOpenPos[i * 3 + 2] = z;
+
+          mouthSmilePos[i * 3] = x;
+          mouthSmilePos[i * 3 + 1] = y;
+          mouthSmilePos[i * 3 + 2] = z;
+
+          mouthPuckerPos[i * 3] = x;
+          mouthPuckerPos[i * 3 + 1] = y;
+          mouthPuckerPos[i * 3 + 2] = z;
+
+          eyeBlinkPos[i * 3] = x;
+          eyeBlinkPos[i * 3 + 1] = y;
+          eyeBlinkPos[i * 3 + 2] = z;
+
+          // Modulações na região da boca (y entre -0.7 e -0.1, z > 0.6)
+          if (y < -0.15 && y > -0.8 && z > 0.4) {
+            const mouthWeight = Math.max(0, 1.0 - Math.abs(x) * 1.5);
+            // jawOpen puxa os vértices inferiores para baixo
+            jawOpenPos[i * 3 + 1] = y - 0.35 * mouthWeight;
+            jawOpenPos[i * 3 + 2] = z - 0.08 * mouthWeight;
+
+            // mouthSmile expande horizontalmente e levanta cantos
+            mouthSmilePos[i * 3] = x * (1.0 + 0.25 * mouthWeight);
+            mouthSmilePos[i * 3 + 1] = y + 0.12 * mouthWeight;
+
+            // mouthPucker projeta para a frente estreitando
+            mouthPuckerPos[i * 3] = x * (1.0 - 0.3 * mouthWeight);
+            mouthPuckerPos[i * 3 + 2] = z + 0.22 * mouthWeight;
+          }
+
+          // Modulações na região dos olhos (y entre 0.1 e 0.5, z > 0.8)
+          if (y > 0.1 && y < 0.45 && z > 0.7 && Math.abs(x) > 0.25 && Math.abs(x) < 0.8) {
+            eyeBlinkPos[i * 3 + 1] = y - 0.15;
+          }
+        }
+
+        headGeo.morphAttributes.position = [
+          new THREE.BufferAttribute(jawOpenPos, 3),
+          new THREE.BufferAttribute(mouthSmilePos, 3),
+          new THREE.BufferAttribute(mouthPuckerPos, 3),
+          new THREE.BufferAttribute(eyeBlinkPos, 3),
+        ];
+
+        // Material translúcido holográfico estilizado
+        const headMat = new THREE.MeshStandardMaterial({
+          color: colorSkin,
+          roughness: 0.25,
+          metalness: 0.1,
+          wireframe: false,
+          transparent: true,
+          opacity: 0.88,
+        });
+
+        const headMesh = new THREE.Mesh(headGeo, headMat);
+        headMesh.morphTargetInfluences = [0, 0, 0, 0];
+        rootGroup.add(headMesh);
+
+        // Halo holográfico etéreo ao redor da cabeça
+        const haloGeo = new THREE.IcosahedronGeometry(1.85, 2);
+        const haloMat = new THREE.MeshBasicMaterial({
           color: colorPrimary,
           wireframe: true,
           transparent: true,
-          opacity: 0.35,
-        });
-        const shell = new THREE.Mesh(shellGeo, shellMat);
-
-        const coreGeo = new THREE.SphereGeometry(0.75, 48, 48);
-        const coreMat = new THREE.MeshBasicMaterial({
-          color: colorPrimary,
-          transparent: true,
-          opacity: 0.85,
-        });
-        const core = new THREE.Mesh(coreGeo, coreMat);
-
-        const haloGeo = new THREE.SphereGeometry(0.95, 32, 32);
-        const haloMat = new THREE.MeshBasicMaterial({
-          color: colorPrimary,
-          transparent: true,
-          opacity: 0.12,
+          opacity: 0.18,
         });
         const halo = new THREE.Mesh(haloGeo, haloMat);
+        rootGroup.add(halo);
 
-        group.add(shell, core, halo);
-
-        // Anéis orbitais
-        const ringConfigs = [2.1, 2.5, 2.9];
-        const rings = ringConfigs.map((r, i) => {
-          const rGeo = new THREE.TorusGeometry(r, 0.012, 8, 160);
-          const rMat = new THREE.MeshBasicMaterial({
-            color: i === 1 ? colorAccent : colorPrimary,
-            transparent: true,
-            opacity: 0.6,
-          });
-          const ring = new THREE.Mesh(rGeo, rMat);
-          ring.rotation.x = Math.PI / 2 + i * 0.35;
-          group.add(ring);
-          return ring;
-        });
-
-        // Partículas ambientais
-        const particleCount = 600;
-        const pts = new Float32Array(particleCount * 3);
-        for (let i = 0; i < particleCount; i++) {
-          const r = 2 + Math.random() * 1.8;
-          const th = Math.random() * Math.PI * 2;
-          const ph = Math.acos(2 * Math.random() - 1);
-          pts.set(
-            [r * Math.sin(ph) * Math.cos(th), r * Math.sin(ph) * Math.sin(th), r * Math.cos(ph)],
-            i * 3,
-          );
-        }
-        const particleGeo = new THREE.BufferGeometry();
-        particleGeo.setAttribute("position", new THREE.BufferAttribute(pts, 3));
-        const particleMat = new THREE.PointsMaterial({
+        // Anéis orbitais de presença (inspiração VTuber & Jarvis core)
+        const ringGeo = new THREE.TorusGeometry(2.3, 0.012, 8, 120);
+        const ringMat = new THREE.MeshBasicMaterial({
           color: colorPrimary,
-          size: 0.025,
           transparent: true,
-          opacity: 0.7,
+          opacity: 0.4,
         });
-        const particles = new THREE.Points(particleGeo, particleMat);
-        scene.add(particles);
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / 2.3;
+        rootGroup.add(ring);
 
+        // Olhos expressivos
+        const eyeGeo = new THREE.SphereGeometry(0.18, 24, 24);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: colorPrimary });
+        const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+        leftEye.position.set(-0.48, 0.22, 1.15);
+        const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+        rightEye.position.set(0.48, 0.22, 1.15);
+        rootGroup.add(leftEye, rightEye);
+
+        // Iluminação de estúdio
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        keyLight.position.set(3, 4, 5);
+        const rimLight = new THREE.PointLight(colorPrimary, 2.5, 12);
+        rimLight.position.set(-3, 2, -2);
+        scene.add(ambientLight, keyLight, rimLight);
+
+        // Rastreamento suave do ponteiro
+        let targetRotX = 0;
+        let targetRotY = 0;
+        const handleMouseMove = (ev: MouseEvent) => {
+          const rect = el.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const x = (ev.clientX - rect.left) / rect.width - 0.5;
+            const y = (ev.clientY - rect.top) / rect.height - 0.5;
+            targetRotY = x * 0.45;
+            targetRotX = y * 0.3;
+          }
+        };
+        window.addEventListener("mousemove", handleMouseMove, { passive: true });
+
+        // Redimensionamento
         const resize = () => {
-          if (!el) return;
           const w = el.clientWidth || 300;
           const h = el.clientHeight || 300;
-          renderer.setSize(w, h);
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
+          renderer.setSize(w, h, false);
         };
         resize();
+        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resize) : null;
+        ro?.observe(el);
 
-        const ro = new ResizeObserver(resize);
-        ro.observe(el);
-
-        let raf = 0;
-        let smoothSpeed = 0.5;
-        let smoothLevel = 0;
+        // Variáveis de controle de animação
+        let reqId: number;
+        let lastBlinkTime = 0;
+        let isBlinking = false;
+        let blinkProgress = 0;
+        let lastFrameTime = performance.now();
         const clock = new THREE.Clock();
 
-        const tick = () => {
-          const t = clock.getElapsedTime();
-          const s = stateRef.current;
-          const rawLvl = Math.max(0, Math.min(1, levelRef.current || 0));
+        const animate = () => {
+          if (disposed) return;
+          reqId = requestAnimationFrame(animate);
 
-          // Modulação acústica orgânica multi-frequência
-          const harmonic =
-            Math.sin(t * 7.5) * 0.12 + Math.cos(t * 13.2) * 0.08 + Math.sin(t * 21.0) * 0.04;
-          const audioBoost =
-            s === "speaking"
-              ? Math.max(rawLvl, 0.28 + harmonic)
-              : s === "listening"
-                ? Math.max(rawLvl, 0.12 + harmonic * 0.6)
-                : rawLvl;
+          // Pausa a renderização se a aba estiver oculta para economizar GPU
+          if (typeof document !== "undefined" && document.hidden) return;
 
-          const targetSpeed =
-            s === "thinking" ? 2.6 : s === "listening" ? 1.5 : s === "speaking" ? 1.25 : 0.45;
-          smoothSpeed += (targetSpeed - smoothSpeed) * 0.08;
-          smoothLevel += (audioBoost - smoothLevel) * 0.12;
+          const nowMs = performance.now();
+          const currentState = stateRef.current;
+          const targetFps = currentState === "idle" ? 25 : 60;
+          const interval = 1000 / targetFps;
 
-          // Pulsação suave (lerp harmônico)
-          const pulse = 1 + Math.sin(t * 2.2) * 0.035 + smoothLevel * 0.38;
-          core.scale.setScalar(pulse);
-          halo.scale.setScalar(pulse * (1.12 + smoothLevel * 0.42));
+          if (nowMs - lastFrameTime < interval) return;
+          lastFrameTime = nowMs;
 
-          // Rotação dos elementos
-          shell.rotation.y += 0.004 * smoothSpeed;
-          shell.rotation.x += 0.002 * smoothSpeed;
-          rings.forEach((r, i) => {
-            r.rotation.z += (0.003 + i * 0.002) * smoothSpeed * (i % 2 ? -1 : 1);
-          });
-          particles.rotation.y -= 0.0008 * smoothSpeed;
+          const delta = clock.getDelta();
+          const elapsed = clock.getElapsedTime();
 
-          // Transição de cor contínua entre estados
-          const targetColor =
-            s === "thinking"
-              ? colorAccent
-              : s === "speaking"
-                ? colorSpeaking
-                : s === "listening"
-                  ? colorListening
-                  : colorPrimary;
+          // Respiração suave (idle breath)
+          const breath = Math.sin(elapsed * 1.6) * 0.025;
+          rootGroup.position.y = breath;
 
-          coreMat.color.lerp(targetColor, 0.08);
-          haloMat.color.lerp(targetColor, 0.06);
+          // Rotação suave acompanhando o ponteiro
+          rootGroup.rotation.y += (targetRotY - rootGroup.rotation.y) * 0.06;
+          rootGroup.rotation.x += (targetRotX - rootGroup.rotation.x) * 0.06;
+          halo.rotation.y = elapsed * 0.15;
+          ring.rotation.z = elapsed * 0.2;
 
-          renderer.render(scene, camera);
-          raf = requestAnimationFrame(tick);
-        };
+          // --- Lip-Sync Reativo à Fala ---
+          const rawLvl = levelRef.current;
+          const isSpeaking = currentState === "speaking";
+          const isListening = currentState === "listening";
+          const isThinking = currentState === "thinking";
 
-        // Pausa automática quando a aba está em background para economia de GPU/CPU
-        const onVisibilityChange = () => {
-          if (typeof document !== "undefined" && document.hidden) {
-            if (raf) {
-              cancelAnimationFrame(raf);
-              raf = 0;
+          const targetJaw = isSpeaking ? Math.min(1.0, rawLvl * 1.8) : 0;
+          const targetSmile = isSpeaking ? Math.min(0.4, rawLvl * 0.6) : isListening ? 0.3 : 0.1;
+          const targetPucker = isSpeaking ? Math.sin(elapsed * 14) * 0.25 * rawLvl : 0;
+
+          if (headMesh.morphTargetInfluences) {
+            // Suavização harmônica (damping) dos morph targets
+            headMesh.morphTargetInfluences[0] += (targetJaw - headMesh.morphTargetInfluences[0]) * 0.25;
+            headMesh.morphTargetInfluences[1] += (targetSmile - headMesh.morphTargetInfluences[1]) * 0.15;
+            headMesh.morphTargetInfluences[2] += (targetPucker - headMesh.morphTargetInfluences[2]) * 0.2;
+
+            // --- Piscar de Olhos Periódico Natural ---
+            if (!isBlinking && elapsed - lastBlinkTime > 3.2 + Math.sin(elapsed) * 1.2) {
+              isBlinking = true;
+              blinkProgress = 0;
+              lastBlinkTime = elapsed;
             }
-          } else if (!raf) {
-            clock.start();
-            tick();
-          }
-        };
 
-        if (typeof document !== "undefined") {
-          document.addEventListener("visibilitychange", onVisibilityChange);
-        }
-
-        tick();
-
-        cleanup = () => {
-          if (cleaned) return;
-          cleaned = true;
-          if (typeof document !== "undefined") {
-            document.removeEventListener("visibilitychange", onVisibilityChange);
-          }
-          if (raf) cancelAnimationFrame(raf);
-          ro.disconnect();
-
-          // Higiene Estrita de Memória Three.js: liberação de recursos GPU e geometrias
-          scene.traverse((obj) => {
-            if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
-              if (obj.geometry) obj.geometry.dispose();
-              if (obj.material) {
-                if (Array.isArray(obj.material)) {
-                  obj.material.forEach((m) => m.dispose());
-                } else {
-                  obj.material.dispose();
-                }
+            if (isBlinking) {
+              blinkProgress += delta * 7.5; // ~130ms de duração
+              const blinkVal = Math.sin(blinkProgress * Math.PI);
+              headMesh.morphTargetInfluences[3] = Math.max(0, blinkVal);
+              if (blinkProgress >= 1.0) {
+                isBlinking = false;
+                headMesh.morphTargetInfluences[3] = 0;
               }
             }
-          });
+          }
+
+          // --- Iluminação Dinâmica Conforme Estado da Kayla ---
+          if (isListening) {
+            rimLight.color.lerp(colorListening, 0.1);
+            rimLight.intensity = 3.0 + Math.sin(elapsed * 6) * 0.8;
+            headMat.color.lerp(colorListening, 0.05);
+          } else if (isSpeaking) {
+            rimLight.color.lerp(colorSpeaking, 0.1);
+            rimLight.intensity = 2.8 + rawLvl * 2.2;
+            headMat.color.lerp(colorSkin, 0.08);
+          } else if (isThinking) {
+            rimLight.color.lerp(colorAccent, 0.1);
+            rimLight.intensity = 2.0 + Math.sin(elapsed * 4) * 0.6;
+            headMat.color.lerp(colorAccent, 0.04);
+          } else {
+            rimLight.color.lerp(colorPrimary, 0.08);
+            rimLight.intensity = 1.8;
+            headMat.color.lerp(colorSkin, 0.06);
+          }
+
+          renderer.render(scene, camera);
+        };
+
+        animate();
+
+        cleanup = () => {
+          disposed = true;
+          cancelAnimationFrame(reqId);
+          window.removeEventListener("mousemove", handleMouseMove);
+          ro?.disconnect();
+
+          headGeo.dispose();
+          headMat.dispose();
+          haloGeo.dispose();
+          haloMat.dispose();
+          ringGeo.dispose();
+          ringMat.dispose();
+          eyeGeo.dispose();
+          eyeMat.dispose();
 
           disposeRenderer();
         };
-        hasCleanup = true;
       })
       .catch(() => {
-        // Erro durante a montagem: libera o que já existe antes de cair no fallback CSS.
-        if (hasCleanup) cleanup();
-        else disposeRenderer();
         setWebglSupported(false);
       });
 
@@ -275,8 +349,8 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
     };
   }, []);
 
+  // Fallback gracioso para ambientes headless ou sem suporte a WebGL
   if (!webglSupported) {
-    // Fallback gracioso para ambientes headless/jsdom
     const color =
       state === "thinking"
         ? "#f2a93b"
@@ -289,21 +363,21 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
     return (
       <div
         className="flex h-full w-full items-center justify-center p-6"
-        aria-label="Jarvis 3D avatar (fallback)"
+        aria-label="Kayla — Jarvis 3D avatar (fallback)"
         role="img"
       >
         <div
           className="relative flex items-center justify-center rounded-full transition-all duration-300"
           style={{
-            width: "120px",
-            height: "120px",
+            width: "140px",
+            height: "140px",
             background: `radial-gradient(circle, ${color}33 0%, transparent 70%)`,
             border: `1px solid ${color}66`,
           }}
         >
           <div
-            className="h-10 w-10 rounded-full animate-pulse"
-            style={{ backgroundColor: color, boxShadow: `0 0 24px ${color}` }}
+            className="h-12 w-12 rounded-full animate-pulse"
+            style={{ backgroundColor: color, boxShadow: `0 0 28px ${color}` }}
           />
         </div>
       </div>
@@ -314,7 +388,7 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
     <div
       ref={mount}
       className="h-full w-full"
-      aria-label="Jarvis 3D avatar"
+      aria-label="Kayla — Jarvis 3D avatar"
       role="img"
       data-state={state}
     />

@@ -3544,7 +3544,14 @@ route("POST", "/api/ownership/purge/:id/cancel", "session", ({ params, principal
 const numParam = (v) => (v === null || v === "" ? undefined : Number(v));
 route("GET", "/api/mail/accounts", "comms:read", ({ principal }) => {
   const comms = getSettings(principal.adminId)?.comms || {};
-  return ACCOUNT_TYPES.filter((t) => comms[t]).map((t) => redactAccount({ ...comms[t], type: t }));
+  const list = ACCOUNT_TYPES.filter((t) => comms[t]).map((t) => redactAccount({ ...comms[t], type: t }));
+  if (!list.some((a) => a.type === "cloudflare") && comms.cloudflare?.enabled !== false) {
+    const cf = getMailService().resolveAccount?.(principal.adminId, "cloudflare");
+    if (cf && (cf.apiKey || process.env.JARVIS_MAILFLARE_API_KEY || process.env.CF_TOKEN || process.env.JARVIS_MAILFLARE_URL || process.env.JARVIS_MAIL_TRANSPORT === "cloudflare")) {
+      list.push(redactAccount({ ...cf, type: "cloudflare" }));
+    }
+  }
+  return list;
 });
 // P1-B: prova conectividade e autenticação IMAP/SMTP SEM enviar mensagem. Sessão humana + CSRF.
 // Falha de conexão é RESULTADO do teste (200 com estados), não erro do servidor; configuração

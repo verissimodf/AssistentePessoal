@@ -354,14 +354,22 @@ function SettingsPage() {
                   <Field key={f} label={f}>
                     {/* P3: nunca ecoa o segredo — só indica que existe um valor salvo (`hasKey`). */}
                     <Input
-                      type={/token|password/i.test(f) ? "password" : "text"}
-                      placeholder={/token|password/i.test(f) && v.hasKey ? "•••••••• (salvo)" : ""}
+                      type={/token|password|key/i.test(f) ? "password" : "text"}
+                      placeholder={
+                        /token|password|key/i.test(f) && v.hasKey
+                          ? "•••••••• (salvo)"
+                          : f === "workerUrl"
+                            ? "https://mailflare.laytech-ia.workers.dev"
+                            : f === "user" && c.id === "cloudflare"
+                              ? "contato@laytech.com.br"
+                              : ""
+                      }
                       value={typeof v[f] === "string" ? v[f] : ""}
                       onChange={(e) => setNested("comms", c.id, f, e.target.value)}
                     />
                   </Field>
                 ))}
-                {(c.fields as readonly string[]).includes("appPassword") && (
+                {((c.fields as readonly string[]).includes("appPassword") || c.id === "cloudflare") && (
                   <ConnectionTest account={c.id} />
                 )}
               </div>

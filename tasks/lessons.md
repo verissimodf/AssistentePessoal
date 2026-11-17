@@ -125,6 +125,27 @@
   2. Ao subir ou recriar containers com Compose após o build, utilizar sempre a flag `--no-build` (`docker compose up -d --no-deps --no-build <serviço>`).
   3. Para recriação segura sem conflito de renomeação de container no daemon, parar e remover o container anterior (`docker stop <container> && docker rm <container>`) antes de invocar o `docker compose up`.
 
+## 16. Kayla Core: Renderização sob Demanda no Three.js e Adaptação Kokoro-82M
+- **Contexto:** Implementação do Hub 1 (Kayla Core) unindo o avatar humano 3D com morph targets ARKit e voz neural Kokoro-82M.
+- **Higiene de GPU e Render Loop sob Demanda:**
+  1. Avatares 3D contínuos em WebGL podem saturar ciclos de GPU se rodarem a 60 FPS ininterruptos. No `Avatar3D.tsx`, o loop deve alternar dinamicamente: 25 FPS em estado `idle` (com respiração senoidal suave), elevando para 60 FPS apenas durante `speaking` e `listening`, e pausando totalmente quando a aba está em background (`document.hidden`).
+- **Acessibilidade e Naming em Testes:**
+  1. Ao atualizar o nome do assistente em rótulos ARIA de componentes visuais (`aria-label`), manter o termo canônico de forma contígua (`Kayla — Jarvis 3D avatar`) para compatibilidade com regexes existentes (`/Jarvis 3D avatar/i`) e garantir transições de rebranding sem quebras de suíte.
+- **Desoneração de VRAM via Kokoro-82M:**
+  1. O motor Kokoro-82M atinge latência inferior a 100ms rodando em CPU/ONNX com voz feminina estúdio (`pf_dora`/`af_heart`), permitindo desativar o container pesado XTTS e liberando ~2.5 GB de VRAM dedicados para inferência de visão e geração de mídia local na GPU RTX 3060.
+
+## 17. Hub 2: Integração Mailflare Cloudflare, Cliente Inbox Interativo e Conectividade MCP
+- **Contexto:** Integração com o servidor serverless Mailflare (`mailflare.laytech-ia.workers.dev`) para o domínio `contato@laytech.com.br`.
+- **Roteamento de Contas e Resolução Dinâmica:**
+  1. A API `/api/mail/accounts` deve listar contas configuradas de forma dinâmica e expor `cloudflare` caso a variável de ambiente `JARVIS_MAILFLARE_URL` ou `JARVIS_MAIL_TRANSPORT=cloudflare` esteja presente, mesmo antes de o admin salvar credenciais explicitamente no banco.
+- **Experiência do Usuário (UI/UX) vs API:**
+  1. Ferramentas integradas devem ter superfícies de uso visuais no painel (`/inbox`), provendo split-view (lista + leitura sanitizada), checkboxes para ações em massa, botão de verificação de conexão em tempo real (`testConnection`), e atalho direto para o webmail upstream.
+  2. Ações de envio por agentes devem sempre transitar pela fila de rascunhos para aprovação humana (D9), enquanto a interface provê atalhos ergonômicos de 1 clique ("Responder com Kayla IA").
+- **Conectividade MCP:**
+  1. O endpoint `/mcp` do Mailflare provê Streamable HTTP para ferramentas de agentes autônomos. A autenticação utiliza Bearer token gerado na instância (`/api/agent/mcp-keys`), mantendo conformidade Zero-Trust sem exposição de segredos.
+
+
+
 
 
 

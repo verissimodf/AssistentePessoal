@@ -18,6 +18,7 @@ import { Route as CustosRouteImport } from './routes/custos'
 import { Route as DocumentosRouteImport } from './routes/documentos'
 import { Route as EstudioRouteImport } from './routes/estudio'
 import { Route as ExecucoesRouteImport } from './routes/execucoes'
+import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as IntegrationsRouteImport } from './routes/integrations'
 import { Route as KnowledgeRouteImport } from './routes/knowledge'
 import { Route as LearningRouteImport } from './routes/learning'
@@ -78,6 +79,11 @@ const EstudioRoute = EstudioRouteImport.update({
 const ExecucoesRoute = ExecucoesRouteImport.update({
   id: '/execucoes',
   path: '/execucoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InboxRoute = InboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IntegrationsRoute = IntegrationsRouteImport.update({
@@ -171,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/documentos': typeof DocumentosRoute
   '/estudio': typeof EstudioRoute
   '/execucoes': typeof ExecucoesRoute
+  '/inbox': typeof InboxRoute
   '/integrations': typeof IntegrationsRoute
   '/knowledge': typeof KnowledgeRoute
   '/learning': typeof LearningRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByTo {
   '/documentos': typeof DocumentosRoute
   '/estudio': typeof EstudioRoute
   '/execucoes': typeof ExecucoesRoute
+  '/inbox': typeof InboxRoute
   '/integrations': typeof IntegrationsRoute
   '/knowledge': typeof KnowledgeRoute
   '/learning': typeof LearningRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/documentos': typeof DocumentosRoute
   '/estudio': typeof EstudioRoute
   '/execucoes': typeof ExecucoesRoute
+  '/inbox': typeof InboxRoute
   '/integrations': typeof IntegrationsRoute
   '/knowledge': typeof KnowledgeRoute
   '/learning': typeof LearningRoute
@@ -255,6 +264,7 @@ export interface FileRouteTypes {
     | '/documentos'
     | '/estudio'
     | '/execucoes'
+    | '/inbox'
     | '/integrations'
     | '/knowledge'
     | '/learning'
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
     | '/documentos'
     | '/estudio'
     | '/execucoes'
+    | '/inbox'
     | '/integrations'
     | '/knowledge'
     | '/learning'
@@ -309,6 +320,7 @@ export interface FileRouteTypes {
     | '/documentos'
     | '/estudio'
     | '/execucoes'
+    | '/inbox'
     | '/integrations'
     | '/knowledge'
     | '/learning'
@@ -337,6 +349,7 @@ export interface RootRouteChildren {
   DocumentosRoute: typeof DocumentosRoute
   EstudioRoute: typeof EstudioRoute
   ExecucoesRoute: typeof ExecucoesRoute
+  InboxRoute: typeof InboxRoute
   IntegrationsRoute: typeof IntegrationsRoute
   KnowledgeRoute: typeof KnowledgeRoute
   LearningRoute: typeof LearningRoute
@@ -418,6 +431,13 @@ declare module '@tanstack/react-router' {
       path: '/execucoes'
       fullPath: '/execucoes'
       preLoaderRoute: typeof ExecucoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inbox': {
+      id: '/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof InboxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/integrations': {
@@ -545,6 +565,7 @@ const rootRouteChildren: RootRouteChildren = {
   DocumentosRoute: DocumentosRoute,
   EstudioRoute: EstudioRoute,
   ExecucoesRoute: ExecucoesRoute,
+  InboxRoute: InboxRoute,
   IntegrationsRoute: IntegrationsRoute,
   KnowledgeRoute: KnowledgeRoute,
   LearningRoute: LearningRoute,

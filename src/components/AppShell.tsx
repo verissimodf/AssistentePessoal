@@ -1,4 +1,4 @@
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import {
   Activity,
   AudioLines,
@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Send,
   MessageSquare,
   Monitor,
   Network,
@@ -25,55 +26,180 @@ import {
   Telescope,
   Users,
   Search,
-  Target,
   Wand2,
 } from "lucide-react";
 import { logout, useAuthState, useBridgeStatus } from "@/lib/bridge";
 import { AuthGate, useAuthText } from "@/components/AuthGate";
 import { LANGS, useI18n, type Lang } from "@/lib/i18n";
 
+export interface HubSubRoute {
+  to: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+export interface HubDefinition {
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  primaryTo: string;
+  description: string;
+  subRoutes: HubSubRoute[];
+}
+
+export const HUBS: HubDefinition[] = [
+  {
+    id: "core",
+    label: "Kayla Core",
+    icon: Sparkles,
+    primaryTo: "/",
+    description: "Presença 3D, conversação e memória",
+    subRoutes: [
+      { to: "/", label: "Conversa 3D", icon: MessageSquare },
+      { to: "/visao-geral", label: "Visão Geral", icon: LayoutDashboard },
+      { to: "/memoria", label: "Memória", icon: Brain },
+      { to: "/execucoes", label: "Execuções", icon: Activity },
+    ],
+  },
+  {
+    id: "comms",
+    label: "Comunicação",
+    icon: Network,
+    primaryTo: "/agentes",
+    description: "Canais omnichannel e atendimento",
+    subRoutes: [
+      { to: "/agentes", label: "Atendimento & Canais", icon: Users },
+      { to: "/proactive", label: "Proatividade", icon: Sparkles },
+    ],
+  },
+  {
+    id: "agenda",
+    label: "Agenda & Tempo",
+    icon: Briefcase,
+    primaryTo: "/projeto",
+    description: "Agendamento, prazos e calendário",
+    subRoutes: [
+      { to: "/projeto", label: "Projetos & Prazos", icon: Briefcase },
+    ],
+  },
+  {
+    id: "mail",
+    label: "E-mails & Fila",
+    icon: Mail,
+    primaryTo: "/inbox",
+    description: "Caixa postal e aprovação de rascunhos",
+    subRoutes: [
+      { to: "/inbox", label: "Caixa de Entrada", icon: Mail },
+      { to: "/rascunhos", label: "Rascunhos & Fila", icon: Send },
+    ],
+  },
+  {
+    id: "workspace",
+    label: "Workspace & Notas",
+    icon: FileText,
+    primaryTo: "/documentos",
+    description: "Acervo de documentos e notas",
+    subRoutes: [
+      { to: "/documentos", label: "Documentos", icon: FileText },
+    ],
+  },
+  {
+    id: "research",
+    label: "Pesquisa & Saber",
+    icon: Telescope,
+    primaryTo: "/research",
+    description: "Deep Research, acervo e aprendizagem",
+    subRoutes: [
+      { to: "/research", label: "Deep Research", icon: Telescope },
+      { to: "/knowledge", label: "Knowledge Hub", icon: BookOpen },
+      { to: "/learning", label: "Learning Studio", icon: GraduationCap },
+    ],
+  },
+  {
+    id: "studio",
+    label: "Estúdio Criativo",
+    icon: Wand2,
+    primaryTo: "/montage",
+    description: "Vídeos OpenMontage, CapCut e GPU",
+    subRoutes: [
+      { to: "/montage", label: "OpenMontage", icon: Film },
+      { to: "/estudio", label: "Imagens GPU", icon: Wand2 },
+      { to: "/money", label: "MoneyPrinter", icon: Coins },
+      { to: "/multimodal", label: "Multimodal", icon: AudioLines },
+    ],
+  },
+  {
+    id: "engineering",
+    label: "Vibe-Coding",
+    icon: GitBranch,
+    primaryTo: "/workflows",
+    description: "Workflows, workforce e automação",
+    subRoutes: [
+      { to: "/workflows", label: "Workflows", icon: GitBranch },
+      { to: "/workforce", label: "Workforce", icon: Network },
+      { to: "/tutoriais", label: "Tutoriais", icon: Clapperboard },
+    ],
+  },
+  {
+    id: "automation",
+    label: "Automação & Robô",
+    icon: Monitor,
+    primaryTo: "/computer",
+    description: "Computer Studio e bots agendados",
+    subRoutes: [
+      { to: "/computer", label: "Computer Studio", icon: Monitor },
+      { to: "/bots", label: "Bots Autônomos", icon: Bot },
+    ],
+  },
+  {
+    id: "governance",
+    label: "Governança & Ops",
+    icon: ShieldCheck,
+    primaryTo: "/policies",
+    description: "Policy Studio, integrações e telemetria",
+    subRoutes: [
+      { to: "/policies", label: "Policy Studio", icon: ShieldCheck },
+      { to: "/integrations", label: "Integrações", icon: Cable },
+      { to: "/custos", label: "Custos", icon: Coins },
+      { to: "/configuracoes", label: "Configurações", icon: Settings },
+    ],
+  },
+];
+
 export function AppShell() {
   const { t, lang, setLang } = useI18n();
   const online = useBridgeStatus();
   const auth = useAuthState();
   const a = useAuthText();
-  const nav = [
-    { to: "/visao-geral", label: t("nav_overview"), icon: LayoutDashboard },
-    { to: "/", label: t("nav_chat"), icon: MessageSquare },
-    { to: "/execucoes", label: t("nav_executions"), icon: Activity },
-    { to: "/memoria", label: t("nav_memory"), icon: Brain },
-    { to: "/documentos", label: "Documentos", icon: FileText },
-    { to: "/rascunhos", label: "E-mail", icon: Mail },
-    { to: "/agentes", label: t("nav_agents"), icon: Users },
-    { to: "/bots", label: t("nav_bots"), icon: Bot },
-    { to: "/workforce", label: t("nav_workforce"), icon: Network },
-    { to: "/knowledge", label: t("nav_knowledge"), icon: BookOpen },
-    { to: "/research", label: t("nav_research"), icon: Telescope },
-    { to: "/learning", label: t("nav_learning"), icon: GraduationCap },
-    { to: "/workflows", label: t("nav_workflows"), icon: GitBranch },
-    { to: "/integrations", label: t("nav_integrations"), icon: Cable },
-    { to: "/computer", label: t("nav_computer"), icon: Monitor },
-    { to: "/tutoriais", label: "Tutoriais", icon: Clapperboard },
-    { to: "/estudio", label: "Estúdio", icon: Wand2 },
-    { to: "/montage", label: "Montage", icon: Film },
-    { to: "/money", label: "Money", icon: Coins },
-    { to: "/multimodal", label: t("nav_multimodal"), icon: AudioLines },
-    { to: "/proactive", label: t("nav_proactive"), icon: Sparkles },
-    { to: "/policies", label: t("nav_policies"), icon: ShieldCheck },
-    { to: "/projeto", label: t("nav_project"), icon: Briefcase },
-    { to: "/configuracoes", label: t("nav_settings"), icon: Settings },
-  ] as const;
+  const location = useLocation();
+
+  // Encontra o Hub ativo baseado na rota atual (fallback garantido para o primeiro hub)
+  const activeHub: HubDefinition =
+    HUBS.find((h) =>
+      h.subRoutes.some((sub) => (sub.to === "/" ? location.pathname === "/" : location.pathname.startsWith(sub.to)))
+    ) ?? HUBS[0]!;
+
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="flex shrink-0 flex-row items-center gap-1 border-b border-border bg-sidebar/80 p-2 md:w-56 md:flex-col md:items-stretch md:border-b-0 md:border-r md:p-4">
-        <div className="mb-0 mr-2 md:mb-6 md:mr-0">
-          <div className="font-display text-xl font-bold text-primary text-glow">J.A.R.V.I.S.</div>
-          <div className="hud-label hidden md:block">local assistant</div>
+      <aside className="flex shrink-0 flex-row items-center gap-1 border-b border-border bg-sidebar/90 p-2 md:w-60 md:flex-col md:items-stretch md:border-b-0 md:border-r md:p-3 overflow-y-auto">
+        <div className="mb-0 mr-2 md:mb-4 md:mr-0">
+          <div className="flex items-center justify-between">
+            <div className="font-display text-xl font-bold tracking-wider text-primary text-glow">
+              KAYLA
+            </div>
+            <span className="hidden md:inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary border border-primary/20">
+              10 HUBS
+            </span>
+          </div>
+          <div className="hud-label hidden md:block text-[10px] text-muted-foreground mt-0.5">
+            Inteligência Pessoal Autônoma
+          </div>
         </div>
+
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent("open-command-palette"))}
-          className="hidden md:flex items-center justify-between mb-4 rounded-md border border-border/80 bg-secondary/50 px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground transition-all cursor-pointer"
+          className="hidden md:flex items-center justify-between mb-3 rounded-md border border-border/80 bg-secondary/50 px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground transition-all cursor-pointer"
           data-testid="btn-open-command-palette"
           title="Abrir Command Palette (Ctrl+K)"
         >
@@ -85,20 +211,31 @@ export function AppShell() {
             Ctrl K
           </kbd>
         </button>
-        <nav className="flex flex-1 flex-row gap-1 overflow-x-auto md:flex-col">
-          {nav.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              activeOptions={{ exact: to === "/" }}
-              className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:text-primary"
-            >
-              <Icon className="h-4 w-4" />
-              <span className="hidden md:inline">{label}</span>
-            </Link>
-          ))}
+
+        <nav className="flex flex-1 flex-row gap-1 overflow-x-auto md:flex-col md:overflow-x-visible">
+          {HUBS.map((hub) => {
+            const Icon = hub.icon;
+            const isCurrent = hub.id === activeHub.id;
+            return (
+              <Link
+                key={hub.id}
+                to={hub.primaryTo}
+                activeOptions={{ exact: hub.primaryTo === "/" }}
+                className={`flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+                  isCurrent
+                    ? "bg-sidebar-accent font-medium text-primary shadow-xs"
+                    : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground"
+                }`}
+                title={hub.description}
+              >
+                <Icon className={`h-4 w-4 shrink-0 ${isCurrent ? "text-primary" : "text-muted-foreground"}`} />
+                <span className="hidden md:inline truncate">{hub.label}</span>
+              </Link>
+            );
+          })}
         </nav>
-        <div className="flex items-center gap-2 md:flex-col md:items-stretch">
+
+        <div className="flex items-center gap-2 pt-2 border-t border-border/60 md:flex-col md:items-stretch mt-2">
           <select
             value={lang}
             onChange={(e) => setLang(e.target.value as Lang)}
@@ -115,7 +252,6 @@ export function AppShell() {
             <span
               className={`h-2 w-2 rounded-full ${online ? "bg-chart-3" : "bg-accent"} animate-pulse`}
             />
-            {/* Sempre visível: em modo demo o painel mostra dados fictícios e não deve passar por produção. */}
             <span className="text-muted-foreground">{online ? t("connected") : t("demo")}</span>
           </div>
           {auth === "ok" && (
@@ -130,10 +266,45 @@ export function AppShell() {
           )}
         </div>
       </aside>
-      <main className="flex-1 overflow-hidden">
-        <AuthGate>
-          <Outlet />
-        </AuthGate>
+
+      <main className="flex-1 flex flex-col overflow-hidden">
+        {/* Barra de Sub-Navegação Tabulada do Hub Ativo */}
+        {activeHub.subRoutes.length > 1 && (
+          <header className="flex shrink-0 items-center gap-1 border-b border-border bg-background/95 backdrop-blur px-4 py-2 overflow-x-auto">
+            <span className="text-xs font-semibold text-muted-foreground mr-2 shrink-0 hidden sm:inline">
+              {activeHub.label}:
+            </span>
+            <div className="flex items-center gap-1">
+              {activeHub.subRoutes.map((sub) => {
+                const SubIcon = sub.icon;
+                const isActive =
+                  sub.to === "/"
+                    ? location.pathname === "/"
+                    : location.pathname === sub.to || location.pathname.startsWith(sub.to + "/");
+                return (
+                  <Link
+                    key={sub.to}
+                    to={sub.to}
+                    className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-all ${
+                      isActive
+                        ? "bg-primary text-primary-foreground font-medium shadow-xs"
+                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    }`}
+                  >
+                    <SubIcon className="h-3.5 w-3.5" />
+                    <span>{sub.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </header>
+        )}
+
+        <div className="flex-1 overflow-auto">
+          <AuthGate>
+            <Outlet />
+          </AuthGate>
+        </div>
       </main>
     </div>
   );
@@ -158,3 +329,4 @@ export function PageHeader({
     </div>
   );
 }
+

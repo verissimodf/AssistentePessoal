@@ -63,15 +63,15 @@ import { listenOnce, speak, stopSpeaking, useWake } from "@/lib/voice";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Conversa — Jarvis" },
+      { title: "Conversa — Kayla" },
       {
         name: "description",
-        content: "Converse por voz ou texto com seu assistente Jarvis local.",
+        content: "Converse por voz ou texto com sua inteligência pessoal autônoma Kayla.",
       },
-      { property: "og:title", content: "Conversa — Jarvis" },
+      { property: "og:title", content: "Conversa — Kayla" },
       {
         property: "og:description",
-        content: "Converse por voz ou texto com seu assistente Jarvis local.",
+        content: "Converse por voz ou texto com sua inteligência pessoal autônoma Kayla.",
       },
     ],
   }),
@@ -504,7 +504,7 @@ export function ChatPage() {
           <Avatar3D state={state} level={state === "listening" ? mic * 2 : level} />
         </div>
         <div className="pointer-events-none absolute bottom-6 text-center">
-          <div className="hud-label">status</div>
+          <div className="hud-label tracking-widest text-[11px] text-primary">KAYLA CORE</div>
           <div className="font-display text-lg text-primary text-glow">{stateLabel}</div>
         </div>
         <div className="absolute left-4 top-4 flex flex-col gap-2">
@@ -522,7 +522,7 @@ export function ChatPage() {
       <section className="flex min-h-0 flex-col">
         <div className="flex items-center justify-between border-b border-border px-6 py-3">
           <span className="hud-label">
-            {t("nav_chat")} · {settings?.general?.agentName || "Jarvis"}
+            {t("nav_chat")} · {settings?.general?.agentName || "Kayla"}
           </span>
           <div className="flex items-center gap-1">
             <select

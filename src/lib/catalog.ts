@@ -160,6 +160,11 @@ export const AGENT_INTEGRATIONS = [
 ] as const;
 
 export const COMMS = [
+  {
+    id: "cloudflare",
+    name: "Cloudflare Mailflare (E-mail & MCP)",
+    fields: ["user", "workerUrl", "apiKey"],
+  },
   { id: "telegram", name: "Telegram", fields: ["botToken", "chatId"] },
   { id: "whatsapp", name: "WhatsApp Cloud API", fields: ["token", "phoneNumberId", "to"] },
   { id: "signal", name: "Signal (signal-cli)", fields: ["number", "to"] },
