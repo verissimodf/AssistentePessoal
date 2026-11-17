@@ -194,16 +194,16 @@
 - **Nginx Reverse Proxy para Serviços Internos:**
   1. Criação de rotas `/services/caldiy/`, `/services/appflowy/`, `/services/chatwoot/`, `/services/openhands/`, `/services/moneyprinter/` e `/services/searxng/` no Nginx, permitindo acesso seguro e unificado sob `https://jarvis.laytech.com.br` sem expor portas brutas ao host.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+## 23. Roteamento de Redirecionamentos de Terceiros, Purga de Jobs e SearXNG no Deep Research
+- **Contexto:** Homologação e correção de desvios operacionais relatados pelo usuário nos Hubs de Comunicação, Workspace, Deep Research e Estúdio Criativo (`jarvis.laytech.com.br`).
+- **Resolução de Redirecionamentos de Upstreams no Nginx:**
+  1. Softwares integrados de terceiros (Chatwoot, Cal.diy, OpenHands, AppFlowy) frequentemente emitem redirecionamentos HTTP 301/302/307 para caminhos na raiz do host (`/installation/onboarding`, `/auth/login`, `/canvas/`, `/app/`) e requisitam assets próprios (`/packs/`, `/_next/`, `/static/`).
+  2. A declaração dessas rotas específicas no bloco `server_name jarvis.laytech.com.br` do Nginx sanou os erros 404 de visualização sem colidir com as rotas do frontend SPA (Nitro/TanStack Router).
+- **Roteamento Soberano Stirling-PDF (:8080 vs Domínio):**
+  1. A tentativa de acessar portas internas Tailscale (`100.87.104.126:8080`) causava `ERR_CONNECTION_REFUSED`. A ponte foi unificada via domínio soberano `https://stirling.laytech.com.br` (com proxy para `stirling-pdf:8080` e suporte adicional em `/services/stirling/`), com todos os cards acionáveis mapeados diretamente para as ferramentas da suíte.
+- **Deep Research & SearXNG Híbrido:**
+  1. Adição da variável de ambiente `JARVIS_SEARXNG_URL=http://odysseus-searxng-1:8088` no container, permitindo que o motor de pesquisa consulte diretamente o nó local SearXNG com 40+ fontes instantâneas e sem bloqueios de scraping.
+  2. Implementação das rotas de exclusão de pesquisa (`DELETE /api/research/:id`), cópia de relatório em Markdown e exportação `.md`.
+- **Estúdio Criativo (Jobs com Falha, Download e Deleção em Lote):**
+  1. Disponibilização do botão "Limpar Falhas" (`POST /api/studio/jobs/clear-failed` e `POST /api/studio/video/jobs/clear-failed`) para expurgar execuções com erro de motor (engine_error/benchmarks antigos).
+  2. Adição de controle de seleção em lote com checkboxes e deleção individual/massa na Galeria (`DELETE /api/studio/assets/:id`), além de suporte a Content-Disposition nativo para download de arquivos de mídia.
