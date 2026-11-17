@@ -173,6 +173,15 @@
   1. Em `/policies`, a interface foi enriquecida com a "Matriz de Autonomia D9", provendo controle direto de 1 clique (`Permitir`, `Requer Aprovação D9`, `Bloquear`) sobre ferramentas críticas (`run_command`, `send_email`, `crawl_web`, `delegate_agent`, `moneyprinter_generate`), persistindo de forma transparente no SQLite com invalidação atômica de cache.
   2. O simulador de decisão ganhou cenários rápidos de teste para validação imediata de regras, enquanto `/custos` expõe a telemetria de economia do Kokoro-82M (0 USD / ~2.5 GB VRAM poupados).
 
+## 21. Implantação e Homologação dos 10 Hubs no Host Físico com GPU RTX 3060
+- **Contexto:** Subida da release `assistente-pessoal:1.12.0` (commit `8051582`) no host `100.87.104.126`.
+- **Desoneração Real de VRAM com Kokoro-82M:**
+  1. O encerramento definitivo do container XTTS e a adoção do motor Kokoro em CPU/ONNX reduziu a alocação de VRAM de ~7.460 MiB para 4.961 MiB (apenas SD-Turbo e Whisper ativos), liberando 7.327 MiB de VRAM para inferência local concorrente na NVIDIA RTX 3060 12GB.
+- **Roteamento Nginx e Portas Locais dos Hubs:**
+  1. O Nginx no host opera na porta 80 com proxy para o painel Nitro (`:8090`) e API (`:7777`), com terminação TLS na borda Cloudflare (`jarvis.laytech.com.br`).
+  2. Todos os containers integrados respondem com sucesso: Cal.diy (`:3200`), AppFlowy (`:3300`), Stirling-PDF (`:8080`), SearXNG (`:7080`), OpenHands (`:8085`) e MoneyPrinterTurbo (`:8081`).
+
+
 
 
 
