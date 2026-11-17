@@ -181,6 +181,20 @@
   1. O Nginx no host opera na porta 80 com proxy para o painel Nitro (`:8090`) e API (`:7777`), com terminação TLS na borda Cloudflare (`jarvis.laytech.com.br`).
   2. Todos os containers integrados respondem com sucesso: Cal.diy (`:3200`), AppFlowy (`:3300`), Stirling-PDF (`:8080`), SearXNG (`:7080`), OpenHands (`:8085`) e MoneyPrinterTurbo (`:8081`).
 
+## 22. Correções Operacionais: Serialização JSON, Stirling-PDF, Download de Mídia e Nginx Reverse Proxy
+- **Contexto:** Ajustes finos após feedback do operador em produção.
+- **Serialização de Payload em api() (Bridge):**
+  1. No helper `src/lib/bridge.ts`, objetos puros enviados como `body` ao `fetch` nativo são convertidos para string via `JSON.stringify`, prevenindo envio acidental de `"[object Object]"` e erros `400: invalid_json` em rascunhos de e-mail e agendamento.
+- **Stirling-PDF & Cards Acionáveis:**
+  1. Acesso reconfigurado para a URL oficial pública `https://stirling.laytech.com.br` com terminação TLS e os 6 cards (Mesclar, Dividir, OCR, Comprimir, Converter, Senhas) transformados em links diretos para cada ferramenta `/merge-pdfs`, `/split-pdf`, etc.
+- **Resiliência no Download de Imagens Geradas:**
+  1. Em `src/routes/estudio.tsx`, substituição do link direto para `blob:` temporário por handler de download assíncrono sob demanda com feedback por toast e retenção de URLs em ref, impedindo que o polling de status revogue o blob prematuramente.
+- **MoneyPrinterTurbo Async Render Engine:**
+  1. Em `server/moneyprinter.js`, `executeTaskRender` alinhado ao contrato oficial do MPT v1.3.10 (`POST /api/v1/videos` com pooling em `GET /api/v1/tasks/{task_id}`), sanando o erro 404 em `/api/v1/video/generate` que travava tarefas em 10% de progresso.
+- **Nginx Reverse Proxy para Serviços Internos:**
+  1. Criação de rotas `/services/caldiy/`, `/services/appflowy/`, `/services/chatwoot/`, `/services/openhands/`, `/services/moneyprinter/` e `/services/searxng/` no Nginx, permitindo acesso seguro e unificado sob `https://jarvis.laytech.com.br` sem expor portas brutas ao host.
+
+
 
 
 

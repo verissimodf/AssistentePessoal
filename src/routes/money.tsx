@@ -280,13 +280,13 @@ export function MoneyPrinterPage() {
               : "Fallback Determinístico Local"}
           </Badge>
           <a
-            href="http://100.87.104.126:8081"
+            href="/services/moneyprinter/"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex h-8 items-center rounded-md border border-primary/30 bg-primary/10 px-2.5 text-xs font-medium text-primary hover:bg-primary/20"
           >
             <ExternalLink className="mr-1 h-3.5 w-3.5" />
-            Abrir MoneyPrinter (:8081)
+            Abrir MoneyPrinter Web
           </a>
           <Button
             variant="outline"

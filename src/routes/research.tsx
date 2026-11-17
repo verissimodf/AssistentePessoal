@@ -229,13 +229,13 @@ export function ResearchPage() {
         </div>
 
         <a
-          href="http://100.87.104.126:7080"
+          href="https://odysseus.laytech.com.br"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex h-7 items-center rounded border border-primary/30 bg-primary/10 px-2.5 text-[11px] font-medium text-primary hover:bg-primary/20"
         >
           <ExternalLink className="mr-1 h-3 w-3" />
-          Abrir SearXNG Web (:7080)
+          Abrir Odysseus / SearXNG
         </a>
       </div>
 

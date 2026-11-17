@@ -152,7 +152,18 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   const h: Record<string, string> = { ...((init.headers as Record<string, string>) || {}) };
   if (!isForm) h["content-type"] = "application/json";
   if (method !== "GET" && csrf) h["x-jarvis-csrf"] = csrf;
-  const r = await fetch(`${bridgeUrl()}${path}`, { ...init, credentials: "include", headers: h });
+  let body = init.body;
+  if (
+    body !== undefined &&
+    body !== null &&
+    !isForm &&
+    typeof body === "object" &&
+    !(body instanceof Blob) &&
+    !(body instanceof ArrayBuffer)
+  ) {
+    body = JSON.stringify(body);
+  }
+  const r = await fetch(`${bridgeUrl()}${path}`, { ...init, body, credentials: "include", headers: h });
   if (r.status === 401) {
     csrf = null;
     me = null;

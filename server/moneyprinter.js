@@ -890,43 +890,96 @@ async function executeTaskRender(task, params, projectDir, adminId) {
     }
 
     const serviceUrl =
-      process.env.MONEYPRINTER_SERVICE_URL || MPT_BASE_URL || "http://127.0.0.1:8081";
-    const pingSignal = task.abortController
-      ? AbortSignal.any([AbortSignal.timeout(3000), task.abortController.signal])
-      : AbortSignal.timeout(3000);
+      process.env.MONEYPRINTER_SERVICE_URL || MPT_BASE_URL || "http://moneyprinter-turbo:8080";
+    const client = getMoneyPrinterClient(serviceUrl);
 
-    const pingRes = await fetch(`${serviceUrl}/ping`, { signal: pingSignal });
-    if (!pingRes.ok) {
-      throw new Error(`Serviço MoneyPrinterTurbo respondeu status ${pingRes.status} no ping`);
+    // 1. Healthcheck / Ping
+    try {
+      await client.health();
+    } catch (e) {
+      throw new Error(`Serviço MoneyPrinterTurbo offline em ${serviceUrl}: ${e.message}`);
     }
 
-    const renderSignal = task.abortController
-      ? AbortSignal.any([AbortSignal.timeout(120000), task.abortController.signal])
-      : AbortSignal.timeout(120000);
-
-    const mptRes = await fetch(`${serviceUrl}/api/v1/video/generate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        video_subject: task.title,
-        video_aspect: task.aspectRatio,
-        voice_name: params.voice || "pt-BR-FranciscaNeural",
-        bgm_type: params.bgmType || "random",
-      }),
-      signal: renderSignal,
-    });
-
-    if (!mptRes.ok) {
-      throw new Error(`Serviço MoneyPrinterTurbo falhou na geração com status ${mptRes.status}`);
-    }
-
-    const data = await mptRes.json();
     if (task.status === "cancelled") return;
+    task.progress = 20;
 
-    task.status = "ready";
-    task.progress = 100;
-    task.output_path = data.video_url || outputPath;
-    audit(adminId, "mpt_render_finished", "studio_video_job", task.id, { data });
+    // 2. Monta payload canônico para TaskVideoRequest do MPT
+    const requestPayload = {
+      video_subject: String(task.title || "Vídeo Kayla"),
+      video_script: String(params.videoScript || params.script || ""),
+      video_terms: Array.isArray(params.terms) ? params.terms : [task.title],
+      video_aspect: task.aspectRatio === "16:9" ? "16:9" : "9:16",
+      video_concat_mode: params.videoConcatMode || "random",
+      video_clip_duration: Number(params.videoClipDuration) || 5,
+      video_count: 1,
+      video_source: params.videoSource || "pexels",
+      voice_name: params.voice || "pt-BR-FranciscaNeural",
+      voice_volume: Number(params.voiceVolume) || 1.0,
+      voice_rate: Number(params.voiceRate) || 1.0,
+      bgm_type: params.bgmType || "random",
+      bgm_volume: Number(params.bgmVolume) || 0.2,
+      subtitle_enabled: params.subtitleEnabled !== false,
+      subtitle_position: params.subtitlePosition || "bottom",
+      font_name: params.fontName || "STHeitiMedium.ttc",
+      text_fore_color: params.textForeColor || "#FFFFFF",
+      text_background_color: params.textBackgroundColor || "#000000",
+      font_size: Number(params.fontSize) || 60,
+      stroke_color: params.strokeColor || "#000000",
+      stroke_width: Number(params.strokeWidth) || 1.5,
+      n_threads: 2,
+      paragraph_number: Number(params.paragraphNumber) || 1,
+    };
+
+    // 3. Submete a tarefa assíncrona
+    const res = await client.generateVideo(requestPayload);
+    const mptTaskId = res?.task_id || res?.id;
+    if (!mptTaskId) {
+      throw new Error(`Falha ao obter task_id do MoneyPrinterTurbo: ${JSON.stringify(res)}`);
+    }
+
+    task.external_id = mptTaskId;
+    task.progress = 30;
+
+    // 4. Polling até conclusão ou cancelamento
+    const maxAttempts = 120; // até 10 minutos (120 x 5s)
+    let completed = false;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (task.status === "cancelled") return;
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      if (task.status === "cancelled") return;
+
+      try {
+        const mptStatus = await client.getTaskStatus(mptTaskId);
+        // state: 1 = completed, -1 = failed, 4 = processing (app/models/const.py)
+        if (mptStatus?.state === 1 || mptStatus?.state === "completed") {
+          task.status = "ready";
+          task.progress = 100;
+          const videoFile = Array.isArray(mptStatus.videos) ? mptStatus.videos[0] : mptStatus.video_url;
+          task.output_path = videoFile ? client._toPublicUrl(videoFile, "download", serviceUrl) : outputPath;
+          completed = true;
+          audit(adminId, "mpt_render_finished", "studio_video_job", task.id, { mptTaskId, videoFile });
+          break;
+        } else if (mptStatus?.state === -1 || mptStatus?.state === "failed") {
+          throw new Error(mptStatus.error || mptStatus.failed_stage || "Renderização falhou no MoneyPrinterTurbo");
+        } else {
+          // Atualiza progresso proporcional
+          const remoteProgress = Number(mptStatus?.progress);
+          task.progress = Number.isFinite(remoteProgress) && remoteProgress > 0
+            ? Math.min(Math.max(30, remoteProgress), 95)
+            : Math.min(30 + Math.floor(attempt * 0.5), 90);
+        }
+      } catch (pollErr) {
+        // Erros transitórios de rede no polling não abortam imediatamente
+        if (pollErr.message.includes("falhou no MoneyPrinterTurbo")) {
+          throw pollErr;
+        }
+      }
+    }
+
+    if (!completed && task.status !== "cancelled") {
+      throw new Error("Tempo limite excedido aguardando conclusão do vídeo no MoneyPrinterTurbo");
+    }
   } catch (err) {
     if (task.status === "cancelled") return;
     task.status = "failed";

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Clapperboard,
   Download,
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, bridgeUrl, ping } from "@/lib/bridge";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/estudio")({
   head: () => ({
@@ -199,9 +200,10 @@ function StudioPage() {
     return () => clearInterval(id);
   }, [load]);
 
+  const createdUrlsRef = useRef<string[]>([]);
+
   useEffect(() => {
     let cancelled = false;
-    const created: string[] = [];
     const loadMedia = async () => {
       for (const asset of assets) {
         if (urls[asset.id]) continue;
@@ -211,7 +213,7 @@ function StudioPage() {
           });
           if (!r.ok) continue;
           const url = URL.createObjectURL(await r.blob());
-          created.push(url);
+          createdUrlsRef.current.push(url);
           if (!cancelled) setUrls((prev) => ({ ...prev, [asset.id]: url }));
         } catch {
           /* asset indisponível */
@@ -221,10 +223,43 @@ function StudioPage() {
     void loadMedia();
     return () => {
       cancelled = true;
-      for (const url of created) URL.revokeObjectURL(url);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assets]);
+
+  // Revoga URLs acumuladas apenas na desmontagem do componente
+  useEffect(() => {
+    return () => {
+      for (const url of createdUrlsRef.current) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      }
+    };
+  }, []);
+
+  const handleDownloadAsset = async (asset: StudioAsset) => {
+    try {
+      const r = await fetch(`${bridgeUrl()}/api/studio/assets/${asset.id}`, { credentials: "include" });
+      if (!r.ok) throw new Error(`Falha no download (${r.status})`);
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = asset.name || `asset-${asset.id}.${asset.kind === "video" ? "mp4" : "png"}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      }, 10_000);
+      toast.success("Download iniciado com sucesso!");
+    } catch (err: unknown) {
+      toast.error(`Erro ao baixar arquivo: ${String((err as Error)?.message || err)}`);
+    }
+  };
 
   const generate = async () => {
     setBusy(true);
@@ -768,15 +803,13 @@ function StudioPage() {
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 border-t border-border/60 p-2">
-                  {urls[asset.id] && (
-                    <a
-                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                      href={urls[asset.id]}
-                      download={asset.name}
-                    >
-                      <Download className="h-3 w-3" /> Baixar
-                    </a>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadAsset(asset)}
+                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline cursor-pointer bg-transparent border-0 p-0 font-medium"
+                  >
+                    <Download className="h-3 w-3" /> Baixar
+                  </button>
                   {asset.kind === "video" && (
                     <Button
                       size="sm"

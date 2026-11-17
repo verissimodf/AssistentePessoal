@@ -45,7 +45,7 @@ describe("AgendaPage", () => {
     render(<AgendaPage />);
 
     expect(screen.getByText("Agenda & Calendário Executivo")).toBeInTheDocument();
-    expect(screen.getByText("Cal.diy Booking Studio (:3200)")).toBeInTheDocument();
+    expect(screen.getByText("Cal.diy Booking Studio")).toBeInTheDocument();
     expect(screen.getByText("Novo Agendamento")).toBeInTheDocument();
     expect(screen.getByText("Exportar ICS")).toBeInTheDocument();
 

@@ -247,14 +247,14 @@ export function InboxPage() {
     try {
       await api("/api/mail/drafts", {
         method: "POST",
-        body: {
+        body: JSON.stringify({
           account: selectedAccount,
           to: selectedMessage.from,
           subject: selectedMessage.subject.startsWith("Re:")
             ? selectedMessage.subject
             : `Re: ${selectedMessage.subject}`,
           body: replyBody,
-        },
+        }),
       });
       toast.success("Rascunho criado com sucesso! Direcionado para aprovação humana.");
       setReplyOpen(false);

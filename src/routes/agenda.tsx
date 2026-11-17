@@ -134,11 +134,11 @@ export function AgendaPage() {
       const endsAt = new Date(`${newDate}T${newEndTime}:00`).toISOString();
       await api("/api/calendar/events", {
         method: "POST",
-        body: {
+        body: JSON.stringify({
           title: newTitle.trim(),
           starts_at_utc: startsAt,
           ends_at_utc: endsAt,
-        },
+        }),
       });
       toast.success("Compromisso agendado com sucesso!");
       setNewModalOpen(false);
@@ -226,13 +226,13 @@ export function AgendaPage() {
         <div className="flex flex-wrap items-center gap-2">
           {/* Cal.diy Host Link */}
           <a
-            href="http://100.87.104.126:3200"
+            href="/services/caldiy/"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex h-8 items-center rounded-md border border-primary/30 bg-primary/10 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
           >
             <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-            Cal.diy Booking Studio (:3200)
+            Cal.diy Booking Studio
           </a>
 
           <Button
