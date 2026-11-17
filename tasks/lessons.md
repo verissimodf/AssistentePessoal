@@ -117,6 +117,15 @@
 - **Intercâmbio de Linha do Tempo (CapCut Draft JSON):**
   1. Ao gerar vídeos pelo J.A.R.V.I.S., fornecer exportação nativa em `draft_content.json` (com tempos em microssegundos `1s = 1.000.000 µs`), separando faixas de vídeo/canvas, texto/legendas e áudio, permitindo refinamento manual no CapCut Desktop/Mobile sem recompilação.
 
+## 15. Docker Compose e Buildx em Sessões SSH Não-Interativas (`futex_do_wait` e Flag `--no-build`)
+- **Sintoma:** Execução de `docker compose up -d` ou `docker compose build` via SSH não-interativo (`has-tty=false`) trava indefinidamente em chamada de sistema `futex_do_wait`.
+- **Causa Raiz:** O plugin CLI do Docker Buildx/Bake tenta ler pipes do terminal interativo ou sincronizar canais gRPC do moby BuildKit quando não há TTY alocado. Ao rodar `docker compose up`, se houver seção `build:` no serviço, o Compose invoca a checagem do builder e herda o bloqueio.
+- **Regra de Prevenção:**
+  1. Em automações remotas via SSH sem TTY, executar o build explicitamente com `docker build --progress=plain -t <imagem> <contexto>`.
+  2. Ao subir ou recriar containers com Compose após o build, utilizar sempre a flag `--no-build` (`docker compose up -d --no-deps --no-build <serviço>`).
+  3. Para recriação segura sem conflito de renomeação de container no daemon, parar e remover o container anterior (`docker stop <container> && docker rm <container>`) antes de invocar o `docker compose up`.
+
+
 
 
 
