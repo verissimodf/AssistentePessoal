@@ -90,7 +90,10 @@ const msgCount = (convId) =>
   db.prepare("SELECT COUNT(*) n FROM conversation_messages WHERE conversation_id = ?").get(convId)
     .n;
 
+let providerFixture;
 before(async () => {
+  const { startProviderFixture } = await import("./provider-fixture.mjs");
+  providerFixture = await startProviderFixture((...args) => globalThis.fetch(...args));
   server = createApp();
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -111,16 +114,21 @@ before(async () => {
   adminB = SB.id;
   // Provedor "ollama" apontando para o stub (a URL nunca é usada de verdade: o fetch é interceptado).
   updateSettings(
-    { providers: { ollama: { enabled: false, model: "stub-model" } } },
+    {
+      providers: { ollama: { enabled: false, model: "stub-model", baseUrl: providerFixture.base } },
+    },
     { adminId: adminA },
   );
   updateSettings(
-    { providers: { ollama: { enabled: false, model: "stub-model" } } },
+    {
+      providers: { ollama: { enabled: false, model: "stub-model", baseUrl: providerFixture.base } },
+    },
     { adminId: adminB },
   );
 });
 after(async () => {
   await new Promise((r) => server.close(r));
+  await providerFixture.close();
 });
 
 // ---------- autenticação, CSRF e validação ----------

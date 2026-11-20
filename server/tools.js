@@ -445,7 +445,41 @@ export const runShell = (command, timeout = 60000) =>
       done = false,
       timedOut = false,
       overflow = false;
+    let termination = null;
     const killTree = () => {
+      if (termination) return;
+      if (child.pid && process.platform === "win32") {
+        termination = new Promise((resolveKill) => {
+          const killer = spawn(
+            join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"),
+            ["/pid", String(child.pid), "/t", "/f"],
+            {
+              windowsHide: true,
+              stdio: "ignore",
+            },
+          );
+          const timer = setTimeout(() => killer.kill(), 5000);
+          killer.once("error", () => {
+            clearTimeout(timer);
+            resolveKill(false);
+          });
+          killer.once("close", (code) => {
+            clearTimeout(timer);
+            resolveKill(code === 0);
+          });
+        });
+        termination.then((ok) => {
+          if (!ok) {
+            try {
+              child.kill("SIGKILL");
+            } catch {
+              /* best effort */
+            }
+            finish("error", null, "\n[erro] falha ao encerrar árvore de processos");
+          }
+        });
+        return;
+      }
       if (child.pid && process.platform !== "win32") {
         try {
           process.kill(-child.pid, "SIGKILL");
@@ -494,7 +528,10 @@ export const runShell = (command, timeout = 60000) =>
       errOut += collect(c);
     });
     child.on("error", (e) => finish("error", null, `\n[erro] ${e.message}`));
-    child.on("close", (code) => {
+    child.on("close", async (code) => {
+      if (termination && !(await termination)) {
+        return finish("error", null, "\n[erro] falha ao encerrar árvore de processos");
+      }
       if (overflow) return finish("overflow", null);
       if (timedOut)
         return finish("timeout", null, `\n[erro] tempo limite excedido (${timeout} ms)`);

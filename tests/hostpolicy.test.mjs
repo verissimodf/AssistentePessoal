@@ -38,6 +38,9 @@ test("redirecionamento, substituição e subshell nunca são permitidos", () => 
     "ls & id",
     "ls \\x",
     "ls 2>&1",
+    "dir %COMSPEC%",
+    "dir !PATH!",
+    "dir ^& whoami",
   ]) {
     assert.equal(isAllowlisted(c, base.allowlist), false, c);
     assert.equal(decide(c, { ...base, autonomy: "safe" }), "deny", c);

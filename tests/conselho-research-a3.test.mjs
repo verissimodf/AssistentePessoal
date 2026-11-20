@@ -62,7 +62,11 @@ async function startMockProvider(responder) {
     );
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  return { srv, url: `http://127.0.0.1:${srv.address().port}/v1` };
+  const url = `http://127.0.0.1:${srv.address().port}/v1`;
+  process.env.JARVIS_TRUSTED_PROVIDER_URLS = [process.env.JARVIS_TRUSTED_PROVIDER_URLS, url]
+    .filter(Boolean)
+    .join(",");
+  return { srv, url };
 }
 
 before(async () => {

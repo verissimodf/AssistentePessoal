@@ -1,5 +1,23 @@
 # Lessons Learned & Engineering Playbook
 
+## 2026-11-20 — Política de provedor precisa atravessar o Compose
+
+- Contexto: política de destino exige aprovação explícita de URL e IP para sidecars privados.
+- Sintoma: Ollama padrão falhava fechado mesmo quando o operador configurava as variáveis no host.
+- Causa raiz: os serviços Compose não repassavam as variáveis de confiança ao processo.
+- Regra para não repetir: ao adicionar configuração de segurança, verificar cada entrypoint de execução e seus valores por omissão; nunca autorizar DNS privado automaticamente.
+- Verificação: `tests/compose-provider-policy.test.mjs` renderiza ambos os Compose em ambiente isolado e testa os valores e a recusa de DNS não autorizado.
+- Guarda de recorrência: os testes falham se as variáveis deixarem de ser propagadas ou tiverem confiança implícita.
+
+## 2026-11-19 — Testes que interceptam globalThis.fetch param de ver o transporte real
+
+- Contexto: hardening do transporte de provedores (`server/provider-transport.js`) trocou `fetch` global por `http.request` com `lookup` controlado.
+- Sintoma: 10+ testes de provedor falharam com `getaddrinfo EAI_AGAIN ollama-llm` — os stubs de `globalThis.fetch` nunca eram chamados.
+- Causa raiz: os testes simulavam a rede no cliente (`globalThis.fetch`), mas o código passa a usar o cliente HTTP do Node diretamente; o ponto de injeção mudou.
+- Regra para não repetir: testes de rede devem estabilizar o SERVIDOR (fixture HTTP em 127.0.0.1 + `JARVIS_TRUSTED_PROVIDER_URLS`) ou usar o ponto de injeção real (`fetchFn` em `runAgent`/`testProvider`), nunca o `fetch` global.
+- Verificação: suíte completa 1111/1112 passando em banco temporário; lint e tsc idênticos ao baseline.
+- Guarda de recorrência: `tests/provider-fixture.mjs` concentra o padrão; novos testes de provedor devem usá-lo.
+
 ## 1. Node.js HTTP Keep-Alive Timeout & Undici Connection Pooling on Windows
 - **Sintoma:** `TypeError: fetch failed` em requisições HTTP locais (`fetch(base + path, { method: "POST" })`) em testes longos no Windows.
 - **Causa Raiz:** O `http.Server` do Node possui por padrão `keepAliveTimeout = 5000` (5 segundos). Quando testes realizam processamento local ou pausas entre requisições que excedem 5 segundos, o servidor fecha o socket TCP inativo. No Windows (Winsock), o pool de conexões do Undici tenta reutilizar o socket fechado, sofrendo `ECONNRESET`. Como o método era `POST` (não-idempotente), o Undici não realiza retry automático e lança `TypeError: fetch failed`.

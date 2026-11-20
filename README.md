@@ -167,6 +167,8 @@ variáveis de ambiente são de infraestrutura/segurança:
 | `JARVIS_HOST` / `JARVIS_PORT`               | bind da API (o entrypoint descobre o IP do container; nunca `0.0.0.0`)           |
 | `PANEL_PORT`                                | porta do painel no container (8090)                                              |
 | `JARVIS_ALLOWED_ORIGINS`                    | origens permitidas para o painel/API, separadas por vírgula                      |
+| `JARVIS_TRUSTED_PROVIDER_URLS`              | URLs base exatas de sidecars confiáveis, separadas por vírgula (ex.: `http://ollama-llm:11434/v1`) |
+| `JARVIS_TRUSTED_PROVIDER_IPS`               | JSON associando cada URL base confiável com hostname aos IPs exatos autorizados; ex.: `{"http://ollama-llm:11434/v1":["172.20.0.5"]}`. Atualize após mudança de IP; literais IP confiáveis já fixam o próprio endereço. Todas as respostas DNS devem constar da lista. |
 | `JARVIS_COOKIE_SECURE`                      | `1` para cookie `Secure` quando servido por HTTPS                                |
 | `JARVIS_MAX_UPLOAD` / `JARVIS_MAX_DOCUMENT` | limites de upload/documento                                                      |
 | `JARVIS_MASTER_KEY`                         | chave mestra alternativa ao `data/master.key` (não versionar)                    |
