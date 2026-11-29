@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:http";
 
 const dir = mkdtempSync(join(tmpdir(), "jarvis-loop-e2e-"));
 const work = mkdtempSync(join(tmpdir(), "jarvis-loop-work-"));
@@ -33,7 +34,7 @@ const { runAgent, cancelRun } = await import("../server/llm.js");
 const PW = "senha-muito-forte-1";
 const ORIGIN = "http://localhost:8080";
 const SECRET = "SEGREDO_LOOP_E2E_NAO_VAZAR";
-let server, base;
+let server, base, modelServer;
 const A = {},
   B = {};
 
@@ -127,6 +128,16 @@ async function askForCommand(s, command) {
 }
 
 before(async () => {
+  modelServer = createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url.endsWith("/models")) return res.end(JSON.stringify({ data: [] }));
+    if (!req.url.endsWith("/chat/completions")) return res.end(JSON.stringify({}));
+    res.end(JSON.stringify(modelQueue.shift() ?? finalAnswer("(sem resposta do stub)")));
+  });
+  await new Promise((r) => modelServer.listen(0, "127.0.0.1", r));
+  const modelBase = `http://127.0.0.1:${modelServer.address().port}/v1`;
+  process.env.JARVIS_TRUSTED_PROVIDER_URLS = modelBase;
+  const { updateSettings } = await import("../server/settings.js");
   server = createApp();
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -143,6 +154,9 @@ before(async () => {
     200,
   );
   await login("bia", B);
+  for (const adminId of [A.id, B.id]) {
+    updateSettings({ providers: { ollama: { baseUrl: modelBase } } }, { adminId });
+  }
   // host habilitado (necessário para o caminho de aprovação de run_command) + segredo de sondagem
   assert.equal((await setHost(A, true)).status, 200);
   assert.equal(
@@ -161,6 +175,8 @@ before(async () => {
 after(() => {
   restoreProvider();
   server.close();
+  modelServer.close();
+  delete process.env.JARVIS_TRUSTED_PROVIDER_URLS;
 });
 
 // ---------- B1: descoberta do fluxo (evidência estrutural) ----------
@@ -286,6 +302,7 @@ test("B2.4b cancelamento em voo: execução tardia não autorizada não acontece
     messages: [{ role: "user", content: "execute" }],
     autonomy: "confirm",
     principal,
+    fetchFn: globalThis.fetch,
     runId,
   });
   await new Promise((r) => setTimeout(r, 60));

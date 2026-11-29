@@ -77,6 +77,7 @@ const run = (opts = {}) =>
     messages: [{ role: "user", content: "tarefa" }],
     autonomy: "confirm",
     principal,
+    fetchFn: globalThis.fetch,
     ...opts,
   });
 

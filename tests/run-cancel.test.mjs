@@ -63,6 +63,7 @@ test("cancelRun interrompe a chamada em voo e a execução termina como cancelad
       messages: [{ role: "user", content: "tarefa longa" }],
       autonomy: "confirm",
       principal,
+      fetchFn: globalThis.fetch,
       runId,
       deadlineMs: 120_000,
     }),

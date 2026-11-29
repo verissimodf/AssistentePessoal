@@ -13,6 +13,7 @@
 // sem retries (contenção de custo), stream:false explícito (gateways SSE compatíveis com OpenAI).
 import { getSettings, DEFAULT_OLLAMA_MODEL } from "./settings.js";
 import { providerConfig } from "./llm.js";
+import { providerFetch } from "./provider-transport.js";
 import { detectPromptInjectionSignal, stripHiddenUnicode } from "./text-normalize.js";
 
 export const REFLEX_TIMEOUT_MS = 8000;
@@ -79,12 +80,9 @@ export function parseReflexReply(text) {
  *  - { source:"jev", route, confidence, ... }  → decisão estruturada;
  *  - { source:"fallback", reason, ... }        → falha explícita, chat segue normal.
  */
-export async function evaluateReflex(
-  adminId,
-  message,
-  { fetchFn = (...a) => globalThis.fetch(...a) } = {},
-) {
+export async function evaluateReflex(adminId, message, { fetchFn = null } = {}) {
   const { enabled, model, threshold, baseUrl } = reflexConfig(adminId);
+  fetchFn ||= (url, options) => providerFetch(url, options, baseUrl);
   if (!enabled) return null;
   if (typeof message !== "string") return null;
   const cleanedMessage = stripHiddenUnicode(message);

@@ -452,19 +452,40 @@ export const runShell = (command, timeout = 60000, signal) =>
       overflow = false,
       cancelled = false,
       terminationTimer;
+    let termination = null;
     const killTree = () => {
-      if (!terminationTimer)
-        terminationTimer = setTimeout(() => {
-          finish(
-            "unknown",
-            null,
-            "\n[encerramento não confirmado; processos podem continuar em execução]",
+      if (termination) return;
+      if (child.pid && process.platform === "win32") {
+        termination = new Promise((resolveKill) => {
+          const killer = spawn(
+            join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"),
+            ["/pid", String(child.pid), "/t", "/f"],
+            {
+              windowsHide: true,
+              stdio: "ignore",
+            },
           );
-          child.stdout?.destroy();
-          child.stderr?.destroy();
-          child.unref();
-        }, 1000);
-      if (child.pid && process.platform !== "win32") {
+          const timer = setTimeout(() => killer.kill(), 5000);
+          killer.once("error", () => {
+            clearTimeout(timer);
+            resolveKill(false);
+          });
+          killer.once("close", (code) => {
+            clearTimeout(timer);
+            resolveKill(code === 0);
+          });
+        });
+        termination.then((ok) => {
+          if (!ok) {
+            try {
+              child.kill("SIGKILL");
+            } catch {
+              /* best effort */
+            }
+            finish("error", null, "\n[erro] falha ao encerrar árvore de processos");
+          }
+        });
+      } else if (child.pid) {
         try {
           process.kill(-child.pid, "SIGKILL");
         } catch {
@@ -476,6 +497,22 @@ export const runShell = (command, timeout = 60000, signal) =>
       } catch {
         /* já encerrado */
       }
+      // Espera limitada pelo fechamento: sem confirmação (ex.: descendente fora do grupo
+      // segurando pipes herdados), o resultado é `unknown` e nunca sobrescrito depois.
+      if (!terminationTimer)
+        terminationTimer = setTimeout(
+          () => {
+            finish(
+              "unknown",
+              null,
+              "\n[encerramento não confirmado; processos podem continuar em execução]",
+            );
+            child.stdout?.destroy();
+            child.stderr?.destroy();
+            child.unref();
+          },
+          process.platform === "win32" ? 6000 : 1000,
+        );
     };
     const abort = () => {
       cancelled = true;
@@ -523,8 +560,11 @@ export const runShell = (command, timeout = 60000, signal) =>
     child.on("error", (e) => {
       spawnError = e;
     });
-    child.on("close", (code) => {
+    child.on("close", async (code) => {
       if (spawnError) return finish("error", null, `\n[erro] ${spawnError.message}`);
+      if (termination && !(await termination)) {
+        return finish("error", null, "\n[erro] falha ao encerrar árvore de processos");
+      }
       if (cancelled)
         return finish(
           "cancelled",

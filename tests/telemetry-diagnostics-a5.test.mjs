@@ -253,6 +253,12 @@ test("A5 runAgent: emite span jarvis.llm.call com perfil/provedor/latência sem 
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => server.close());
   const port = server.address().port;
+  const previousTrust = process.env.JARVIS_TRUSTED_PROVIDER_URLS;
+  process.env.JARVIS_TRUSTED_PROVIDER_URLS = `http://127.0.0.1:${port}/v1`;
+  t.after(() => {
+    if (previousTrust === undefined) delete process.env.JARVIS_TRUSTED_PROVIDER_URLS;
+    else process.env.JARVIS_TRUSTED_PROVIDER_URLS = previousTrust;
+  });
 
   updateSettings(
     {

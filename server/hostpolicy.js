@@ -31,7 +31,7 @@ export function isDangerous(cmd) {
 /** Metacaracteres de shell que nunca aparecem num comando permitido.
  *  Inclui controles (quebra de linha/CR: `ls \n rm -rf` era aceito) e redirecionamento
  *  (`ls > arquivo` era aceito), além de encadeamento, substituição e subshell. */
-const SHELL_METACHARS = /[\x00-\x1f\x7f;&|`<>$()\\]/;
+const SHELL_METACHARS = /[\x00-\x1f\x7f;&|`<>$()\\%!^]/;
 
 /** Command is allowed when it starts with an allowlisted prefix and has no shell metacharacters. */
 export function isAllowlisted(cmd, allowlist) {

@@ -19,6 +19,8 @@ services:
     environment:
       NODE_ENV: production
       JARVIS_DATA_DIR: /app/data
+      JARVIS_TRUSTED_PROVIDER_URLS: ${JARVIS_TRUSTED_PROVIDER_URLS:-}
+      JARVIS_TRUSTED_PROVIDER_IPS: ${JARVIS_TRUSTED_PROVIDER_IPS:-}
       JARVIS_PORT: "7790"
       JARVIS_HOST: "0.0.0.0"
       PANEL_PORT: "8099"
