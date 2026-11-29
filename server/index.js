@@ -27,6 +27,7 @@ import {
   listExecutions,
 } from "./db.js";
 import { runAuditRetention } from "./audit-retention.js";
+import { hideDeniedApproval } from "./approval-hidden.js";
 import {
   AuthError,
   can,
@@ -141,7 +142,7 @@ import {
   TUTORIAL_MAX_UPLOAD_BYTES,
   recoverTutorialJobs,
 } from "./tutorials.js";
-import { remember, recall, updateMemory, resolveApproval } from "./tools.js";
+import { remember, recall, updateMemory, resolveApproval, cancelApproval } from "./tools.js";
 import {
   listStudioJobs,
   getStudioJob,
@@ -834,9 +835,12 @@ function streamLocalMedia(req, res, file, { cacheControl = "private, no-store" }
     }
     status = 206;
   }
-  const isDownload = req.url && (req.url.includes("download=1") || req.url.includes("download=true"));
+  const isDownload =
+    req.url && (req.url.includes("download=1") || req.url.includes("download=true"));
   const disposition = isDownload
-    ? { "content-disposition": `attachment; filename="${encodeURIComponent(file.name || "asset")}"` }
+    ? {
+        "content-disposition": `attachment; filename="${encodeURIComponent(file.name || "asset")}"`,
+      }
     : {};
   res.writeHead(status, {
     ...cors,
@@ -1506,6 +1510,14 @@ route("POST", "/api/approvals/:id", "session", async ({ params, body, principal 
 
   return result;
 });
+route("DELETE", "/api/approvals/:id", "session", ({ params, principal }) =>
+  hideDeniedApproval(db, audit, params.id, principal),
+);
+// Cancelamento seguro de aprovação em execução: rota session com CSRF (o dispatcher já exige
+// X-Jarvis-CSRF em MUTATING para sessões cookie). Ownership + só estados em execução.
+route("POST", "/api/approvals/:id/cancel", "session", async ({ params, principal }) =>
+  cancelApproval(params.id, principal),
+);
 const pendingBrowserAction = (id) => {
   const row = db.prepare("SELECT status FROM approvals WHERE id = ?").get(id);
   if (!row || row.status !== "pending") notFound();
@@ -3610,9 +3622,9 @@ route("GET", "/api/mail/accounts", "comms:read", ({ principal }) => {
 
   const cfConfigured = Boolean(
     process.env.JARVIS_MAILFLARE_API_KEY ||
-      process.env.CF_TOKEN ||
-      process.env.JARVIS_MAILFLARE_URL ||
-      process.env.JARVIS_MAIL_TRANSPORT === "cloudflare",
+    process.env.CF_TOKEN ||
+    process.env.JARVIS_MAILFLARE_URL ||
+    process.env.JARVIS_MAIL_TRANSPORT === "cloudflare",
   );
 
   if (comms.cloudflare?.enabled !== false) {
@@ -3623,12 +3635,18 @@ route("GET", "/api/mail/accounts", "comms:read", ({ principal }) => {
       if (cfIdx >= 0) {
         list[cfIdx] = redacted;
         // Se Cloudflare for o transporte primário pelo .env, prioriza no topo
-        if (process.env.JARVIS_MAIL_TRANSPORT === "cloudflare" || process.env.JARVIS_MAILFLARE_URL) {
+        if (
+          process.env.JARVIS_MAIL_TRANSPORT === "cloudflare" ||
+          process.env.JARVIS_MAILFLARE_URL
+        ) {
           list.splice(cfIdx, 1);
           list.unshift(redacted);
         }
       } else {
-        if (process.env.JARVIS_MAIL_TRANSPORT === "cloudflare" || process.env.JARVIS_MAILFLARE_URL) {
+        if (
+          process.env.JARVIS_MAIL_TRANSPORT === "cloudflare" ||
+          process.env.JARVIS_MAILFLARE_URL
+        ) {
           list.unshift(redacted);
         } else {
           list.push(redacted);
@@ -3641,10 +3659,7 @@ route("GET", "/api/mail/accounts", "comms:read", ({ principal }) => {
 route("DELETE", "/api/mail/:account", "session", ({ params, principal }) => {
   const account = params.account;
   if (!ACCOUNT_TYPES.includes(account)) throw new MailError(400, "invalid_account");
-  updateSettings(
-    { comms: { [account]: null } },
-    { adminId: me(principal), allowGlobal: false },
-  );
+  updateSettings({ comms: { [account]: null } }, { adminId: me(principal), allowGlobal: false });
   audit("mail.account_removed", { account, adminId: me(principal) });
   return { ok: true, removed: account };
 });
@@ -3711,8 +3726,7 @@ route("POST", "/api/mail/drafts", "session", ({ body, principal }) => {
   const resolved =
     getSettings(principal.adminId)?.comms?.[account] ||
     getMailService().resolveAccount?.(principal.adminId, account);
-  if (!resolved || resolved.enabled === false)
-    throw new AuthError(400, "invalid_account");
+  if (!resolved || resolved.enabled === false) throw new AuthError(400, "invalid_account");
   let outgoing;
   try {
     outgoing = validateOutgoing({ to: body?.to, subject: body?.subject, body: body?.body });

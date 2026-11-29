@@ -88,8 +88,8 @@ buildado com Vite/Nitro. O frontend fala com a API por HTTP (`src/lib/bridge.ts`
 
 ## ✅ Requisitos
 
-- **Node.js 22.13+** para desenvolvimento e testes (`engines` do `server/package.json`);
-  a imagem de produção usa `node:22.22-bookworm-slim` e não compila dependência nativa
+- **Node.js 26+** para desenvolvimento e testes (`engines` do `server/package.json`);
+  a imagem configurada usa `node:26.13.1-bookworm-slim` e não compila dependência nativa
   (SQLite é `node:sqlite`).
 - **npm 11+** (`npm ci` na raiz e em `server/`; o painel usa Vite/React 19).
 - **Docker Engine 29+** e **Docker Compose v2.40+** para produção (validado em 29.1.3 / 2.40.3).

@@ -233,6 +233,8 @@ const NOT_SENT_HINT =
  * - `unknown` → the provider result is ambiguous (may have been delivered); never auto-retry.
  */
 export function classifySendError(err) {
+  // The built-in mock never hands a message to a provider.
+  if (err?.code === "MAIL_SEND_UNAVAILABLE") return { outcome: "failed" };
   const text = `${err?.code ?? ""} ${err?.message ?? err ?? ""}`;
   return NOT_SENT_HINT.test(text) ? { outcome: "failed" } : { outcome: "unknown" };
 }

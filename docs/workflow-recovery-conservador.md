@@ -1,0 +1,13 @@
+# Workflows: recuperação conservadora
+
+O boot não identifica automaticamente runs `running` órfãos: sem lease compartilhado, outro processo pode estar executando o run. Esses runs e seus nós não são alterados nem reexecutados pelo recovery. Listagem e detalhe expõem `recovery_attention: "ownership_unverified"` para **todos** os runs `running`; isso é um alerta de incerteza, não uma afirmação de que estão órfãos. `POST /api/workflow-runs/:id/reconcile`, para um run `running`, retorna `operator_action_required` e não altera o estado.
+
+O operador deve verificar quais instâncias ainda estão ativas e examinar nós, eventos, aprovações e sistemas externos. Um efeito iniciado pode ter ocorrido mesmo sem confirmação no banco; não reexecute por suposição. O cancelamento existente continua disponível, mas é cooperativo: não reverte nem garante interrupção de um efeito já iniciado. Após verificar que nenhum executor permanece ativo, o operador pode cancelar o run se essa decisão for apropriada; cancelamento não prova o resultado dos efeitos. Não há conversão automática para `unknown`, nem reconciliação automática de órfãos. Recuperação automática segura exige titularidade persistente, expiração e proteção contra executores antigos.
+
+Runs `queued` continuam elegíveis para execução no boot por reivindicação condicional; estados de espera mantêm seu fluxo existente. O alerta é um campo de API, não uma alteração da interface gráfica.
+
+## Compatibilidade de fan-out e aprovações legadas
+
+Fan-out com ramos que não seguem diretamente para um nó `end` não é suportado. Novas definições e publicação são rejeitadas; versões já publicadas são verificadas antes de qualquer nó e o run falha com `wf_fanout_subgraph_unsupported`. Os ramos suportados são executados sequencialmente. Para continuar, um operador deve revisar o grafo e publicar uma nova versão compatível; não se altera nem se reexecuta automaticamente a versão antiga. Runs que já produziram efeitos antes desta proteção requerem conferência dos registros e sistemas externos antes de qualquer nova execução.
+
+A criação de aprovação correlacionada a um workflow cancelado é bloqueada na mesma transação que grava o pedido; uma aprovação executável legada ainda pendente correlacionada a run cancelado não pode ser reivindicada para execução. O operador pode negá-la após verificar o contexto. Isto não prova que um efeito anterior não ocorreu: uma aprovação já reivindicada ou um efeito em curso antes do cancelamento pode ter resultado indeterminado e não é revertido. Esta proteção não cria evidência retrospectiva nem identifica automaticamente aprovações cuja correlação foi perdida.

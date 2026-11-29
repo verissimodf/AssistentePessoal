@@ -9,28 +9,26 @@ echo ===========================================================================
 echo 🦾 J.A.R.V.I.S. - SISTEMA DE INSTALAÇÃO AUTOMÁTICA (WINDOWS)
 echo ==============================================================================
 
-:: 1. Verificação e Instalação Automatizada do Node.js
+:: 1. Verificação do Node.js
 where node >nul 2>nul
-if %errorlevel% neq 0 (
-    echo [INSTALADOR] Node.js não foi detectado no sistema.
-    echo [INSTALADOR] Iniciando instalação automática da versão LTS via winget...
-    winget install -e --id OpenJS.NodeJS.LTS --silent --accept-source-agreements --accept-package-agreements
-    if %errorlevel% neq 0 (
-        echo [ERRO] Falha ao instalar via winget. Por favor, instale o Node.js 22+ manualmente em https://nodejs.org
-        pause
-        exit /b 1
-    )
-    echo [INSTALADOR] Node.js instalado com sucesso!
-    echo [INSTALADOR] Atualizando variáveis de ambiente da sessão atual...
-    :: Atualiza o PATH do terminal atual sem precisar fechar e abrir de novo o CMD
-    for /f "tokens=2*" %%a in ('reg query "HKLM\System\CurrentControlSet\Control\Session Manager\Environment" /v Path') do set "Path=%%b"
-    for /f "tokens=2*" %%a in ('reg query "HKCU\Environment" /v Path') do set "Path=%%b;%Path%"
+if errorlevel 1 (
+    echo [ERRO] Node.js não foi detectado no sistema.
+    echo [ERRO] Instale o Node.js 26 ou superior em https://nodejs.org/en/download
+    echo [ERRO] Abra um novo terminal e execute este instalador novamente.
+    pause
+    exit /b 1
 )
 
-:: 2. Validação Rígida da Versão do Node.js (Requer v22.13.0+)
-for /f %%v in ('node -p "process.versions.node.split('.')[0]"') do set NODEMAJOR=%%v
-if %NODEMAJOR% LSS 22 (
-    echo [ERRO] O Jarvis requer o Node.js na versão 22 ou superior.
+:: 2. Validação Rígida da Versão do Node.js (Requer v26+)
+set "NODEMAJOR="
+for /f %%v in ('node -p "process.versions.node.split('.')[0]"') do set "NODEMAJOR=%%v"
+if not defined NODEMAJOR (
+    echo [ERRO] Não foi possível determinar a versão do Node.js. Verifique sua instalação.
+    pause
+    exit /b 1
+)
+if %NODEMAJOR% LSS 26 (
+    echo [ERRO] O Jarvis requer o Node.js na versão 26 ou superior.
     echo [ERRO] Sua versão atual detectada é a v%NODEMAJOR%. Por favor, atualize em https://nodejs.org
     pause
     exit /b 1

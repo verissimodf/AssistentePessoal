@@ -15,6 +15,7 @@ const skip = process.platform === "win32" || !HAS_FFMPEG ? "ffmpeg ausente" : fa
 
 const dir = mkdtempSync(join(tmpdir(), "jarvis-studio-video-"));
 process.env.JARVIS_DATA_DIR = dir;
+process.env.JARVIS_MASTER_KEY = "test-only-master-key-for-fixture";
 process.env.JARVIS_NO_LISTEN = "1";
 process.env.WANGP_WORKER_TOKEN = "token-do-worker";
 process.env.WANGP_POLL_MS = "100";

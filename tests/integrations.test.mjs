@@ -16,6 +16,9 @@ const dir = mkdtempSync(join(tmpdir(), "jarvis-if-"));
 process.env.JARVIS_DATA_DIR = dir;
 process.env.JARVIS_NO_LISTEN = "1";
 const { db } = await import("../server/db.js");
+// Fixture espelha o boot do servidor: chave mestra (settings.js) antes de criar admin — com admin
+// e sem chave o arranque fail-closed recusa (master_key_missing).
+await import("../server/settings.js");
 const { createAuth, BOT_SCOPES, SCOPES } = await import("../server/auth.js");
 const auth_ = createAuth(db, { dataDir: dir });
 auth_.setupFirstAdmin({
@@ -518,7 +521,6 @@ test("32-33. D9 preservado: workflow protegido via integração continua esperan
     graph: graph(["start", "approval", "end"], {
       "approval-1": {
         description: "protegida",
-        action: { kind: "run_command", command: "echo oi" },
       },
     }),
   });

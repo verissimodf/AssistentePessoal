@@ -1,8 +1,9 @@
 // Engineering Lab (JARVIS-Engenharia) — Phase 1
 // Database operations for engineering_projects, investigations, evidence, learnings, decisions
 // Ownership enforced via ownership table (principal_admin_id)
-import { db, now, uid, audit, DATA_DIR, insertApprovalAction } from "./db.js";
+import { db, now, uid, audit, DATA_DIR } from "./db.js";
 import { assignNew, owns, ownerOf, ownedIds, dropOwnership, tx } from "./ownership.js";
+import { createPendingApproval } from "./approval-queue.js";
 import { reaResolvePath, parseReaRoots, reaFingerprint, reaRun, reaCommandOk } from "./tools.js";
 import { getSettings } from "./settings.js";
 import { createHash } from "node:crypto";
@@ -576,16 +577,11 @@ function queueReaApproval(adminId, investigationId, absPath, evidenceFile, evide
   };
   const summary = `Analisar com REA (${absPath}) → data/${evidenceRelPath}`;
 
-  // Use transaction to atomically create approval and action
-  let approvalId;
-  tx(() => {
-    approvalId = uid("appr");
-    const at = now();
-    db.prepare(
-      "INSERT INTO approvals (id, command, status, created_at) VALUES (?, ?, 'pending', ?)",
-    ).run(approvalId, summary, at);
-    insertApprovalAction(approvalId, action, null);
-    assignNew("approval", approvalId, adminId);
+  // Use the shared, safe approval-creation mechanism (proven recent by process-local proof).
+  const approvalId = createPendingApproval({
+    ownerId: adminId,
+    command: summary,
+    action,
   });
 
   audit("engineering.rea_approval_requested", {

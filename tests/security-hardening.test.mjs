@@ -155,7 +155,7 @@ test("falha do serviço após consumir a aprovação: status error, sem reexecu�
 });
 
 // ---------------------------------------------------------------- aprovação antiga / sem ação
-test("aprovação legada sem registro de ação é tratada como comando de shell e respeita host.enabled", async () => {
+test("aprovação legada sem prova (v40) é bloqueada: nunca é tratada como comando de shell", async () => {
   db.prepare(
     "INSERT INTO approvals (id, command, status, created_at) VALUES ('legacy-x', 'echo legado-x', 'pending', '2025-01-01')",
   ).run();
@@ -163,8 +163,12 @@ test("aprovação legada sem registro de ação é tratada como comando de shell
     "INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin) VALUES ('approval','legacy-x',?,?,'claimed')",
   ).run(admin.id, new Date().toISOString());
   const out = await resolveApproval("legacy-x", true, principal);
-  assert.match(out.output, /legado-x/, "comando simples executa quando host está habilitado");
-  assert.equal(db.prepare("SELECT status FROM approvals WHERE id='legacy-x'").get().status, "done");
+  // Pendência antiga ambígua: fail-closed — negada e nada executado, mesmo com host habilitado.
+  assert.equal(
+    db.prepare("SELECT status FROM approvals WHERE id='legacy-x'").get().status,
+    "denied",
+  );
+  assert.doesNotMatch(String(out.output), /legado-x/);
 });
 
 test("aprovação sem ação e sem owner não é resolvível (404)", async () => {

@@ -3,13 +3,18 @@
 // orçamento, unknown/reconciliação, subworkflow e integração Workforce/Hub.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 
 process.env.JARVIS_DATA_DIR = mkdtempSync(join(tmpdir(), "jarvis-wf3-engine-"));
 process.env.JARVIS_NO_LISTEN = "1";
 const { db } = await import("../server/db.js");
+// Fixture espelha o boot do servidor: chave mestra (settings.js) antes de criar admin — com admin
+// e sem chave o arranque fail-closed recusa (master_key_missing).
+await import("../server/settings.js");
 const { createAuth } = await import("../server/auth.js");
 const auth = createAuth(db, { dataDir: process.env.JARVIS_DATA_DIR });
 auth.setupFirstAdmin({
@@ -206,14 +211,88 @@ test("condition: caminho true/false determinístico; fail-closed em operação i
   assert.equal(cond.output.result, true);
 });
 
+test("nó approval rejeita ações executáveis ocultas, inclusive em versões existentes", async () => {
+  for (const [i, config] of [
+    { description: "revisar", action: { kind: "run_command", command: "echo oculto" } },
+    { description: "revisar", kind: "run_command", command: "echo oculto" },
+    { description: "revisar", action: null },
+  ].entries()) {
+    const unsafe = line(["start", "approval", "end"], { "approval-1": config });
+    assert.ok(wf.validateGraph(unsafe).includes("approval_action_hidden:approval-1"));
+    assert.throws(
+      () => wf.createDefinition(ADMIN.adminId, { name: "oculta", graph: unsafe }),
+      /approval_action_hidden:approval-1/,
+    );
+    const def = wf.createDefinition(ADMIN.adminId, {
+      name: `Fluxo-ação-oculta-${i}`,
+      graph: line(["start", "approval", "end"]),
+    });
+    // Simula versão persistida anteriormente à validação atual.
+    db.prepare("UPDATE wf_definition_versions SET graph=? WHERE definition_id=?").run(
+      JSON.stringify(unsafe),
+      def.id,
+    );
+    assert.throws(
+      () => wf.publishDefinition(ADMIN.adminId, def.id),
+      /approval_action_hidden:approval-1/,
+    );
+    db.prepare("UPDATE wf_definitions SET status='published' WHERE id=?").run(def.id);
+    const { run } = await wf.startWorkflowRun(ADMIN.adminId, def.id, { principal: ADMIN });
+    assert.equal(run.status, "failed");
+    assert.equal(run.nodes.find((n) => n.node_type === "approval").approval_id, null);
+  }
+});
+
+test("approval genérica é negada pelo resolvedor real, sem execução implícita", async () => {
+  const def = wf.createDefinition(ADMIN.adminId, {
+    name: "Fluxo-aprovação-genérica",
+    graph: line(["start", "approval", "end"], { "approval-1": { description: "revisar" } }),
+  });
+  wf.publishDefinition(ADMIN.adminId, def.id);
+  const { run } = await wf.startWorkflowRun(ADMIN.adminId, def.id, { principal: ADMIN });
+  const approvalId = run.nodes.find((n) => n.node_type === "approval").approval_id;
+  const { resolveApproval } = await import("../server/tools.js");
+  // Approve → approval done (sem efeito externo); tick retoma e completa o run.
+  assert.equal((await resolveApproval(approvalId, true, ADMIN)).status, "done");
+  assert.equal(
+    db.prepare("SELECT status FROM approvals WHERE id=?").get(approvalId).status,
+    "done",
+  );
+  await wf.tickWfRuns();
+  for (
+    let i = 0;
+    i < 250 &&
+    !["completed", "failed", "cancelled", "unknown"].includes(
+      db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run.id).status,
+    );
+    i++
+  )
+    await new Promise((r) => setTimeout(r, 20));
+  assert.equal(db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run.id).status, "completed");
+  // Rejeição explícita → denied; tick falha o run com approval_rejected.
+  const def2 = wf.createDefinition(ADMIN.adminId, {
+    name: "Fluxo-aprovação-genérica-deny",
+    graph: line(["start", "approval", "end"], { "approval-1": { description: "revisar" } }),
+  });
+  wf.publishDefinition(ADMIN.adminId, def2.id);
+  const { run: run2 } = await wf.startWorkflowRun(ADMIN.adminId, def2.id, { principal: ADMIN });
+  const approvalId2 = run2.nodes.find((n) => n.node_type === "approval").approval_id;
+  assert.equal((await resolveApproval(approvalId2, false, ADMIN)).status, "denied");
+  await wf.tickWfRuns();
+  assert.equal(db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run2.id).status, "failed");
+  assert.equal(
+    db.prepare("SELECT error_code FROM wf_runs WHERE id=?").get(run2.id).error_code,
+    "approval_rejected",
+  );
+});
+
 test("nó approval: workflow bloqueia em waiting_approval com D9 real; aprovação humana retoma; rejeição falha", async () => {
   const def = wf.createDefinition(ADMIN.adminId, {
     name: "Fluxo-Aprovação-" + Math.random().toString(36).slice(2, 6),
     allowed_tools: ["recall"],
     graph: line(["start", "approval", "end"], {
       "approval-1": {
-        description: "executar ação protegida",
-        action: { kind: "run_command", command: "echo oi" },
+        description: "revisar workflow",
       },
     }),
   });
@@ -235,8 +314,21 @@ test("nó approval: workflow bloqueia em waiting_approval com D9 real; aprovaç�
     db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run.id).status,
     "waiting_approval",
   );
+  // Uma resolução ainda em andamento não é rejeição nem conclusão.
+  db.prepare("UPDATE approvals SET status='running' WHERE id=?").run(node.approval_id);
+  await wf.tickWfRuns();
+  assert.equal(
+    db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run.id).status,
+    "waiting_approval",
+  );
+  assert.equal(
+    db.prepare("SELECT status FROM wf_node_executions WHERE id=?").get(node.id).status,
+    "waiting_approval",
+  );
   // Resolução humana: aprova → tick retoma e completa (aguarda estado terminal).
-  db.prepare("UPDATE approvals SET status='done' WHERE id=?").run(node.approval_id);
+  db.prepare("UPDATE approvals SET status='pending' WHERE id=?").run(node.approval_id);
+  const { resolveApproval } = await import("../server/tools.js");
+  await resolveApproval(node.approval_id, true, ADMIN);
   await wf.tickWfRuns();
   for (
     let i = 0;
@@ -254,7 +346,7 @@ test("nó approval: workflow bloqueia em waiting_approval com D9 real; aprovaç�
     principal: ADMIN,
   });
   const node2 = run2.nodes.find((n) => n.node_type === "approval");
-  db.prepare("UPDATE approvals SET status='denied' WHERE id=?").run(node2.approval_id);
+  await resolveApproval(node2.approval_id, false, ADMIN);
   await wf.tickWfRuns();
   assert.equal(db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run2.id).status, "failed");
   assert.equal(
@@ -364,7 +456,7 @@ test("cancelamento: pending/running → cancelled; terminal intocado; unknown ex
   assert.equal(rec.run.status, "failed");
 });
 
-test("boot: running/waiting_dependency órfãos → unknown; waiting_approval permanece (estado real)", async () => {
+test("boot conserva running sem titularidade comprovada e sinaliza ação do operador", async () => {
   const def = wf.createDefinition(ADMIN.adminId, {
     name: "Fluxo-Boot-" + Math.random().toString(36).slice(2, 6),
     graph: line(["start", "wait", "end"], { "wait-1": { duration_ms: 3600_000 } }),
@@ -391,8 +483,394 @@ test("boot: running/waiting_dependency órfãos → unknown; waiting_approval pe
   );
   assert.equal(
     db.prepare("SELECT status FROM wf_runs WHERE id=?").get(running.id).status,
-    "unknown",
+    "running",
   );
+  assert.equal(wf.getWfRun(ADMIN.adminId, running.id).recovery_attention, "ownership_unverified");
+  assert.equal(wf.reconcileWfRun(ADMIN.adminId, running.id).outcome, "operator_action_required");
+  assert.equal(wf.cancelWfRun(ADMIN.adminId, running.id).run.status, "cancelled");
+});
+
+for (const winner of ["normal", "recovery"])
+  test(`claim entre processos: ${winner} vence`, { timeout: 20000 }, async () => {
+    wf.registerNodeExecutor("boot_probe", async () => ({ output: {} }));
+    const def = wf.createDefinition(ADMIN.adminId, {
+      name: `Boot-processos-${winner}`,
+      graph: line(["start", "boot_probe", "end"]),
+    });
+    wf.publishDefinition(ADMIN.adminId, def.id);
+    const { run } = await wf.startWorkflowRun(ADMIN.adminId, def.id, { principal: ADMIN });
+    db.prepare("DELETE FROM wf_node_executions WHERE run_id=?").run(run.id);
+    db.prepare("UPDATE wf_runs SET status='queued' WHERE id=?").run(run.id);
+    const moduleUrl = new URL("../server/workflow.js", import.meta.url).href;
+    const active = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+    const wf = await import(${JSON.stringify(moduleUrl)});
+    wf.registerNodeExecutor('boot_probe', async () => {
+      process.send('active');
+      await new Promise(resolve => process.once('message', resolve));
+      return { output: { once: true } };
+    });
+    if (${JSON.stringify(winner)} === 'recovery') {
+      wf.recoverWfRuns();
+      await new Promise(resolve => process.once('message', () => setImmediate(resolve)));
+    } else {
+      await wf.executeWorkflowRun(${JSON.stringify(run.id)});
+    }
+    process.send('done');
+    process.disconnect();
+  `,
+      ],
+      { env: process.env, stdio: ["ignore", "ignore", "inherit", "ipc"] },
+    );
+    try {
+      assert.equal((await once(active, "message"))[0], "active");
+      const before = db.prepare("SELECT status, updated_at FROM wf_runs WHERE id=?").get(run.id);
+      const nodeBefore = db
+        .prepare(
+          "SELECT status, attempt, updated_at FROM wf_node_executions WHERE run_id=? AND node_type='boot_probe'",
+        )
+        .get(run.id);
+      const boot = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const wf = await import(${JSON.stringify(moduleUrl)}); wf.recoverWfRuns();`,
+        ],
+        { env: process.env, encoding: "utf8", timeout: 10000 },
+      );
+      assert.equal(boot.status, 0, boot.stderr);
+      // O caminho normal também não pode adquirir o running do outro processo.
+      const normal = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const wf = await import(${JSON.stringify(moduleUrl)}); wf.registerNodeExecutor('boot_probe', async () => { throw new Error('duplicate execution'); }); await wf.executeWorkflowRun(${JSON.stringify(run.id)});`,
+        ],
+        { env: process.env, encoding: "utf8", timeout: 10000 },
+      );
+      assert.equal(normal.status, 0, normal.stderr);
+      assert.deepEqual(
+        db.prepare("SELECT status, updated_at FROM wf_runs WHERE id=?").get(run.id),
+        before,
+      );
+      assert.deepEqual(
+        db
+          .prepare(
+            "SELECT status, attempt, updated_at FROM wf_node_executions WHERE run_id=? AND node_type='boot_probe'",
+          )
+          .get(run.id),
+        nodeBefore,
+      );
+      const done = once(active, "message");
+      active.send("continue");
+      assert.equal((await done)[0], "done");
+      assert.equal(wf.getWfRun(ADMIN.adminId, run.id).status, "completed");
+      assert.equal(
+        db
+          .prepare(
+            "SELECT attempt FROM wf_node_executions WHERE run_id=? AND node_type='boot_probe'",
+          )
+          .get(run.id).attempt,
+        1,
+      );
+    } finally {
+      if (active.connected) active.kill();
+    }
+  });
+
+test("nó running não é readquirido nem reexecutado", async () => {
+  let calls = 0;
+  wf.registerNodeExecutor("running_probe", async () => {
+    calls++;
+    return { output: {} };
+  });
+  const def = wf.createDefinition(ADMIN.adminId, {
+    name: "Running-node-probe",
+    graph: line(["start", "running_probe", "end"]),
+  });
+  wf.publishDefinition(ADMIN.adminId, def.id);
+  const { run } = await wf.startWorkflowRun(ADMIN.adminId, def.id, { principal: ADMIN });
+  assert.equal(calls, 1);
+  db.prepare(
+    "UPDATE wf_node_executions SET status='running' WHERE run_id=? AND node_type='running_probe'",
+  ).run(run.id);
+  db.prepare("UPDATE wf_runs SET status='queued' WHERE id=?").run(run.id);
+  const before = db
+    .prepare(
+      "SELECT status, attempt, updated_at FROM wf_node_executions WHERE run_id=? AND node_type='running_probe'",
+    )
+    .get(run.id);
+  const result = await wf.executeWorkflowRun(run.id);
+  assert.equal(calls, 1);
+  assert.equal(result.status, "failed");
+  assert.equal(result.error_code, "wf_node_not_claimable");
+  assert.deepEqual(
+    db
+      .prepare(
+        "SELECT status, attempt, updated_at FROM wf_node_executions WHERE run_id=? AND node_type='running_probe'",
+      )
+      .get(run.id),
+    before,
+  );
+});
+
+test(
+  "cancelamento entre leitura do nó e claim impede novo efeito em outro processo",
+  { timeout: 20000 },
+  async () => {
+    wf.registerNodeExecutor("cancel_probe", async () => ({ output: {} }));
+    const def = wf.createDefinition(ADMIN.adminId, {
+      name: "cancel-claim-race",
+      graph: line(["start", "cancel_probe", "end"]),
+    });
+    wf.publishDefinition(ADMIN.adminId, def.id);
+    const { run } = await wf.startWorkflowRun(ADMIN.adminId, def.id, { principal: ADMIN });
+    db.prepare(
+      "UPDATE wf_node_executions SET status='pending', attempt=0 WHERE run_id=? AND node_type='cancel_probe'",
+    ).run(run.id);
+    db.prepare("UPDATE wf_runs SET status='queued' WHERE id=?").run(run.id);
+    const barrier = join(process.env.JARVIS_DATA_DIR, "cancel-claim-release");
+    const dbUrl = new URL("../server/db.js", import.meta.url).href;
+    const wfUrl = new URL("../server/workflow.js", import.meta.url).href;
+    const child = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+    const { existsSync } = await import('node:fs');
+    const { db } = await import(${JSON.stringify(dbUrl)});
+    const wf = await import(${JSON.stringify(wfUrl)});
+    const prepare = db.prepare.bind(db);
+    db.prepare = sql => {
+      const stmt = prepare(sql);
+      if (!sql.includes('SELECT * FROM wf_node_executions WHERE run_id = ? AND node_id = ?')) return stmt;
+      return { get(...args) {
+        const row = stmt.get(...args);
+        if (args[1] === 'cancel_probe-1') {
+          process.send('before-claim');
+          while (!existsSync(${JSON.stringify(barrier)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+        }
+        return row;
+      } };
+    };
+    wf.registerNodeExecutor('cancel_probe', async () => { process.send('EFFECT'); return { output: {} }; });
+    await wf.executeWorkflowRun(${JSON.stringify(run.id)});
+    process.send('done');
+    process.disconnect();
+  `,
+      ],
+      { env: process.env, stdio: ["ignore", "ignore", "inherit", "ipc"] },
+    );
+    try {
+      assert.equal((await once(child, "message"))[0], "before-claim");
+      assert.equal(wf.cancelWfRun(ADMIN.adminId, run.id).run.status, "cancelled");
+      const done = once(child, "message");
+      writeFileSync(barrier, "release");
+      assert.equal((await done)[0], "done");
+      const node = db
+        .prepare(
+          "SELECT status, attempt FROM wf_node_executions WHERE run_id=? AND node_type='cancel_probe'",
+        )
+        .get(run.id);
+      assert.equal(node.status, "cancelled");
+      assert.equal(node.attempt, 0);
+    } finally {
+      if (child.connected) child.kill();
+    }
+  },
+);
+
+test(
+  "cancelamento após claim impede criação tardia de aprovação de tool entre processos",
+  { timeout: 20000 },
+  async () => {
+    const { updateSettings } = await import("../server/settings.js");
+    updateSettings({ integrations: { browser: { enabled: true, allowedHosts: ["example.com"] } } });
+    const def = wf.createDefinition(ADMIN.adminId, {
+      name: "cancel-tool-approval-race",
+      allowed_tools: ["browser_action"],
+      graph: line(["start", "tool", "end"], {
+        "tool-1": {
+          tool: "browser_action",
+          input: { op: "navigate", url: "https://example.com/" },
+        },
+      }),
+    });
+    wf.publishDefinition(ADMIN.adminId, def.id);
+    const { run } = await wf.startWorkflowRun(ADMIN.adminId, def.id, { principal: ADMIN });
+    wf.cancelWfRun(ADMIN.adminId, run.id);
+    db.prepare("DELETE FROM wf_node_executions WHERE run_id=?").run(run.id);
+    db.prepare("UPDATE wf_runs SET status='queued' WHERE id=?").run(run.id);
+    const before = db
+      .prepare("SELECT count(*) AS n FROM approval_actions WHERE correlation_id=?")
+      .get(run.id).n;
+    const barrier = join(process.env.JARVIS_DATA_DIR, "cancel-approval-release");
+    const wfUrl = new URL("../server/workflow.js", import.meta.url).href;
+    const child = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+    const { existsSync } = await import('node:fs');
+    const wf = await import(${JSON.stringify(wfUrl)});
+    wf.setWfEventSink(({ kind, nodeId }) => {
+      if (kind !== 'node_started' || nodeId !== 'tool-1') return;
+      process.send('claimed');
+      while (!existsSync(${JSON.stringify(barrier)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    });
+    await wf.executeWorkflowRun(${JSON.stringify(run.id)});
+    process.send('done'); process.disconnect();
+  `,
+      ],
+      { env: process.env, stdio: ["ignore", "ignore", "inherit", "ipc"] },
+    );
+    try {
+      assert.equal((await once(child, "message"))[0], "claimed");
+      assert.equal(wf.cancelWfRun(ADMIN.adminId, run.id).run.status, "cancelled");
+      const done = once(child, "message");
+      writeFileSync(barrier, "release");
+      assert.equal((await done)[0], "done");
+      assert.equal(
+        db.prepare("SELECT count(*) AS n FROM approval_actions WHERE correlation_id=?").get(run.id)
+          .n,
+        before,
+      );
+      const result = wf.getWfRun(ADMIN.adminId, run.id);
+      assert.equal(result.status, "cancelled");
+      assert.ok(
+        result.events.some(
+          (e) =>
+            e.kind === "node_failed" &&
+            e.node_id === "tool-1" &&
+            e.detail.error === "wf_approval_run_not_running",
+        ),
+        JSON.stringify(result.events),
+      );
+    } finally {
+      if (child.connected) child.kill();
+    }
+  },
+);
+
+test("fan-out aguarda aprovação antes dos demais ramos e retoma sem repetir", async () => {
+  let calls = 0;
+  wf.registerNodeExecutor("fan_probe", async () => {
+    calls++;
+    return { output: {} };
+  });
+  const def = wf.createDefinition(ADMIN.adminId, {
+    name: "fan-approval",
+    graph: graph(
+      [
+        { id: "s", type: "start" },
+        { id: "a", type: "approval" },
+        { id: "b", type: "fan_probe" },
+        { id: "e", type: "end" },
+      ],
+      [
+        { from: "s", to: "a" },
+        { from: "s", to: "b" },
+        { from: "a", to: "e" },
+        { from: "b", to: "e" },
+      ],
+    ),
+  });
+  wf.publishDefinition(ADMIN.adminId, def.id);
+  const { run } = await wf.startWorkflowRun(ADMIN.adminId, def.id, { principal: ADMIN });
+  assert.equal(run.status, "waiting_approval");
+  assert.equal(calls, 0);
+  const { resolveApproval } = await import("../server/tools.js");
+  await resolveApproval(run.nodes.find((n) => n.node_id === "a").approval_id, true, ADMIN);
+  await wf.tickWfRuns();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(wf.getWfRun(ADMIN.adminId, run.id).status, "completed");
+  assert.equal(calls, 1);
+});
+
+test("fan-out com subgrafo não suportado falha antes de pular aprovação", async () => {
+  let calls = 0;
+  wf.registerNodeExecutor("fan_nested", async () => {
+    calls++;
+    return { output: {} };
+  });
+  const invalid = graph(
+    [
+      { id: "s", type: "start" },
+      { id: "pre", type: "fan_nested" },
+      { id: "a", type: "fan_nested" },
+      { id: "b", type: "fan_nested" },
+      { id: "approval", type: "approval" },
+      { id: "e", type: "end" },
+    ],
+    [
+      { from: "s", to: "pre" },
+      { from: "pre", to: "a" },
+      { from: "pre", to: "b" },
+      { from: "a", to: "approval" },
+      { from: "approval", to: "e" },
+      { from: "b", to: "e" },
+    ],
+  );
+  assert.throws(
+    () => wf.createDefinition(ADMIN.adminId, { name: "invalid-fan", graph: invalid }),
+    /fanout_subgraph_unsupported/,
+  );
+  const def = wf.createDefinition(ADMIN.adminId, {
+    name: "fan-nested",
+    graph: line(["start", "end"]),
+  });
+  db.prepare("UPDATE wf_definition_versions SET graph=? WHERE definition_id=?").run(
+    JSON.stringify(invalid),
+    def.id,
+  );
+  assert.throws(() => wf.publishDefinition(ADMIN.adminId, def.id), /fanout_subgraph_unsupported/);
+  // Simula versão legada já publicada, sem alterar os dados reais do usuário.
+  db.prepare("UPDATE wf_definitions SET status='published' WHERE id=?").run(def.id);
+  const { run } = await wf.startWorkflowRun(ADMIN.adminId, def.id, { principal: ADMIN });
+  assert.equal(run.status, "failed");
+  assert.equal(run.error_code, "wf_fanout_subgraph_unsupported");
+  assert.equal(calls, 0);
+});
+
+test("fan-out propaga falha e não executa ramo seguinte", async () => {
+  let calls = 0;
+  wf.registerNodeExecutor("fan_fail", async () => {
+    throw new Error("fake_failure");
+  });
+  wf.registerNodeExecutor("fan_after", async () => {
+    calls++;
+    return { output: {} };
+  });
+  const def = wf.createDefinition(ADMIN.adminId, {
+    name: "fan-failure",
+    graph: graph(
+      [
+        { id: "s", type: "start" },
+        { id: "a", type: "fan_fail" },
+        { id: "b", type: "fan_after" },
+        { id: "e", type: "end" },
+      ],
+      [
+        { from: "s", to: "a" },
+        { from: "s", to: "b" },
+        { from: "a", to: "e" },
+        { from: "b", to: "e" },
+      ],
+    ),
+  });
+  wf.publishDefinition(ADMIN.adminId, def.id);
+  const { run } = await wf.startWorkflowRun(ADMIN.adminId, def.id, { principal: ADMIN });
+  assert.equal(run.status, "failed");
+  assert.equal(run.error_code, "fake_failure");
+  assert.equal(calls, 0);
 });
 
 test("subworkflow com limite de profundidade e orçamento de agent_runs", async () => {

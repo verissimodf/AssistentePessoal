@@ -29,14 +29,14 @@ db.prepare(
   "INSERT INTO admins (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
 ).run(sharedAdminId, sharedAdminId, "hash", now());
 
-test("targetVersion returns 38", () => {
-  assert.strictEqual(targetVersion(), 38);
+test("targetVersion returns 41", () => {
+  assert.strictEqual(targetVersion(), 41);
 });
 
-test("migrates fresh database from 0 to 38", () => {
+test("migrates fresh database from 0 to 41", () => {
   const result = migrate(testDb, freshDir);
   assert.strictEqual(result.from, 0);
-  assert.strictEqual(result.to, 38);
+  assert.strictEqual(result.to, 41);
   assert.ok(result.backup);
   assert.ok(existsSync(result.backup));
 
@@ -107,7 +107,7 @@ test("Scenario B — banco v37 afetado: repara engenharia e preserva dados", () 
       .run("legacy", "legacy", "hash", now());
 
     const result = migrate(legacy, dataDir);
-    assert.equal(result.to, 38);
+    assert.equal(result.to, 41);
     assert.ok(existsSync(result.backup));
     for (const name of [
       "engineering_projects",
@@ -178,7 +178,7 @@ test("Scenario A — banco v36 afetado: upgrade cria engenharia e preserva dados
     );
 
     const result = migrate(legacy, dataDir);
-    assert.equal(result.to, 38);
+    assert.equal(result.to, 41);
     assert.ok(result.backup && existsSync(result.backup));
     assertEngineeringTables(legacy);
     assert.equal(
@@ -216,7 +216,7 @@ test("Scenario C — tabelas já existentes: v38 é idempotente e não altera da
       .run("proj-c", "legacy-c", "Projeto C", "/tmp/c", "git", "main", now(), now());
 
     const result = migrate(legacy, dataDir);
-    assert.equal(result.to, 38);
+    assert.equal(result.to, 41);
     assert.equal(
       legacy.prepare("SELECT COUNT(*) AS n FROM engineering_projects").get().n,
       1,
@@ -267,7 +267,7 @@ test("Scenario E — falha simulada em v38 faz rollback e preserva backup", () =
     );
 
     const retry = migrate(legacy, dataDir);
-    assert.equal(retry.to, 38);
+    assert.equal(retry.to, 41);
     assertEngineeringTables(legacy);
     assert.equal(
       legacy.prepare("SELECT value FROM kv WHERE key = 'preservar'").get().value,

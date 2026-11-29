@@ -11,6 +11,7 @@ import { createAuth } from "../server/auth.js";
 // Set up test environment BEFORE importing server routes
 const dir = mkdtempSync(join(tmpdir(), "engineering-api-"));
 process.env.JARVIS_DATA_DIR = dir;
+process.env.JARVIS_MASTER_KEY = "test-only-master-key-for-fixture";
 process.env.JARVIS_NO_LISTEN = "1";
 
 const db = new DatabaseSync(join(dir, "jarvis.db"));

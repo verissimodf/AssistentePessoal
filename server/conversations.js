@@ -117,10 +117,14 @@ function withPendingStatus(pending = []) {
   if (!pending.length) return [];
   const ids = [...new Set(pending.map((p) => p.id))].slice(0, 200);
   const q = db.prepare(
-    `SELECT id, status FROM approvals WHERE id IN (${ids.map(() => "?").join(",")})`,
+    `SELECT a.id, a.status, h.approval_id AS hidden FROM approvals a
+     LEFT JOIN approval_hidden h ON h.approval_id = a.id
+     WHERE a.id IN (${ids.map(() => "?").join(",")})`,
   );
-  const map = new Map(q.all(...ids).map((r) => [r.id, r.status]));
-  return pending.map((p) => ({ ...p, status: map.get(p.id) || "missing" }));
+  const map = new Map(q.all(...ids).map((r) => [r.id, r]));
+  return pending
+    .filter((p) => !map.get(p.id)?.hidden)
+    .map((p) => ({ ...p, status: map.get(p.id)?.status || "missing" }));
 }
 
 /** Uma conversa com as últimas N mensagens (ordem cronológica) — ou null se não for do dono. */

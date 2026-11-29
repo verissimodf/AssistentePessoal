@@ -39,6 +39,7 @@ writeFileSync(
 );
 process.env.JARVIS_GLOBAL_SKILLS_DIR = skillsHub;
 process.env.JARVIS_DATA_DIR = dir;
+process.env.JARVIS_MASTER_KEY = "test-only-master-key-for-fixture";
 process.env.JARVIS_NO_LISTEN = "1";
 
 const { createApp } = await import("../server/index.js");

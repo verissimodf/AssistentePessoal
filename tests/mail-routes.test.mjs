@@ -11,7 +11,7 @@ process.env.JARVIS_DATA_DIR = dir;
 process.env.JARVIS_NO_LISTEN = "1";
 const { createApp } = await import("../server/index.js");
 const { auth, db } = await import("../server/db.js");
-const { setMailTransport } = await import("../server/mail-service.js");
+const { setMailTransport, createMockTransport } = await import("../server/mail-service.js");
 const { callTool } = await import("../server/tools.js");
 
 const PW = "senha-muito-forte-1";
@@ -189,7 +189,11 @@ test("mail: disabled accounts are filtered and DELETE /api/mail/:account unlinks
     s: A,
   });
   let accs = await json(await req("/api/mail/accounts", { s: A }));
-  assert.equal(accs.body.some((x) => x.type === "outlook"), false, "disabled account is omitted");
+  assert.equal(
+    accs.body.some((x) => x.type === "outlook"),
+    false,
+    "disabled account is omitted",
+  );
 
   // Invalid account deletion fails with 400
   const badDel = await json(await req("/api/mail/invalid_acc", { method: "DELETE", s: A }));
@@ -420,4 +424,29 @@ test("mail: a client can never influence which transport is used", async () => {
   );
   assert.equal(viaHeader.status, 200);
   assert.ok(Array.isArray(viaHeader.body.messages), "still the mock shape");
+});
+
+test("mail: built-in mock fails closed without recording a send", async () => {
+  const mock = createMockTransport();
+  const before = auditRows().filter((row) => row.kind === "mail.sent").length;
+  setMailTransport(mock);
+  try {
+    const result = await json(
+      await req("/api/mail/gmail/send", {
+        method: "POST",
+        body: { to: "x@y.z", subject: "s", body: "b", confirm: "ENVIAR" },
+        s: A,
+      }),
+    );
+    assert.equal(result.status, 502);
+    assert.equal(result.body.error, "provider_error");
+    assert.equal(auditRows().filter((row) => row.kind === "mail.sent").length, before);
+    assert.equal(mock._sent, undefined);
+    const failed = auditRows()
+      .filter((row) => row.kind === "mail.send_failed")
+      .at(-1);
+    assert.equal(JSON.parse(failed.detail).status, "failed");
+  } finally {
+    setMailTransport(transport);
+  }
 });

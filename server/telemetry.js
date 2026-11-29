@@ -6,7 +6,6 @@
 import { APP_VERSION, GIT_COMMIT } from "./build-info.js";
 
 let NodeSDK = null;
-let getNodeAutoInstrumentations = null;
 let OTLPTraceExporter = null;
 let OTLPMetricExporter = null;
 let PeriodicExportingMetricReader = null;
@@ -30,7 +29,6 @@ async function loadOtelModules() {
   try {
     const [
       { NodeSDK: NSDK },
-      { getNodeAutoInstrumentations: GNAI },
       { OTLPTraceExporter: OTE },
       { OTLPMetricExporter: OME },
       { PeriodicExportingMetricReader: PEMR },
@@ -43,7 +41,6 @@ async function loadOtelModules() {
       { diag: DG, DiagConsoleLogger: DCL, DiagLogLevel: DLL, trace: TRACE },
     ] = await Promise.all([
       import("@opentelemetry/sdk-node"),
-      import("@opentelemetry/auto-instrumentations-node"),
       import("@opentelemetry/exporter-trace-otlp-http"),
       import("@opentelemetry/exporter-metrics-otlp-http"),
       import("@opentelemetry/sdk-metrics"),
@@ -52,7 +49,6 @@ async function loadOtelModules() {
       import("@opentelemetry/api"),
     ]);
     NodeSDK = NSDK;
-    getNodeAutoInstrumentations = GNAI;
     OTLPTraceExporter = OTE;
     OTLPMetricExporter = OME;
     PeriodicExportingMetricReader = PEMR;
@@ -93,16 +89,6 @@ function parseHeaders(h) {
 let sdk = null;
 let initialized = false;
 
-const IGNORED_INCOMING_PATHS = new Set(["/api/health", "/api/ready"]);
-const IGNORED_OUTGOING_HOSTS = new Set([
-  "stt",
-  "xtts-service",
-  "headroom",
-  "freellm",
-  "omniroute",
-  "ollama-llm",
-]);
-
 export async function initTelemetry() {
   if (initialized) return;
   try {
@@ -140,18 +126,8 @@ export async function initTelemetry() {
       resource,
       traceExporter,
       metricReaders: [metricReader],
-      instrumentations: [
-        getNodeAutoInstrumentations({
-          "@opentelemetry/instrumentation-http": {
-            ignoreIncomingRequestHook: (request) =>
-              IGNORED_INCOMING_PATHS.has(String(request?.url || "").split("?")[0]),
-            ignoreOutgoingRequestHook: (options) =>
-              IGNORED_OUTGOING_HOSTS.has(
-                String(options?.hostname || options?.host || "").split(":")[0],
-              ),
-          },
-        }),
-      ],
+      // Instrumentações automáticas podem exportar URLs e segredos sem passar por createSpan.
+      instrumentations: [],
     });
     sdk.start();
     initialized = true;

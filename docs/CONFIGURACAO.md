@@ -32,7 +32,7 @@ definida/não definida, sem valor. O servidor nunca devolve chaves, tokens ou se
 | `JARVIS_SERVICE_TOKEN`                          | token de serviço para MCP/scripts (criado no painel)                               |
 | `JARVIS_GLOBAL_SKILLS_DIR`                      | hub de skills (padrão `$HOME/.agent-skills`)                                       |
 | `JARVIS_SKILLS_SETUP`                           | `builtin` (padrão), `off` ou `full` (rede opt-in)                                  |
-| `JARVIS_MAIL_TRANSPORT`                         | `imap` ativa o adaptador real de e-mail; ausente = mock                            |
+| `JARVIS_MAIL_TRANSPORT`                         | `imap` ativa o adaptador real de e-mail; ausente = mock (leituras simuladas; envio falha) |
 | `XTTS_URL`                                      | endpoint do TTS local (padrão `http://xtts-service:8000`)                          |
 | `XTTS_SPEAKER`                                  | voz pré-carregada do serviço XTTS (padrão `jarvis-ptbr`)                           |
 | `JARVIS_STT_URL`                                | serviço local whisper.cpp; profile Docker `stt`, padrão interno `http://stt:8080`  |
@@ -140,8 +140,9 @@ ou crie um symlink em um diretório já presente. Sem isso, `spawn("rea", ...)` 
 | Outlook            | `user` + `appPassword`         | não configurado                                                                         |
 | Agenda ICS         | `icsUrl`                       | não testado                                                                             |
 
-- `JARVIS_MAIL_TRANSPORT` ausente mantém o envio de e-mail em **mock**; nenhuma mensagem real foi
-  enviada nesta auditoria.
+- Com `JARVIS_MAIL_TRANSPORT` ausente, o modo **mock** pode simular leituras de e-mail, mas
+  tentativas de envio falham: o mock não envia mensagens nem atesta entrega. Nenhuma mensagem real
+  foi enviada nesta auditoria.
 - Para e-mail real via IMAP: corrigir a senha de app/permissão, definir
   `JARVIS_MAIL_TRANSPORT=imap`, testar leitura e só depois habilitar envio com aprovação humana.
 - Para Telegram: gerar novo token no @BotFather, atualizar no painel e validar `getMe`; não envie

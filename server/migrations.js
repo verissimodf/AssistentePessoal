@@ -3531,6 +3531,57 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       { table: "decisions", type: "table" },
     ],
   },
+  {
+    version: 39,
+    name: "ocultar aprovações recusadas preservando evidências",
+    sql: `CREATE TABLE approval_hidden (
+      approval_id TEXT PRIMARY KEY REFERENCES approvals(id),
+      hidden_by TEXT NOT NULL REFERENCES admins(id),
+      hidden_at TEXT NOT NULL
+    );`,
+    expect: [
+      {
+        table: "approval_hidden",
+        type: "table",
+        columns: ["approval_id", "hidden_by", "hidden_at"],
+        primaryKey: ["approval_id"],
+      },
+    ],
+  },
+  {
+    version: 40,
+    name: "prova HMAC durável para aprovações (sobrevive a restart; legados sem prova bloqueados)",
+    sql: `CREATE TABLE approval_proofs (
+      approval_id TEXT PRIMARY KEY REFERENCES approvals(id),
+      proof TEXT NOT NULL,
+      owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+      created_at TEXT NOT NULL
+    );`,
+    expect: [
+      {
+        table: "approval_proofs",
+        type: "table",
+        columns: ["approval_id", "proof", "owner_admin_id", "created_at"],
+        primaryKey: ["approval_id"],
+      },
+    ],
+  },
+  {
+    version: 41,
+    name: "prova de decisão humana para aprovações de workflow",
+    sql: `CREATE TABLE workflow_approval_resolutions (
+      approval_id TEXT PRIMARY KEY REFERENCES approvals(id),
+      proof TEXT NOT NULL
+    );`,
+    expect: [
+      {
+        table: "workflow_approval_resolutions",
+        type: "table",
+        columns: ["approval_id", "proof"],
+        primaryKey: ["approval_id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>
@@ -3633,8 +3684,9 @@ export function backupAndVerify(db, dataDir, label) {
   const dir = join(dataDir, "backups");
   mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const file = join(dir, `jarvis-${stamp}-${label}.db`);
-  if (existsSync(file)) throw new Error(`backup já existe: ${file}`);
+  // Backups no mesmo milissegundo (ex.: suíte rodando vários bancos) não podem colidir.
+  let file = join(dir, `jarvis-${stamp}-${label}.db`);
+  for (let i = 2; existsSync(file); i++) file = join(dir, `jarvis-${stamp}-${label}-${i}.db`);
   db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
   // The copy holds every secret at rest; the parent directory (0700) is not a permission.
   try {

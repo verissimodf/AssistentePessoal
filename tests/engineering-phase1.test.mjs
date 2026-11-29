@@ -9,6 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 // Setup test environment BEFORE importing modules
 const dir = mkdtempSync(join(tmpdir(), "engineering-phase1-"));
 process.env.JARVIS_DATA_DIR = dir;
+process.env.JARVIS_MASTER_KEY = "test-only-master-key-for-fixture";
 process.env.JARVIS_NO_LISTEN = "1";
 // Add mock rea binary to PATH
 const bin = join(dir, "bin");
@@ -39,10 +40,10 @@ const {
 db.exec("PRAGMA foreign_keys = ON");
 migrate(db, dir);
 
-// Fresh install lands on v38 after the repair for databases that skipped the
-// second Engineering block in v36.
+// Fresh install lands on v40 (v38 repair + v39 hidden + v40 durable proofs) for databases that
+// skipped the second Engineering block in v36.
 const userVersion = db.prepare("PRAGMA user_version").get();
-assert.equal(userVersion.user_version, 38, "migration 38 should be applied");
+assert.equal(userVersion.user_version, 41, "migration 41 should be applied");
 
 const auth = createAuth(db, { dataDir: dir, audit: () => {} });
 

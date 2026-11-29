@@ -222,3 +222,30 @@
 - **AppFlowy Collaborative Workspace (`/login`, `/gotrue/` e `APPFLOWY_BASE_URL`):**
   1. Com `APPFLOWY_BASE_URL=http://127.0.0.1:3300`, o frontend web tentava enviar signup/login para `http://127.0.0.1:3300/gotrue`, falhando em navegadores remotos, além de redirecionar para `/login?action=signUpPassword...` (404 no Nginx).
   2. Atualizado `APPFLOWY_BASE_URL=https://jarvis.laytech.com.br` (mantendo `GOTRUE_MAILER_AUTOCONFIRM=true`) e mapeados `/login`, `/gotrue/`, `/ws`, `/minio/`, `/minio-api/`, `/static/`, `/app/` e os endpoints exclusivos `/api/(workspace|user|file_storage|...)` no Nginx sem colisão com Kayla ou Chatwoot.
+
+## 2026-12-01 — Prova HMAC precisa cobrir criação E decisão
+
+- Contexto: torneio de aprovações com prova HMAC durável (v40) e prova de resolução humana (v41).
+- Sintoma: tick aceitava nó adulterado para `completed` usando apenas a prova de criação; claim ignorava prova quando `isFreshApproval` era true.
+- Causa raiz: a prova autenticava a criação da aprovação, não a decisão humana que a autorizou.
+- Regra para não repetir: cada transição de estado que autoriza efeito externo precisa de sua própria prova HMAC, verificada dentro da transação de claim — nunca antes dela.
+- Verificação: testes de adulteração de status, prova copiada entre IDs, e aprovação criada vs. resolvida em processos distintos.
+- Guarda de recorrência: `tests/approval-proof-durable.test.mjs` e `tests/wf-security.test.mjs`.
+
+## 2026-12-01 — Recovery de boot não pode assumir que o executor morreu
+
+- Contexto: recovery de boot marcava runs `running` como `unknown` usando `activeWfRuns` local ao processo; outra instância ainda podia estar executando.
+- Sintoma: dois processos podiam executar o mesmo workflow, inclusive nós com efeitos externos.
+- Causa raiz: `Map` em memória não prova que o executor de outro processo morreu.
+- Regra para não repetir: no boot, nunca alterar `running` automaticamente sem prova de morte do executor (lease persistente ou PID check). Expor sinal para o operador.
+- Verificação: teste com dois processos — o segundo boot não altera o run ativo do primeiro.
+- Guarda de recorrência: `tests/wf-approval-atomic.test.mjs` e doc `docs/workflow-recovery-conservador.md`.
+
+## 2026-12-01 — Bootstrap de master.key deve preceder qualquer mutação
+
+- Contexto: entrypoint criava `gigabrain/` antes de a API validar a chave; uma restauração sem chave alterava o volume antes de falhar.
+- Sintoma: instalação nova com diretório auxiliar pré-existente entrava em loop de `master_key_missing`.
+- Causa raiz: validação da chave acontecia tarde (no import de `db.js`), depois de mutações no volume.
+- Regra para não repetir: validar ou criar a chave ANTES de abrir o SQLite, executar migrações ou criar qualquer diretório persistente.
+- Verificação: teste com entrypoint real: diretório vazio cria chave; diretório com banco e sem chave falha sem mutar.
+- Guarda de recorrência: `tests/container-master-key-preflight.test.mjs` e `tests/master-key-fresh-install.test.mjs`.
