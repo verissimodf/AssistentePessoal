@@ -1,8 +1,8 @@
-# 🤖 AssistentePessoal (J.A.R.V.I.S.) — v1.13.0
+# 🤖 AssistentePessoal (J.A.R.V.I.S.) — v1.13.1
 
-[![Version](https://img.shields.io/badge/version-1.13.0-blue.svg?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/version-1.13.1-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
-[![Test Suite](https://img.shields.io/badge/tests-1159%20backend%20%2B%20217%20frontend-success.svg?style=flat-square)](tests/)
+[![Test Suite](https://img.shields.io/badge/tests-1160%20backend%20%2B%20217%20frontend-success.svg?style=flat-square)](tests/)
 [![Schema](https://img.shields.io/badge/schema-41-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
@@ -17,8 +17,7 @@ acontecem quando o provedor/integração correspondente está configurado e habi
 > (resultado `unknown` quando o término não é confirmado); execução única de workflows entre
 > processos; validação da `master.key` antes de abrir/migrar o SQLite, com limitações de
 > bootstrap e auditoria após interrupção ainda abertas;
-> runtime **Node 26**. O reforço da verificação da sessão em `resolveApproval` é um hotfix
-> **ainda não publicado nem implantado**.
+> runtime **Node 26**. A 1.13.1 reforça a verificação de sessão humana em `resolveApproval`.
 > Evidências e limitações em [`docs/workflow-recovery-conservador.md`](docs/workflow-recovery-conservador.md)
 > e [`CHANGELOG.md`](CHANGELOG.md).
 >
@@ -41,7 +40,7 @@ acontecem quando o provedor/integração correspondente está configurado e habi
 > [`docs/VALIDACAO.md`](docs/VALIDACAO.md).
 > O worker isolado e o broker aplicam a allowlist exata; a integração permanece desligada até
 > habilitação deliberada pelo operador. Uso e smoke test: [`docs/NAVEGADOR.md`](docs/NAVEGADOR.md).
-> Ver o [runbook de release](docs/RUNBOOK-RELEASE-2026-10-18.md) (release 1.13.0, schema 41) e
+> Ver o [runbook de release](docs/RUNBOOK-RELEASE-2026-10-18.md) (release 1.13.1, schema 41) e
 > [`reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md`](reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md).
 
 ---

@@ -2709,11 +2709,9 @@ export async function cancelApproval(id, principal) {
 
 export async function resolveApproval(id, approve, principal, review = {}) {
   const adminId = principal?.adminId || null;
-  // A posse define 404 e não vaza existência a terceiros. Principais sem origem verificada
-  // (nem sessão emitida por validateSession, nem token de serviço registrado) são forjados:
-  // 404 também. O poder de admin é reexigido nos portões que o precisam (ex.: browser write).
-  if (!owns(adminId, "approval", id)) throw new AuthError(404, "not_found");
-  if (!principal || (principal.type !== "service" && !principal.sessionHash))
+  // Apenas uma sessão humana verificada e ativa do owner pode resolver a aprovação.
+  // 404 também para terceiros e principais forjados, sem revelar a existência do recurso.
+  if (!isVerifiedAdmin(principal) || !owns(adminId, "approval", id))
     throw new AuthError(404, "not_found");
   const row = db.prepare("SELECT command FROM approvals WHERE id = ?").get(id);
   if (!row) throw new AuthError(404, "not_found");

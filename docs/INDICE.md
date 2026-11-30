@@ -1,6 +1,6 @@
 # Índice documental
 
-Atualizado em 2026-11-30 (release **1.13.0**; schema **41**; hotfix 1.13.1 ainda não publicado). Relatórios de
+Atualizado em 2026-11-30 (release **1.13.1**; schema **41**). Relatórios de
 entrega, especificações superadas e fotografias de releases anteriores estão em
 [`historico/`](historico/README.md).
 

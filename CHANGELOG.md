@@ -2,11 +2,9 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
-## [Não lançado] — hotfix de autorização em preparação
+## [1.13.1] — 2026-11-30
 
-### Segurança — correção proposta para resolução de aprovações
-
-O hotfix está em preparação; não foi publicado ou implantado. Os itens abaixo descrevem a candidata local.
+### Segurança — Resolução de aprovações exige sessão humana verificada
 
 - **Correção de autorização**: `resolveApproval` (aprovar ou negar) passou a exigir `isVerifiedAdmin()` — principal emitido por `validateSession()` com sessão ainda ativa — além do ownership da aprovação. Antes, a guarda aceitava objetos com a mera *forma* de sessão ou de token de serviço (`sessionHash`/`type: "service"`), sem provar origem.
 - **Testes novos**: principal forjado com `adminId` do dono, cópia do objeto de sessão, `sessionHash` inventado, `type: "service"` fabricado, **token de serviço válido** (criado e validado via auth) e sessão revogada — todos rejeitados com a aprovação permanecendo `pending`; owner legítimo continua resolvendo. Reprodução falhou antes da correção e passou depois.

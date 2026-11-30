@@ -840,7 +840,7 @@ test("browser fill stores ciphertext and executes only with the reviewed fingerp
   await assert.rejects(
     () =>
       resolveApproval(id, true, service, { confirmWrite: true, fingerprint: stored.fingerprint }),
-    (error) => error.status === 403,
+    (error) => error.status === 404,
     "token de serviço não pode fornecer confirmação humana",
   );
   await assert.rejects(() => resolveApproval(id, true, principalA), /review|fingerprint/i);

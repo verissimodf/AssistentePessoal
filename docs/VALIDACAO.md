@@ -2,9 +2,7 @@
 
 ## Release 1.13.x — provas duráveis, cancelamento confiável e Node 26 (2026-11-29/30)
 
-Os resultados gerais abaixo foram registrados para a candidata 1.13.0 após o merge local
-`5bb852e`, no Node local (v22.22.2), salvo indicação diferente. Eles não comprovam a candidata
-`hotfix/1.13.1`; o teste focado desse hotfix aparece separadamente na última linha.
+Resultados da 1.13.0 publicada (merge `5bb852e`) no Node local (v22.22.2), salvo indicação diferente; a última linha registra a validação do hotfix 1.13.1 (publicado como tag `v1.13.1`).
 
 | Área | Comando | Resultado |
 | --- | --- | --- |
