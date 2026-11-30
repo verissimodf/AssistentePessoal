@@ -2,6 +2,17 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [Não lançado] — hotfix de autorização em preparação
+
+### Segurança — correção proposta para resolução de aprovações
+
+O hotfix está em preparação; não foi publicado ou implantado. Os itens abaixo descrevem a candidata local.
+
+- **Correção de autorização**: `resolveApproval` (aprovar ou negar) passou a exigir `isVerifiedAdmin()` — principal emitido por `validateSession()` com sessão ainda ativa — além do ownership da aprovação. Antes, a guarda aceitava objetos com a mera *forma* de sessão ou de token de serviço (`sessionHash`/`type: "service"`), sem provar origem.
+- **Testes novos**: principal forjado com `adminId` do dono, cópia do objeto de sessão, `sessionHash` inventado, `type: "service"` fabricado, **token de serviço válido** (criado e validado via auth) e sessão revogada — todos rejeitados com a aprovação permanecendo `pending`; owner legítimo continua resolvendo. Reprodução falhou antes da correção e passou depois.
+- **Contrato**: a rota pública `POST /api/approvals/:id` já era `session` com CSRF; a mudança fecha o limite da função exportada e torna o requisito de decisão humana explícito na própria guarda. Chamadas com principal de serviço são recusadas por design.
+- **Verificação**: 43/43 testes focados no Node local; 40/40 no Node 26 em container isolado (o teste de cancelamento externo usa loopback, bloqueado pela política de rede do container — ver limitação registrada em `tests/approval-cancel.test.mjs`).
+
 ## [1.13.0] — 2026-11-29
 
 ### Segurança — Provas duráveis de aprovação, cancelamento confiável e bootstrap da chave

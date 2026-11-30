@@ -1,6 +1,7 @@
 # Backup, migração, recuperação e rollback
 
-> Esquema atual do repositório: v19. Preserve sempre o par banco SQLite + `master.key`.
+> Esquema atual do repositório: **v41** (v39 `approval_hidden`, v40 `approval_proofs`, v41
+> `workflow_approval_resolutions`). Preserve sempre o par banco SQLite + `master.key`.
 
 ## Como as migrações funcionam
 
@@ -19,12 +20,34 @@ Só **adiciona** tabelas: `admins`, `sessions`, `login_attempts`, `service_token
 
 ## Restaurar um backup (rollback manual)
 
-1. Pare o Jarvis (feche a janela ou `Ctrl+C`).
-2. Guarde o banco atual: renomeie `data/jarvis.db` para `data/jarvis.db.depois`.
-   Remova também `data/jarvis.db-wal` e `data/jarvis.db-shm`, se existirem.
-3. Copie o backup desejado de `data/backups/` para `data/jarvis.db`.
-4. Volte o código para a versão correspondente (ex.: `git checkout v1.0.0`). Uma versão nova do código aplicaria a migração outra vez ao iniciar.
-5. Inicie o Jarvis. As chaves cifradas continuam válidas porque `data/master.key` não muda.
+1. Identifique e pare todos os escritores do volume, inclusive processos externos e timers de
+   backup. No Compose, o serviço principal chama-se `assistente`; verifique também o
+   `media-worker` e outros serviços que possam escrever nos diretórios compartilhados.
+2. Preserve juntos o banco atual, `jarvis.db-wal` e `jarvis.db-shm`, se existirem: o WAL pode
+   conter transações confirmadas. Com todos os escritores parados, mova esse conjunto para um
+   local separado e protegido, fora do caminho ativo, antes de instalar o conjunto restaurado.
+   Não deixe sidecars do banco anterior ao lado do banco restaurado nem os apague por presunção.
+   Prepare e teste primeiro a restauração em uma cópia isolada.
+3. Restaure o backup consistente e a chave correspondente, após verificar integridade e
+   compatibilidade. O rollback retorna ao ponto do backup e pode perder gravações posteriores;
+   preserve o estado atual para eventual recuperação separada.
+4. Use a imagem compatível com o schema restaurado (por exemplo, imagem `1.12.1` com o
+   backup v38 ensaiado). O código novo pode migrar o banco novamente ao iniciar.
+5. Valide o par banco/chave e o serviço em ambiente isolado antes de iniciar a produção.
+
+> **Bootstrap da chave:** `JARVIS_MASTER_KEY`, quando configurada, é alternativa ao arquivo.
+> Sem ela, um banco existente sem `master.key` impede a criação de chave substituta e causa
+> `master_key_missing`. Diretórios auxiliares conhecidos só são aceitos nas condições específicas
+> de `server/secret-crypto.js`; conteúdo não reconhecido ou incompatível bloqueia a criação por
+> precaução. Um lock persistente pode causar `master_key_unavailable`. Não apague lock
+> (`.master-key-lock`) nem candidatos (`gigabrain/.master-key-*`) por conta própria: preserve-os
+> e investigue antes da recuperação. A detecção de conteúdo ambíguo em `gigabrain/` e a auditoria
+> de criação após interrupção têm limitações conhecidas; não há garantia geral de fail-closed.
+
+> **Aprovações e provas (v40/v41)**: um banco restaurado para um schema anterior a v40 perde as
+> provas duráveis de aprovação; ao migrar de novo, aprovações pendentes antigas **não** retomam
+> workflows automaticamente (fail-closed, sem fabricação retroativa de prova). Provas de criação
+> e de resolução humana vivem no mesmo banco — restaure sempre o par banco + `master.key`.
 
 > **`data/master.key` faz parte do conjunto de restauração.** Um banco restaurado **sem** a
 > master.key correspondente falha na desencriptação (AES-256-GCM) e o serviço não sobe — verificado
