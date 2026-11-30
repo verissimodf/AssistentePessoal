@@ -52,13 +52,13 @@ test("Lote 1: scripts/stop-services.mjs executa com sucesso", () => {
   assert.match(out, /Verificando e liberando portas do ecossistema JARVIS/);
 });
 
-test("Lote 1: scripts/cli-doctor.mjs executa com sucesso e atesta Schema v38 sem vazar segredos", () => {
+test("Lote 1: scripts/cli-doctor.mjs executa com sucesso e atesta Schema v40 sem vazar segredos", () => {
   const out = execFileSync("node", ["scripts/cli-doctor.mjs"], {
     cwd: rootDir,
     encoding: "utf8",
   });
   assert.match(out, /DIAGNÓSTICO OPERACIONAL/);
-  assert.match(out, /Versão do Schema: v38/);
+  assert.match(out, /Versão do Schema: v40/);
   assert.match(out, /Integridade SQLite: ok/);
   assert.match(out, /DIAGNÓSTICO CONCLUÍDO COM SUCESSO/);
   // Garante que nenhum segredo vazou no stdout

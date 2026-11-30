@@ -12,6 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 const CORR = "33333333-4444-4555-8666-777777777777";
 const dir = mkdtempSync(join(tmpdir(), "jarvis-corr-boot-"));
 process.env.JARVIS_DATA_DIR = dir;
+process.env.JARVIS_MASTER_KEY = "test-only-master-key-for-fixture";
 process.env.JARVIS_NO_LISTEN = "1";
 
 // Estado v8: approval_actions sem a coluna correlation_id.

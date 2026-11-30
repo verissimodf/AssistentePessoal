@@ -7,13 +7,9 @@
 import { existsSync } from "node:fs";
 import { DATA_DIR, db, now, audit } from "./db.js";
 import { AuthError } from "./auth.js";
-import { encrypt, decrypt, ensureMasterKey } from "./secret-crypto.js";
+import { encrypt, decrypt } from "./secret-crypto.js";
 import { normalizeBrowserHosts } from "./browser-approval.js";
 export { encrypt, decrypt };
-
-// Preserve startup behavior for a new installation. Migrations run before this module loads and
-// explicitly refuse to create a replacement key when existing encrypted browser payloads exist.
-ensureMasterKey({ dataDir: DATA_DIR });
 
 export const isSecretField = (k) => /key|token|password|secret/i.test(k);
 

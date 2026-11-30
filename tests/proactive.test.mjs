@@ -14,6 +14,9 @@ const dir = mkdtempSync(join(tmpdir(), "jarvis-pr-"));
 process.env.JARVIS_DATA_DIR = dir;
 process.env.JARVIS_NO_LISTEN = "1";
 const { db } = await import("../server/db.js");
+// Fixture espelha o boot do servidor: chave mestra (settings.js) antes de criar admin — com admin
+// e sem chave o arranque fail-closed recusa (master_key_missing).
+await import("../server/settings.js");
 const { createAuth, BOT_SCOPES, SCOPES } = await import("../server/auth.js");
 const auth_ = createAuth(db, { dataDir: dir });
 auth_.setupFirstAdmin({
@@ -283,7 +286,6 @@ test("14-15. D9 REAL: workflow com etapa protegida espera aprovação humana (vo
     graph: graph(["start", "approval", "end"], {
       "approval-1": {
         description: "ação protegida",
-        action: { kind: "run_command", command: "echo oi" },
       },
     }),
   });
@@ -312,8 +314,9 @@ test("14-15. D9 REAL: workflow com etapa protegida espera aprovação humana (vo
     .prepare("SELECT id, status FROM approvals WHERE id = ?")
     .get(approvalNode.approval_id);
   assert.equal(ap.status, "pending");
-  // Resolução humana real (padrão dos testes de D9): marca aprovado; tick retoma.
-  db.prepare("UPDATE approvals SET status='done' WHERE id=?").run(ap.id);
+  // Resolução humana real (v41): pela rota autenticada, que grava a prova durável; tick retoma.
+  const { resolveApproval } = await import("../server/tools.js");
+  await resolveApproval(ap.id, true, ADMIN);
   wf.tickWfRuns();
   for (
     let i = 0;
@@ -538,7 +541,6 @@ test("24. cancelamento do run → oportunidade falha na reconciliação (não re
     graph: graph(["start", "approval", "end"], {
       "approval-1": {
         description: "ação protegida",
-        action: { kind: "run_command", command: "echo oi" },
       },
     }),
   });

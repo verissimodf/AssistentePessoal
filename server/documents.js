@@ -72,7 +72,28 @@ function decodeHexPdfString(hex) {
   return buf.toString("latin1");
 }
 
-export function extractPdfText(buffer) {
+const MAX_DECOMPRESSED_BYTES = 10_000_000;
+
+function decompressionLimit(limit) {
+  if (!Number.isSafeInteger(limit) || limit < 1)
+    throw new RangeError("invalid decompression limit");
+  return Math.min(limit, MAX_DECOMPRESSED_BYTES);
+}
+
+function inflateBounded(data, raw, limit) {
+  try {
+    return (raw ? zlib.inflateRawSync : zlib.inflateSync)(data, {
+      maxOutputLength: Math.max(1, limit),
+    });
+  } catch (err) {
+    if (err.code === "ERR_BUFFER_TOO_LARGE") throw new DocError(413, "document_too_large");
+    throw err;
+  }
+}
+
+export function extractPdfText(buffer, { maxDecompressedBytes = MAX_DECOMPRESSED_BYTES } = {}) {
+  const limit = decompressionLimit(maxDecompressedBytes);
+  let remaining = limit;
   if (!buffer || buffer.length < 5) throw new DocError(400, "corrupted_pdf");
   if (buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
     throw new DocError(400, "invalid_pdf_signature");
@@ -87,14 +108,18 @@ export function extractPdfText(buffer) {
     while ((match = streamRegex.exec(str)) !== null) {
       let data = Buffer.from(match[1], "binary");
       try {
-        data = zlib.inflateSync(data);
-      } catch {
+        data = inflateBounded(data, false, remaining);
+      } catch (err) {
+        if (err instanceof DocError) throw err;
         try {
-          data = zlib.inflateRawSync(data);
-        } catch {
-          // Uncompressed or raw stream
+          data = inflateBounded(data, true, remaining);
+        } catch (rawErr) {
+          if (rawErr instanceof DocError) throw rawErr;
+          // Uncompressed stream
         }
       }
+      if (data.length > remaining) throw new DocError(413, "document_too_large");
+      remaining -= data.length;
       const content = data.toString("utf8");
 
       // Extract text in Tj operators: (text) Tj, (text) ', (text) "
@@ -126,6 +151,7 @@ export function extractPdfText(buffer) {
       }
     }
   } catch (err) {
+    if (err instanceof DocError) throw err;
     throw new DocError(400, "corrupted_pdf");
   }
 
@@ -143,7 +169,8 @@ export function extractPdfText(buffer) {
   return result;
 }
 
-export function extractDocxText(buffer) {
+export function extractDocxText(buffer, { maxDecompressedBytes = MAX_DECOMPRESSED_BYTES } = {}) {
+  const limit = decompressionLimit(maxDecompressedBytes);
   if (!buffer || buffer.length < 4) throw new DocError(400, "corrupted_docx");
   if (buffer[0] !== 0x50 || buffer[1] !== 0x4b || buffer[2] !== 0x03 || buffer[3] !== 0x04) {
     throw new DocError(400, "invalid_docx_signature");
@@ -178,10 +205,10 @@ export function extractDocxText(buffer) {
 
       if (filename === "word/document.xml") {
         const compressedData = buffer.subarray(dataStart, dataStart + compSize);
-        documentXml =
-          compMethod === 8
-            ? zlib.inflateRawSync(compressedData).toString("utf8")
-            : compressedData.toString("utf8");
+        const data =
+          compMethod === 8 ? inflateBounded(compressedData, true, limit) : compressedData;
+        if (data.length > limit) throw new DocError(413, "document_too_large");
+        documentXml = data.toString("utf8");
         break;
       }
 
@@ -211,17 +238,18 @@ export function extractDocxText(buffer) {
             const lExtraLen = buffer.readUInt16LE(localOffset + 28);
             const dataStart = localOffset + 30 + lFnLen + lExtraLen;
             const compressedData = buffer.subarray(dataStart, dataStart + compSize);
-            documentXml =
-              compMethod === 8
-                ? zlib.inflateRawSync(compressedData).toString("utf8")
-                : compressedData.toString("utf8");
+            const data =
+              compMethod === 8 ? inflateBounded(compressedData, true, limit) : compressedData;
+            if (data.length > limit) throw new DocError(413, "document_too_large");
+            documentXml = data.toString("utf8");
             break;
           }
           cdPos += 46 + fnLen + extraLen + commentLen;
         }
       }
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof DocError) throw err;
     throw new DocError(400, "corrupted_docx");
   }
 

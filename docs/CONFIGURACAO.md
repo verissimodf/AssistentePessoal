@@ -32,7 +32,7 @@ definida/não definida, sem valor. O servidor nunca devolve chaves, tokens ou se
 | `JARVIS_SERVICE_TOKEN`                          | token de serviço para MCP/scripts (criado no painel)                               |
 | `JARVIS_GLOBAL_SKILLS_DIR`                      | hub de skills (padrão `$HOME/.agent-skills`)                                       |
 | `JARVIS_SKILLS_SETUP`                           | `builtin` (padrão), `off` ou `full` (rede opt-in)                                  |
-| `JARVIS_MAIL_TRANSPORT`                         | `imap` ativa o adaptador real de e-mail; ausente = mock                            |
+| `JARVIS_MAIL_TRANSPORT`                         | `imap` ativa o adaptador real de e-mail; ausente = mock (leituras simuladas; envio falha) |
 | `XTTS_URL`                                      | endpoint do TTS local (padrão `http://xtts-service:8000`)                          |
 | `XTTS_SPEAKER`                                  | voz pré-carregada do serviço XTTS (padrão `jarvis-ptbr`)                           |
 | `JARVIS_STT_URL`                                | serviço local whisper.cpp; profile Docker `stt`, padrão interno `http://stt:8080`  |
@@ -63,8 +63,48 @@ Os endereços abaixo refletem a topologia Docker atual; no modo local use `127.0
 | Headroom                   | `http://headroom:8787/v1`          | sim      | **OPERATIONAL** (`/models` 200, 9 modelos; chat 200 em 2026-10-27) |
 | Compatível com OpenAI      | qualquer `/v1`                     | opcional | conforme configuração                                              |
 
-O estado “operacional” exige uma chamada real bem-sucedida; a mera presença do adaptador no código
-não basta. O fallback local (Ollama) continua sendo o caminho seguro quando um gateway falha.
+O estado “operacional” da tabela é histórico, não uma garantia após o endurecimento do transporte.
+O fallback local (Ollama) também exige configuração e conectividade; ele não é autorizado apenas
+por ter nome de serviço Docker ou endereço privado.
+
+### Sidecars de provedores: aprovação explícita de URL e IP
+
+Por padrão, conexões a destinos privados são bloqueadas, inclusive o Ollama padrão
+`http://ollama-llm:11434/v1`. Os arquivos Compose de produção e staging repassam as variáveis
+abaixo ao serviço principal; valores ausentes ou vazios não autorizam nenhum destino. Antes de
+qualquer implantação, o operador deve verificar independentemente o endpoint e os IPs do serviço
+na rede compartilhada com o assistente. **Não copie automaticamente respostas DNS para a lista de
+confiança**: a decisão de confiar e a conferência dos IPs são do operador.
+
+Exemplo ilustrativo para um `.env` local protegido, não versionado (substitua o IP pelo endereço
+verificado; não é um valor padrão do projeto):
+
+```dotenv
+JARVIS_TRUSTED_PROVIDER_URLS='http://ollama-llm:11434/v1'
+JARVIS_TRUSTED_PROVIDER_IPS='{"http://ollama-llm:11434/v1":["172.20.0.5"]}'
+```
+
+- `JARVIS_TRUSTED_PROVIDER_URLS`: lista de URLs base exatas, incluindo esquema, porta e caminho,
+  separadas por vírgula. Para vários sidecars, liste cada URL aprovada.
+- `JARVIS_TRUSTED_PROVIDER_IPS`: objeto JSON que associa cada URL base com hostname a uma lista
+  não vazia de endereços IP literais autorizados. Todas as respostas DNS de cada conexão devem
+  estar na lista; respostas mistas, IPs alterados, JSON inválido ou lista ausente falham fechados.
+  Uma URL base aprovada com IP literal fixa esse endereço; para hostname, informar os IPs é
+  obrigatório. O pin não autentica o serviço que ocupa o IP: proteja também a rede e use TLS quando
+  apropriado.
+- O IP do container pode mudar após recriação: revise e atualize os pins por procedimento operacional
+  antes de retomar chamadas. Remover uma URL ou pin revoga o acesso após aplicar a configuração ao
+  processo; configure o ambiente e recrie o serviço apenas seguindo o procedimento de implantação
+  aprovado. Não há aprovação automática por DNS, sub-rede ou nome do provedor.
+- O endpoint configurado no painel deve corresponder à URL aprovada. `127.0.0.1` em um container é
+  o próprio container, não o host nem outro sidecar. No staging, o Compose não inclui nem conecta
+  um Ollama por padrão: é preciso um serviço explicitamente acessível pela rede isolada de staging.
+  O mesmo requisito de aprovação vale para Headroom, OmniRoute, OpenWebUI, FreeLLM e outros
+  endpoints privados, com suas próprias portas e URLs; sem isso, chat, fallback, catálogo e
+  embeddings podem falhar ou recorrer ao comportamento de contingência já existente.
+- Redirecionamentos de provedores são recusados. A política existente de envio de credenciais por
+  HTTP não é alterada por essa aprovação; use HTTPS ou avalie explicitamente a opção de sidecar
+  inseguro existente antes de transportar chaves em texto claro.
 
 ## Integrações de agentes
 
@@ -140,8 +180,9 @@ ou crie um symlink em um diretório já presente. Sem isso, `spawn("rea", ...)` 
 | Outlook            | `user` + `appPassword`         | não configurado                                                                         |
 | Agenda ICS         | `icsUrl`                       | não testado                                                                             |
 
-- `JARVIS_MAIL_TRANSPORT` ausente mantém o envio de e-mail em **mock**; nenhuma mensagem real foi
-  enviada nesta auditoria.
+- Com `JARVIS_MAIL_TRANSPORT` ausente, o modo **mock** pode simular leituras de e-mail, mas
+  tentativas de envio falham: o mock não envia mensagens nem atesta entrega. Nenhuma mensagem real
+  foi enviada nesta auditoria.
 - Para e-mail real via IMAP: corrigir a senha de app/permissão, definir
   `JARVIS_MAIL_TRANSPORT=imap`, testar leitura e só depois habilitar envio com aprovação humana.
 - Para Telegram: gerar novo token no @BotFather, atualizar no painel e validar `getMe`; não envie

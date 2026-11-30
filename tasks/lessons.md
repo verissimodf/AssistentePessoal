@@ -1,5 +1,23 @@
 # Lessons Learned & Engineering Playbook
 
+## 2026-11-20 — Política de provedor precisa atravessar o Compose
+
+- Contexto: política de destino exige aprovação explícita de URL e IP para sidecars privados.
+- Sintoma: Ollama padrão falhava fechado mesmo quando o operador configurava as variáveis no host.
+- Causa raiz: os serviços Compose não repassavam as variáveis de confiança ao processo.
+- Regra para não repetir: ao adicionar configuração de segurança, verificar cada entrypoint de execução e seus valores por omissão; nunca autorizar DNS privado automaticamente.
+- Verificação: `tests/compose-provider-policy.test.mjs` renderiza ambos os Compose em ambiente isolado e testa os valores e a recusa de DNS não autorizado.
+- Guarda de recorrência: os testes falham se as variáveis deixarem de ser propagadas ou tiverem confiança implícita.
+
+## 2026-11-19 — Testes que interceptam globalThis.fetch param de ver o transporte real
+
+- Contexto: hardening do transporte de provedores (`server/provider-transport.js`) trocou `fetch` global por `http.request` com `lookup` controlado.
+- Sintoma: 10+ testes de provedor falharam com `getaddrinfo EAI_AGAIN ollama-llm` — os stubs de `globalThis.fetch` nunca eram chamados.
+- Causa raiz: os testes simulavam a rede no cliente (`globalThis.fetch`), mas o código passa a usar o cliente HTTP do Node diretamente; o ponto de injeção mudou.
+- Regra para não repetir: testes de rede devem estabilizar o SERVIDOR (fixture HTTP em 127.0.0.1 + `JARVIS_TRUSTED_PROVIDER_URLS`) ou usar o ponto de injeção real (`fetchFn` em `runAgent`/`testProvider`), nunca o `fetch` global.
+- Verificação: suíte completa 1111/1112 passando em banco temporário; lint e tsc idênticos ao baseline.
+- Guarda de recorrência: `tests/provider-fixture.mjs` concentra o padrão; novos testes de provedor devem usá-lo.
+
 ## 1. Node.js HTTP Keep-Alive Timeout & Undici Connection Pooling on Windows
 - **Sintoma:** `TypeError: fetch failed` em requisições HTTP locais (`fetch(base + path, { method: "POST" })`) em testes longos no Windows.
 - **Causa Raiz:** O `http.Server` do Node possui por padrão `keepAliveTimeout = 5000` (5 segundos). Quando testes realizam processamento local ou pausas entre requisições que excedem 5 segundos, o servidor fecha o socket TCP inativo. No Windows (Winsock), o pool de conexões do Undici tenta reutilizar o socket fechado, sofrendo `ECONNRESET`. Como o método era `POST` (não-idempotente), o Undici não realiza retry automático e lança `TypeError: fetch failed`.
@@ -222,3 +240,30 @@
 - **AppFlowy Collaborative Workspace (`/login`, `/gotrue/` e `APPFLOWY_BASE_URL`):**
   1. Com `APPFLOWY_BASE_URL=http://127.0.0.1:3300`, o frontend web tentava enviar signup/login para `http://127.0.0.1:3300/gotrue`, falhando em navegadores remotos, além de redirecionar para `/login?action=signUpPassword...` (404 no Nginx).
   2. Atualizado `APPFLOWY_BASE_URL=https://jarvis.laytech.com.br` (mantendo `GOTRUE_MAILER_AUTOCONFIRM=true`) e mapeados `/login`, `/gotrue/`, `/ws`, `/minio/`, `/minio-api/`, `/static/`, `/app/` e os endpoints exclusivos `/api/(workspace|user|file_storage|...)` no Nginx sem colisão com Kayla ou Chatwoot.
+
+## 2026-12-01 — Prova HMAC precisa cobrir criação E decisão
+
+- Contexto: torneio de aprovações com prova HMAC durável (v40) e prova de resolução humana (v41).
+- Sintoma: tick aceitava nó adulterado para `completed` usando apenas a prova de criação; claim ignorava prova quando `isFreshApproval` era true.
+- Causa raiz: a prova autenticava a criação da aprovação, não a decisão humana que a autorizou.
+- Regra para não repetir: cada transição de estado que autoriza efeito externo precisa de sua própria prova HMAC, verificada dentro da transação de claim — nunca antes dela.
+- Verificação: testes de adulteração de status, prova copiada entre IDs, e aprovação criada vs. resolvida em processos distintos.
+- Guarda de recorrência: `tests/approval-proof-durable.test.mjs` e `tests/wf-security.test.mjs`.
+
+## 2026-12-01 — Recovery de boot não pode assumir que o executor morreu
+
+- Contexto: recovery de boot marcava runs `running` como `unknown` usando `activeWfRuns` local ao processo; outra instância ainda podia estar executando.
+- Sintoma: dois processos podiam executar o mesmo workflow, inclusive nós com efeitos externos.
+- Causa raiz: `Map` em memória não prova que o executor de outro processo morreu.
+- Regra para não repetir: no boot, nunca alterar `running` automaticamente sem prova de morte do executor (lease persistente ou PID check). Expor sinal para o operador.
+- Verificação: teste com dois processos — o segundo boot não altera o run ativo do primeiro.
+- Guarda de recorrência: `tests/wf-approval-atomic.test.mjs` e doc `docs/workflow-recovery-conservador.md`.
+
+## 2026-12-01 — Bootstrap de master.key deve preceder qualquer mutação
+
+- Contexto: entrypoint criava `gigabrain/` antes de a API validar a chave; uma restauração sem chave alterava o volume antes de falhar.
+- Sintoma: instalação nova com diretório auxiliar pré-existente entrava em loop de `master_key_missing`.
+- Causa raiz: validação da chave acontecia tarde (no import de `db.js`), depois de mutações no volume.
+- Regra para não repetir: validar ou criar a chave ANTES de abrir o SQLite, executar migrações ou criar qualquer diretório persistente.
+- Verificação: teste com entrypoint real: diretório vazio cria chave; diretório com banco e sem chave falha sem mutar.
+- Guarda de recorrência: `tests/container-master-key-preflight.test.mjs` e `tests/master-key-fresh-install.test.mjs`.

@@ -5,8 +5,9 @@
 // estado persistido + recovery no boot — reutiliza Workforce (nós agent), Knowledge Hub
 // (nós knowledge/transform), callTool (nós tool, com D9) e o policy engine em toda decisão.
 import { parseJson, clean } from "./util.js";
-import { db, now, uid, audit } from "./db.js";
+import { db, now, uid, audit, recordEvidence } from "./db.js";
 import { assignNew, owns, dropOwnership, tx } from "./ownership.js";
+import { recordApprovalProof, workflowResolutionValid } from "./approval-proof.js";
 import { TOOL_SCOPES } from "./auth.js";
 import { evaluatePolicies } from "./policies.js";
 
@@ -48,7 +49,6 @@ export const WF_BUDGET = {
   max_agent_runs: 10,
   max_depth: 3, // subworkflows
 };
-const MAX_PARALLEL = 2; // fan-out limitado
 
 /** Escopos efetivos do workflow: derivados no backend das allowed_tools declaradas pelo
  *  operador (TOOL_SCOPES) + workforce:run para delegação. Ferramentas fora da lista não têm
@@ -85,6 +85,12 @@ export function validateGraph(graph) {
     if (!n?.id || typeof n.id !== "string" || !/^[a-zA-Z0-9_-]{1,60}$/.test(n.id))
       errors.push(`node_id_invalid:${n?.id}`);
     if (!NODE_TYPES.has(n?.type)) errors.push(`node_type_invalid:${n?.id}:${n?.type}`);
+    if (
+      n?.type === "approval" &&
+      n.config &&
+      (Object.hasOwn(n.config, "action") || (n.config.kind != null && n.config.kind !== "approval"))
+    )
+      errors.push(`approval_action_hidden:${n.id}`);
   }
   const starts = nodes.filter((n) => n.type === "start");
   const ends = nodes.filter((n) => n.type === "end");
@@ -114,6 +120,21 @@ export function validateGraph(graph) {
   for (const n of nodes)
     if (!seen.has(n.id) && !errors.some((e) => e.startsWith("cycle")))
       errors.push(`unreachable:${n.id}`);
+  // O executor suporta apenas ramos diretos para end; validar o grafo inteiro antes de efeitos.
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  for (const n of nodes) {
+    const outgoing = adj.get(n.id) || [];
+    if (n.type === "condition" || outgoing.length < 2) continue;
+    if (
+      outgoing.some((edge) => {
+        const branch = byId.get(edge.to);
+        if (!branch || branch.type === "end") return false;
+        const next = adj.get(branch.id) || [];
+        return next.length !== 1 || byId.get(next[0].to)?.type !== "end";
+      })
+    )
+      errors.push(`fanout_subgraph_unsupported:${n.id}`);
+  }
   // Condition nodes: toda aresta de saída precisa de when true/false.
   for (const n of nodes.filter((x) => x.type === "condition")) {
     const out = (adj.get(n.id) || []).map((e) => e.when);
@@ -249,13 +270,23 @@ export function publishDefinition(adminId, id) {
 
 export function deleteDefinition(adminId, id) {
   if (!owns(adminId, "wf_definition", id)) return false;
-  const active = db
-    .prepare(
-      "SELECT COUNT(*) AS n FROM wf_runs WHERE definition_id = ? AND status IN ('queued','running','waiting_approval','waiting_dependency')",
-    )
-    .get(id).n;
-  if (active > 0) throw new Error("wf_definition_active_runs");
   tx(() => {
+    const active = db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM wf_runs WHERE definition_id = ? AND status IN ('queued','running','waiting_approval','waiting_dependency')",
+      )
+      .get(id).n;
+    if (active > 0) throw new Error("wf_definition_active_runs");
+    // Preserve the authoritative link even for cancelled runs and malformed legacy JSON.
+    const pending = db
+      .prepare(
+        `SELECT 1 FROM wf_runs r
+      JOIN wf_node_executions n ON n.run_id = r.id
+      JOIN approvals a ON a.id = n.approval_id
+      WHERE r.definition_id = ? AND a.status = 'pending' LIMIT 1`,
+      )
+      .get(id);
+    if (pending) throw new Error("wf_definition_active_runs");
     for (const r of db.prepare("SELECT id FROM wf_runs WHERE definition_id = ?").all(id))
       dropOwnership("wf_run", r.id);
     db.prepare("DELETE FROM wf_definitions WHERE id = ?").run(id);
@@ -346,8 +377,14 @@ function setNodeStatus(nodeId, from, to, extra = {}) {
     sets.push("attempt = ?");
     vals.push(extra.attempt);
   }
+  const claimGuard =
+    from === "pending" && to === "running"
+      ? " AND EXISTS (SELECT 1 FROM wf_runs r WHERE r.id = wf_node_executions.run_id AND r.status = 'running')"
+      : "";
   const r = db
-    .prepare(`UPDATE wf_node_executions SET ${sets.join(", ")} WHERE id = ? AND status = ?`)
+    .prepare(
+      `UPDATE wf_node_executions SET ${sets.join(", ")} WHERE id = ? AND status = ?${claimGuard}`,
+    )
     .run(...vals, nodeId, from);
   return r.changes === 1;
 }
@@ -392,12 +429,12 @@ function conditionTrue(config, outputs) {
 
 /** Cria um approval D9 real (correlation_id = run do workflow) para o nó de aprovação. */
 function createWorkflowApproval(ownerId, nodeExecId, config, correlation) {
-  const { default: noop } = { default: null };
+  // O texto exibido não descreve uma ação executável: nunca encaminhar ações ocultas ao D9.
+  // Revalidar na execução também protege versões publicadas antes desta correção.
+  if (Object.hasOwn(config, "action") || (config.kind != null && config.kind !== "approval"))
+    throw new Error("wf_approval_action_unsupported");
   const id = uid();
-  const action =
-    config.action && typeof config.action === "object"
-      ? config.action
-      : { kind: config.kind || "approval", description: clean(config.description, 500) };
+  const action = { kind: "approval", description: clean(config.description, 500) };
   tx(() => {
     db.prepare(
       "INSERT INTO approvals (id, command, status, created_at) VALUES (?, ?, 'pending', ?)",
@@ -406,6 +443,17 @@ function createWorkflowApproval(ownerId, nodeExecId, config, correlation) {
     db.prepare(
       "INSERT INTO approval_actions (approval_id, action, correlation_id, created_at) VALUES (?,?,?,?)",
     ).run(id, JSON.stringify({ ...action, workflow_node: nodeExecId }), correlation, now());
+    // Prova própria do approval de workflow (v40): vincula nó+ação e sobrevive a restart.
+    // Vincula apenas este nó approval — nunca autoriza run_command (a ação congelada é kind "approval").
+    recordApprovalProof(
+      id,
+      ownerId,
+      clean(config.description || config.command || "aprovação de workflow", 500),
+      JSON.stringify({ ...action, workflow_node: nodeExecId }),
+    );
+    // Publish the approval and its authoritative node link atomically with deletion/cancellation.
+    if (!setNodeStatus(nodeExecId, "running", "waiting_approval", { approvalId: id }))
+      throw new Error("wf_approval_node_not_running");
   });
   audit("wf.approval_requested", {
     admin: ownerId,
@@ -446,6 +494,7 @@ async function executeNode(node, nodeExec, ctx) {
         pending: ctx.pending,
         principal: ctx.principal,
         correlation: ctx.correlation,
+        workflowRunId: run.id,
       });
       return {
         output: {
@@ -546,7 +595,6 @@ async function executeNode(node, nodeExec, ctx) {
     }
     case "approval": {
       const approvalId = createWorkflowApproval(owner, nodeExec.id, config, run.id);
-      setNodeStatus(nodeExec.id, "running", "waiting_approval", { approvalId });
       emit(run.id, "approval_pending", node.id, { approvalId });
       return { waiting: true, waitingKind: "approval" };
     }
@@ -567,14 +615,16 @@ async function executeNode(node, nodeExec, ctx) {
   }
 }
 
-/** Executa uma onda de nós prontos (paralelismo limitado a MAX_PARALLEL). */
+/** Executa os ramos de uma onda até terminar ou bloquear. */
 async function runReadyWave(ctx, readyNodes) {
-  const results = [];
-  for (let i = 0; i < readyNodes.length; i += MAX_PARALLEL) {
-    const wave = readyNodes.slice(i, i + MAX_PARALLEL);
-    results.push(...(await Promise.all(wave.map((n) => executeNodeWithState(ctx, n)))));
+  // Serializar ramos evita múltiplas esperas simultâneas que o tick não conseguiria
+  // representar com um único estado de run. Checkpoints concluídos são reutilizados.
+  for (const node of readyNodes) {
+    const result = await executeNodeWithState(ctx, node);
+    if (result?.waiting || result?.failed || result?.stopped) return { ...result, nodeId: node.id };
+    ctx.outputs.set(node.id, result?.output ?? {});
   }
-  return results;
+  return { done: true };
 }
 
 async function executeNodeWithState(ctx, node) {
@@ -590,14 +640,25 @@ async function executeNodeWithState(ctx, node) {
       .prepare("SELECT * FROM wf_node_executions WHERE run_id = ? AND node_id = ?")
       .get(run.id, node.id);
   }
+  if (exec.status === "skipped" && node.type === "approval")
+    return { failed: true, error: "approval_proof_invalid" };
+  if (exec.status === "completed" && node.type === "approval") {
+    const status = db
+      .prepare("SELECT status FROM approvals WHERE id = ?")
+      .get(exec.approval_id)?.status;
+    if (
+      !["done", "approved"].includes(status) ||
+      !workflowResolutionValid(exec.approval_id, ctx.owner, status, run.id, exec.id)
+    )
+      return { failed: true, error: "approval_proof_invalid" };
+  }
   if (["completed", "skipped"].includes(exec.status))
-    return { done: true, output: exec.output ?? {} };
-  if (
-    !setNodeStatus(exec.id, exec.status === "pending" ? "pending" : "running", "running", {
-      attempt: exec.attempt + 1,
-    })
-  ) {
-    return { waiting: true }; // outro executor cuida (transição falhou)
+    return { done: true, output: parseJson(exec.output_json, {}) };
+  // Apenas pending pode ser adquirido; running pode conter um efeito externo em andamento.
+  if (!setNodeStatus(exec.id, "pending", "running", { attempt: exec.attempt + 1 })) {
+    if (db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run.id)?.status !== "running")
+      return { stopped: true };
+    return { failed: true, error: "wf_node_not_claimable" };
   }
   emit(run.id, "node_started", node.id, { type: node.type, attempt: exec.attempt + 1 });
   try {
@@ -624,12 +685,16 @@ export async function executeWorkflowRun(runId, { depth = 0, agentRunner = null 
   if (depth > WF_BUDGET.max_depth) throw new Error("wf_depth_exceeded");
   const row = db.prepare("SELECT * FROM wf_runs WHERE id = ?").get(runId);
   if (!row) return null;
-  // Retomada: queued (início), waiting_dependency (wait expirado) e running (resumido após
-  // aprovação D9 resolvida pelo tick) — nós concluídos são pulados (checkpoint por nó).
-  if (!["queued", "waiting_dependency", "running"].includes(row.status))
+  // Tanto o início normal quanto recovery precisam vencer o mesmo CAS persistente.
+  if (!setRunStatus(runId, "queued", "running", { started: true }))
     return getWfRun(row.owner_admin_id, runId);
-  if (row.status !== "running" && !setRunStatus(runId, row.status, "running", { started: true }))
-    return getWfRun(row.owner_admin_id, runId);
+  return executeClaimedWorkflowRun(runId, { depth, agentRunner });
+}
+
+// Somente o vencedor do CAS acima ou do CAS transacional do tick pode entrar aqui.
+async function executeClaimedWorkflowRun(runId, { depth = 0, agentRunner = null } = {}) {
+  const row = db.prepare("SELECT * FROM wf_runs WHERE id = ?").get(runId);
+  if (!row || row.status !== "running") return null;
   const version = db
     .prepare("SELECT graph FROM wf_definition_versions WHERE definition_id = ? AND version = ?")
     .get(row.definition_id, row.definition_version);
@@ -640,6 +705,13 @@ export async function executeWorkflowRun(runId, { depth = 0, agentRunner = null 
       errorCode: "wf_definition_missing",
     });
     return;
+  }
+  if (validateGraph(graph).some((error) => error.startsWith("fanout_subgraph_unsupported:"))) {
+    setRunStatus(runId, "running", "failed", {
+      finished: true,
+      errorCode: "wf_fanout_subgraph_unsupported",
+    });
+    return getWfRun(row.owner_admin_id, runId);
   }
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const adj = new Map(graph.nodes.map((n) => [n.id, []]));
@@ -696,6 +768,7 @@ export async function executeWorkflowRun(runId, { depth = 0, agentRunner = null 
         correlation: runId,
       };
       const result = await executeNodeWithState(ctx, node);
+      if (result?.stopped) return getWfRun(row.owner_admin_id, runId);
       if (result?.failed) {
         // Propagação de falha: nó falho interrompe o run (nada executa depois do erro).
         setRunStatus(runId, "running", "failed", {
@@ -731,7 +804,43 @@ export async function executeWorkflowRun(runId, { depth = 0, agentRunner = null 
         const fanout = edges.filter((e) => !e.when || e.when === lastConditionPath);
         if (fanout.length > 1) {
           const wave = fanout.map((e) => nodes.get(e.to)).filter(Boolean);
-          await runReadyWave(ctx, wave);
+          // O executor de ondas não percorre subgrafos: recusá-los evita pular controles.
+          if (
+            wave.some(
+              (n) =>
+                n.type !== "end" &&
+                ((adj.get(n.id) || []).length !== 1 ||
+                  nodes.get(adj.get(n.id)[0].to)?.type !== "end"),
+            )
+          ) {
+            setRunStatus(runId, "running", "failed", {
+              finished: true,
+              errorCode: "wf_fanout_subgraph_unsupported",
+            });
+            return getWfRun(row.owner_admin_id, runId);
+          }
+          const waveResult = await runReadyWave(ctx, wave);
+          if (waveResult.stopped) return getWfRun(row.owner_admin_id, runId);
+          if (waveResult.failed) {
+            if (
+              setRunStatus(runId, "running", "failed", {
+                finished: true,
+                errorCode: String(waveResult.error).slice(0, 60),
+              })
+            )
+              emit(runId, "failed", waveResult.nodeId, {
+                error: String(waveResult.error).slice(0, 60),
+              });
+            return getWfRun(row.owner_admin_id, runId);
+          }
+          if (waveResult.waiting) {
+            setRunStatus(
+              runId,
+              "running",
+              waveResult.waitingKind === "dependency" ? "waiting_dependency" : "waiting_approval",
+            );
+            return getWfRun(row.owner_admin_id, runId);
+          }
           current = "end";
           // Após fan-out, segue para um end (grafo em paralelo termina no primeiro end).
           const endNode = graph.nodes.find((n) => n.type === "end");
@@ -742,6 +851,14 @@ export async function executeWorkflowRun(runId, { depth = 0, agentRunner = null 
       }
       if (current && nodes.get(current)?.type === "end") {
         const endExec = await executeNodeWithState(ctx, nodes.get(current));
+        if (endExec?.stopped) return getWfRun(row.owner_admin_id, runId);
+        if (endExec?.failed) {
+          setRunStatus(runId, "running", "failed", {
+            finished: true,
+            errorCode: String(endExec.error).slice(0, 60),
+          });
+          return getWfRun(row.owner_admin_id, runId);
+        }
         outputs.set(current, endExec?.output ?? {});
         setRunStatus(runId, "running", "completed", { finished: true });
         emit(runId, "completed", current, {});
@@ -816,7 +933,12 @@ export async function startWorkflowRun(
 }
 
 const runRow = (r) =>
-  r && { ...r, budget: parseJson(r.budget_json, {}), usage: parseJson(r.usage_json, {}) };
+  r && {
+    ...r,
+    budget: parseJson(r.budget_json, {}),
+    usage: parseJson(r.usage_json, {}),
+    recovery_attention: r.status === "running" ? "ownership_unverified" : null,
+  };
 
 export function getWfRun(adminId, id) {
   if (!owns(adminId, "wf_run", id)) return null;
@@ -868,46 +990,51 @@ export function cancelWfRun(adminId, id) {
   if (row.status === "unknown") return { error: "wf_reconcile_required" };
   const ts = now();
   tx(() => {
+    const claimed = db
+      .prepare(
+        "UPDATE wf_runs SET status='cancelled', finished_at=?, updated_at=? WHERE id=? AND owner_admin_id=? AND status IN ('queued','running','waiting_approval','waiting_dependency')",
+      )
+      .run(ts, ts, id, adminId).changes;
+    if (!claimed) return;
+    const approvals = db
+      .prepare(
+        `SELECT DISTINCT a.id FROM approvals a
+      JOIN ownership o ON o.resource_type='approval' AND o.resource_id=a.id
+      LEFT JOIN wf_node_executions n ON n.approval_id=a.id
+      LEFT JOIN approval_actions aa ON aa.approval_id=a.id
+      WHERE (n.run_id=? OR aa.correlation_id=?) AND o.owner_admin_id=? AND a.status='pending'`,
+      )
+      .all(id, id, adminId);
+    for (const a of approvals) {
+      if (
+        db
+          .prepare("UPDATE approvals SET status='denied', output=? WHERE id=? AND status='pending'")
+          .run("Workflow cancelado.", a.id).changes
+      )
+        recordEvidence({
+          approvalId: a.id,
+          kind: "approval",
+          state: "denied",
+          verification: "verified",
+          verifiedBy: "workflow_cancel",
+          correlation: id,
+        });
+    }
     db.prepare(
-      "UPDATE wf_node_executions SET status='cancelled', updated_at=? WHERE run_id=? AND status IN ('pending','running','waiting_dependency')",
+      "UPDATE wf_node_executions SET status='cancelled', updated_at=? WHERE run_id=? AND status IN ('pending','running','waiting_dependency','waiting_approval')",
     ).run(ts, id);
-    db.prepare("UPDATE wf_runs SET status='cancelled', finished_at=?, updated_at=? WHERE id=?").run(
-      ts,
-      ts,
-      id,
-    );
   });
   emit(id, "cancelled", null, {});
   audit("wf.run_cancelled", { admin: adminId, ids: [id], correlation: id });
   return { run: getWfRun(adminId, id) };
 }
 
-/** Boot: runs `running` órfãos (processo morreu no meio) → `unknown`. `waiting_dependency`/
- *  `waiting_approval` são estados reais persistidos (wake_at/aprovação) e permanecem;
- *  `queued` não tem incerteza de efeito — retoma a execução. */
+/** Sem lease compartilhado, running pode pertencer a outra instância: não alterá-lo.
+ * Runs queued são reivindicados condicionalmente; estados em espera ficam para o tick. */
 export function recoverWfRuns() {
-  const orphans = db
-    .prepare("SELECT id FROM wf_runs WHERE status = 'running'")
-    .all()
-    .filter((r) => !activeWfRuns.has(r.id));
-  const ts = now();
-  for (const o of orphans) {
-    db.prepare(
-      "UPDATE wf_runs SET status='unknown', error_code='interrupted', updated_at=? WHERE id=?",
-    ).run(ts, o.id);
-    db.prepare(
-      "UPDATE wf_node_executions SET status='unknown', updated_at=? WHERE run_id=? AND status = 'running'",
-    ).run(ts, o.id);
-  }
-  if (orphans.length)
-    audit("wf.runs_interrupted", {
-      count: orphans.length,
-      ids: orphans.slice(0, 50).map((o) => o.id),
-    });
-  // Runs enfileirados: retoma (nada executou — sem risco de replay).
   const queued = db.prepare("SELECT id FROM wf_runs WHERE status = 'queued'").all();
-  for (const q of queued) executeWorkflowRun(q.id).catch(() => {});
-  return orphans.length;
+  for (const q of queued) executeWorkflowRun(q.id, { queuedOnly: true }).catch(() => {});
+  return 0;
 }
 
 /**
@@ -919,6 +1046,8 @@ export function reconcileWfRun(adminId, id) {
   if (!owns(adminId, "wf_run", id)) return { error: "not_found" };
   const run = db.prepare("SELECT * FROM wf_runs WHERE id = ?").get(id);
   if (!run) return { error: "not_found" };
+  if (run.status === "running")
+    return { outcome: "operator_action_required", run: getWfRun(adminId, id) };
   if (run.status !== "unknown") return { error: "wf_reconcile_not_unknown" };
   const ts = now();
   const nodes = db.prepare("SELECT * FROM wf_node_executions WHERE run_id = ?").all(id);
@@ -966,33 +1095,66 @@ export function tickWfRuns({ agentRunner = null } = {}) {
       )
       .all();
     for (const w of waiting) {
-      const ap = db.prepare("SELECT status FROM approvals WHERE id = ?").get(w.approval_id);
-      if (!ap || ap.status === "pending") continue;
-      if (ap.status === "done" || ap.status === "approved") {
-        db.prepare(
-          "UPDATE wf_node_executions SET status='completed', output_json=?, updated_at=? WHERE id=?",
-        ).run(JSON.stringify({ approved: true }), ts, w.node_exec);
-        emit(w.run_id, "approval_resolved", w.node_id, { outcome: "approved" });
-        db.prepare("UPDATE wf_runs SET status='running', updated_at=? WHERE id=?").run(
-          ts,
-          w.run_id,
-        );
-        const run = db.prepare("SELECT * FROM wf_runs WHERE id=?").get(w.run_id);
-        executeWorkflowRun(run.id, { agentRunner }).catch(() => {});
-      } else {
-        db.prepare(
-          "UPDATE wf_node_executions SET status='failed', error_code='approval_rejected', updated_at=? WHERE id=?",
-        ).run(ts, w.node_exec);
-        db.prepare(
-          "UPDATE wf_runs SET status='failed', error_code='approval_rejected', finished_at=?, updated_at=? WHERE id=?",
-        ).run(ts, ts, w.run_id);
-        emit(w.run_id, "approval_resolved", w.node_id, { outcome: "rejected" });
-        audit("wf.run_failed", {
-          admin: runOwner(w.run_id),
-          ids: [w.run_id],
-          status: "approval_rejected",
-        });
-      }
+      const outcome = tx(() => {
+        const live = db
+          .prepare(
+            "SELECT 1 FROM wf_node_executions n JOIN wf_runs r ON r.id=n.run_id WHERE n.id=? AND n.run_id=? AND n.approval_id=? AND n.status='waiting_approval' AND r.status='waiting_approval'",
+          )
+          .get(w.node_exec, w.run_id, w.approval_id);
+        if (!live) return null;
+        const ap = db.prepare("SELECT status FROM approvals WHERE id = ?").get(w.approval_id);
+        if (!ap || ap.status === "pending" || ap.status === "running") return null;
+        if (ap.status === "done" || ap.status === "approved") {
+          // A prova de criação não comprova decisão humana; exigir também prova de resolução vinculada ao run e nó.
+          if (
+            !workflowResolutionValid(
+              w.approval_id,
+              runOwner(w.run_id),
+              ap.status,
+              w.run_id,
+              w.node_exec,
+            )
+          ) {
+            db.prepare(
+              "UPDATE wf_node_executions SET status='failed', error_code='approval_proof_invalid', updated_at=? WHERE id=? AND status='waiting_approval'",
+            ).run(ts, w.node_exec);
+            db.prepare(
+              "UPDATE wf_runs SET status='failed', error_code='approval_proof_invalid', finished_at=?, updated_at=? WHERE id=? AND status='waiting_approval'",
+            ).run(ts, ts, w.run_id);
+            emit(w.run_id, "approval_resolved", w.node_id, { outcome: "unverified" });
+            audit("wf.run_failed", {
+              admin: runOwner(w.run_id),
+              ids: [w.run_id],
+              status: "approval_proof_invalid",
+            });
+            return null;
+          }
+          db.prepare(
+            "UPDATE wf_node_executions SET status='completed', output_json=?, updated_at=? WHERE id=? AND status='waiting_approval'",
+          ).run(JSON.stringify({ approved: true }), ts, w.node_exec);
+          emit(w.run_id, "approval_resolved", w.node_id, { outcome: "approved" });
+          db.prepare(
+            "UPDATE wf_runs SET status='running', updated_at=? WHERE id=? AND status='waiting_approval'",
+          ).run(ts, w.run_id);
+          return "resume";
+        } else {
+          db.prepare(
+            "UPDATE wf_node_executions SET status='failed', error_code='approval_rejected', updated_at=? WHERE id=? AND status='waiting_approval'",
+          ).run(ts, w.node_exec);
+          db.prepare(
+            "UPDATE wf_runs SET status='failed', error_code='approval_rejected', finished_at=?, updated_at=? WHERE id=? AND status='waiting_approval'",
+          ).run(ts, ts, w.run_id);
+          emit(w.run_id, "approval_resolved", w.node_id, { outcome: "rejected" });
+          audit("wf.run_failed", {
+            admin: runOwner(w.run_id),
+            ids: [w.run_id],
+            status: "approval_rejected",
+          });
+        }
+        return null;
+      });
+      if (outcome === "resume")
+        executeClaimedWorkflowRun(w.run_id, { agentRunner }).catch(() => {});
     }
     // Waits expirados: retoma.
     const due = db
@@ -1001,11 +1163,22 @@ export function tickWfRuns({ agentRunner = null } = {}) {
       )
       .all(ts);
     for (const d of due) {
-      db.prepare(
-        "UPDATE wf_node_executions SET status='completed', output_json=?, updated_at=? WHERE id=?",
-      ).run(JSON.stringify({ waited: true }), ts, d.node_exec);
-      db.prepare("UPDATE wf_runs SET status='running', updated_at=? WHERE id=?").run(ts, d.run_id);
-      executeWorkflowRun(d.run_id, { agentRunner }).catch(() => {});
+      const claimed = tx(() => {
+        const run = db
+          .prepare(
+            "UPDATE wf_runs SET status='running', updated_at=? WHERE id=? AND status='waiting_dependency' AND EXISTS (SELECT 1 FROM wf_node_executions WHERE id=? AND run_id=? AND status='waiting_dependency' AND wake_at<=?)",
+          )
+          .run(ts, d.run_id, d.node_exec, d.run_id, ts).changes;
+        if (!run) return false;
+        const node = db
+          .prepare(
+            "UPDATE wf_node_executions SET status='completed', output_json=?, updated_at=? WHERE id=? AND run_id=? AND status='waiting_dependency'",
+          )
+          .run(JSON.stringify({ waited: true }), ts, d.node_exec, d.run_id).changes;
+        if (!node) throw new Error("wf_tick_claim_failed");
+        return true;
+      });
+      if (claimed) executeClaimedWorkflowRun(d.run_id, { agentRunner }).catch(() => {});
     }
     return { resumed: waiting.length + due.length };
   });

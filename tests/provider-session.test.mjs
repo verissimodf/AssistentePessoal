@@ -84,6 +84,7 @@ test("runAgent envia a sessão do Hermes derivada do run", async () => {
       messages: [{ role: "user", content: "oi" }],
       autonomy: "confirm",
       principal: { adminId, role: "admin", scopes: ["*"] },
+      fetchFn: globalThis.fetch,
       runId: "run-sessao-1",
       deadlineMs: 30_000,
     });

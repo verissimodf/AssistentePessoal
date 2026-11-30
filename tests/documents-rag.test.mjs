@@ -102,6 +102,52 @@ function makeSimpleZip(entries) {
   return Buffer.concat([...parts, cdBuf, eocd]);
 }
 
+test("limita expansão PDF por stream e acumulada, sem fallback após limite", () => {
+  const stream = Buffer.from(`(${"a".repeat(128)}) Tj`);
+  const pdf = (streams) =>
+    Buffer.concat([
+      Buffer.from("%PDF-1.4\n"),
+      ...streams.flatMap((s) => [Buffer.from("stream\n"), s, Buffer.from("\nendstream\n")]),
+    ]);
+  const tooLarge = (err) =>
+    err instanceof DocError && err.status === 413 && err.code === "document_too_large";
+  for (const compress of [zlib.deflateSync, zlib.deflateRawSync]) {
+    assert.throws(
+      () => extractPdfText(pdf([compress(stream)]), { maxDecompressedBytes: 64 }),
+      tooLarge,
+    );
+    assert.equal(
+      extractPdfText(pdf([compress(stream)]), { maxDecompressedBytes: stream.length }),
+      "a".repeat(128),
+    );
+  }
+  const small = Buffer.from("(ok) Tj");
+  assert.throws(
+    () =>
+      extractPdfText(pdf([zlib.deflateSync(small), zlib.deflateSync(small)]), {
+        maxDecompressedBytes: small.length * 2 - 1,
+      }),
+    tooLarge,
+  );
+  assert.equal(extractPdfText(pdf([small]), { maxDecompressedBytes: small.length }), "ok");
+});
+
+test("limita expansão DOCX mesmo com tamanho declarado falso e no diretório central", () => {
+  const xml = `<w:p><w:t>${"a".repeat(128)}</w:t></w:p>`;
+  const zip = makeSimpleZip({ "word/document.xml": xml });
+  zip.writeUInt32LE(1, 22); // Não confiar no tamanho não comprimido declarado.
+  const tooLarge = (err) =>
+    err instanceof DocError && err.status === 413 && err.code === "document_too_large";
+  assert.throws(() => extractDocxText(zip, { maxDecompressedBytes: 64 }), tooLarge);
+  assert.equal(
+    extractDocxText(zip, { maxDecompressedBytes: Buffer.byteLength(xml) }),
+    "a".repeat(128),
+  );
+  const centralOnly = Buffer.from(zip);
+  centralOnly[30] = 0x78; // Nome local diferente força leitura pelo diretório central.
+  assert.throws(() => extractDocxText(centralOnly, { maxDecompressedBytes: 64 }), tooLarge);
+});
+
 function makeValidPdf(text) {
   const stream = `BT /F1 12 Tf 72 712 Td (${text.replace(/[()\\]/g, "\\$&")}) Tj ET`;
   const deflated = zlib.deflateSync(Buffer.from(stream));

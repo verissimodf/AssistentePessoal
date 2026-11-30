@@ -6,11 +6,13 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { migrate } from "./migrations.js";
 import { createAuth } from "./auth.js";
+import { ensureMasterKey } from "./secret-crypto.js";
 
 export const DATA_DIR =
   process.env.JARVIS_DATA_DIR || join(dirname(fileURLToPath(import.meta.url)), "..", "data");
+// Validate or create the key before opening SQLite, issuing PRAGMAs or running migrations.
+const keyStatus = ensureMasterKey({ dataDir: DATA_DIR });
 mkdirSync(join(DATA_DIR, "voices"), { recursive: true });
-
 export const db = new DatabaseSync(join(DATA_DIR, "jarvis.db"));
 // WAL + busy_timeout: permite leituras concorrentes (ex.: scripts/CLI) sem "database is locked".
 db.exec("PRAGMA journal_mode = WAL;");
@@ -263,6 +265,7 @@ export function audit(kind, detail) {
     .run(now(), String(kind).slice(0, 80), JSON.stringify(sanitizeAudit(detail)));
   return Number(r.lastInsertRowid); // referência para execution_evidence.audit_id
 }
+if (keyStatus === "created") audit("master_key.created"); // sem material da chave
 
 // Correlação de uma aprovação: a coluna estruturada (v9) é autoritativa quando preenchida; o
 // campo JSON legado é o fallback. Só valores UUID v4 (o contrato, gerado por código confiável)
@@ -385,7 +388,8 @@ export const listApprovals = (adminId, limit = 100) =>
     .prepare(
       `SELECT a.id, a.command, a.status, a.created_at AS createdAt
     FROM approvals a JOIN ownership o ON o.resource_type = 'approval' AND o.resource_id = a.id
-    WHERE o.owner_admin_id = ? ORDER BY a.created_at DESC, a.rowid DESC LIMIT ?`,
+    WHERE o.owner_admin_id = ? AND NOT EXISTS (SELECT 1 FROM approval_hidden h WHERE h.approval_id = a.id)
+    ORDER BY a.created_at DESC, a.rowid DESC LIMIT ?`,
     )
     .all(adminId, limit);
 

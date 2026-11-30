@@ -5,9 +5,11 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 
 const dir = mkdtempSync(join(tmpdir(), "jarvis-studio-"));
 process.env.JARVIS_DATA_DIR = dir;
+process.env.JARVIS_MASTER_KEY = "test-only-master-key-for-fixture";
 process.env.JARVIS_NO_LISTEN = "1";
 // Binário falso multiplataforma: wrapper + script Node que grava o PNG pedido em -o.
 const isWin = process.platform === "win32";
@@ -52,6 +54,57 @@ const waitFor = async (fn, timeoutMs = 8000) => {
     await new Promise((r) => setTimeout(r, 50));
   }
 };
+
+test("rejeição social após restart reconcilia apenas post do owner sem envio", async () => {
+  const { createPendingApproval } = await import("../server/approval-queue.js");
+  const { assignNew } = await import("../server/ownership.js");
+  const post = "restart-social-test";
+  const id = createPendingApproval({
+    ownerId: admin,
+    command: "publicar",
+    action: { kind: "social_publish", postId: post },
+  });
+  const at = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO social_posts (id,owner_admin_id,provider,format,source_kind,source_id,status,approval_id,created_at,updated_at)
+    VALUES (?,?,'instagram','image','studio_asset','test','pending_approval',?,?,?)`,
+  ).run(post, admin, id, at, at);
+  assignNew("social_post", post, admin);
+  const pw = "senha-muito-forte-2";
+  auth.createAdmin(
+    auth.validateSession(auth.login({ username: "studio-admin", password: pw }).sid),
+    { username: "outro-social", password: pw, currentPassword: pw },
+  );
+  const child = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `
+    const {auth} = await import('./server/db.js');
+    const {resolveApproval} = await import('./server/tools.js');
+    const principal = (u) => auth.validateSession(auth.login({ username: u, password: ${JSON.stringify(pw)} }).sid);
+    try { await resolveApproval(${JSON.stringify(id)}, false, principal('outro-social')); process.exit(2); }
+    catch (e) { if (e.status !== 404) throw e; }
+    const result = await resolveApproval(${JSON.stringify(id)}, false, principal('studio-admin'));
+    if (result.status !== 'denied') process.exit(3);
+  `,
+    ],
+    { cwd: process.cwd(), env: process.env, encoding: "utf8" },
+  );
+  assert.equal(child.status, 0, child.stderr);
+  // Remove o admin auxiliar (e suas sessões) para não consumir a cota usada por outros testes.
+  db.prepare(
+    "DELETE FROM sessions WHERE admin_id = (SELECT id FROM admins WHERE username = 'outro-social')",
+  ).run();
+  db.prepare("DELETE FROM admins WHERE username = 'outro-social'").run();
+  const row = db
+    .prepare("SELECT status, approval_id, external_id FROM social_posts WHERE id=?")
+    .get(post);
+  assert.equal(row.status, "draft");
+  assert.equal(row.approval_id, null);
+  assert.equal(row.external_id, null);
+});
 
 test("motor não configurado falha fechado", () => {
   const current = studio.studioStatus();

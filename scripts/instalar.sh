@@ -13,15 +13,15 @@ echo "==========================================================================
 # 1. Validação de Existência do Node.js
 if ! command -v node >/dev/null 2>&1; then
   echo "[ERRO] Node.js não foi detectado no sistema."
-  echo "[ERRO] Por favor, instale o Node.js 22+ utilizando o gerenciador de sua distro ou o NVM."
-  echo "       Exemplo: nvm install 22"
+  echo "[ERRO] Por favor, instale o Node.js 26+ utilizando o gerenciador de sua distro ou o NVM."
+  echo "       Exemplo: nvm install 26"
   exit 1
 fi
 
-# 2. Validação Rígida da Versão do Node.js (Requer v22.13.0+)
+# 2. Validação Rígida da Versão do Node.js (Requer v26+)
 MAJOR=$(node -p 'process.versions.node.split(".")[0]')
-if [ "$MAJOR" -lt 22 ]; then
-  echo "[ERRO] O Jarvis requer o Node.js na versão 22 ou superior."
+if [ "$MAJOR" -lt 26 ]; then
+  echo "[ERRO] O Jarvis requer o Node.js na versão 26 ou superior."
   echo "[ERRO] Sua versão atual detectada é a $(node -v). Por favor, atualize seu ambiente."
   exit 1
 fi

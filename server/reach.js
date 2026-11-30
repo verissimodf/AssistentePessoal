@@ -88,13 +88,15 @@ async function fetchJson(urlStr, { headers = {}, timeoutMs = 15_000 } = {}) {
     },
   });
 
-  if (!res.ok) {
+  if (!(res.status >= 200 && res.status < 300)) {
+    res.cancel?.();
     const err = new Error(`http_${res.status}`);
     err.status = res.status;
     throw err;
   }
 
   const capped = await res.body();
+  if (capped.truncated) throw new Error("response_too_large");
   try {
     return JSON.parse(capped.text);
   } catch {

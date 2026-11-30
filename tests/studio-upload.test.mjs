@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "jarvis-studio-upload-"));
 process.env.JARVIS_DATA_DIR = dir;
+process.env.JARVIS_MASTER_KEY = "test-only-master-key-for-fixture";
 process.env.JARVIS_NO_LISTEN = "1";
 
 const HAS_FFMPEG = spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status === 0;

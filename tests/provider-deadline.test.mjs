@@ -75,6 +75,7 @@ test("provedor que nunca responde não estoura o deadline da execução", async 
       messages: [{ role: "user", content: "oi" }],
       autonomy: "confirm",
       principal,
+      fetchFn: globalThis.fetch,
       deadlineMs: 1200,
     }),
   );
@@ -102,6 +103,7 @@ test("provedor lento mas vivo ainda responde quando há orçamento", async () =>
       messages: [{ role: "user", content: "oi" }],
       autonomy: "confirm",
       principal,
+      fetchFn: globalThis.fetch,
       deadlineMs: 30_000,
     }),
   );
@@ -134,6 +136,7 @@ test("G07: fallback externo sem opt-in duplo é recusado, auditado e não envia 
         messages: [{ role: "user", content: "oi" }],
         autonomy: "confirm",
         principal,
+        fetchFn: globalThis.fetch,
         deadlineMs: 10_000,
         agentOverride: { name: "sem-optin", provider: "ollama" },
       }),

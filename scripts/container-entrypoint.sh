@@ -5,10 +5,14 @@
 set -euo pipefail
 cd /app
 
+# Validação somente de leitura antes de qualquer bootstrap persistente; db.js cria a chave
+# posteriormente, apenas em instalação nova, e conserva a auditoria dessa criação.
+node --input-type=module -e 'import { preflightMasterKey } from "./server/secret-crypto.js"; preflightMasterKey();'
+
 # Store Gigabrain (memória local compartilhada): bootstrap UMA VEZ no volume persistente.
 # gigabrain-codex-setup é standalone (não exige agentes detectados) e idempotente (merge).
-GB_DATA="/app/data/gigabrain"
-if [ -d /app/data ] && [ ! -f "$GB_DATA/config.json" ]; then
+GB_DATA="${JARVIS_DATA_DIR:-/app/data}/gigabrain"
+if [ -d "${JARVIS_DATA_DIR:-/app/data}" ] && [ ! -f "$GB_DATA/config.json" ]; then
   mkdir -p "$GB_DATA"
   echo "assistente-pessoal: bootstrap da memória Gigabrain em $GB_DATA"
   if ! gigabrain-codex-setup --project-root "$GB_DATA" --config "$GB_DATA/config.json" --store-mode global >/dev/null 2>&1; then

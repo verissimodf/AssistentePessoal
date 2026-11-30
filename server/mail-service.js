@@ -42,8 +42,6 @@ export function createMockTransport(seed = {}) {
       body: "Confirme a reuniao.",
     },
   ];
-  const sent = [];
-
   const match = (m, c) => {
     if (c.from && !String(m.from).toLowerCase().includes(c.from.toLowerCase())) return false;
     if (c.subject && !String(m.subject).toLowerCase().includes(c.subject.toLowerCase()))
@@ -68,13 +66,13 @@ export function createMockTransport(seed = {}) {
       const hits = messages.filter((m) => match(m, criteria));
       return { messages: hits.slice(offset, offset + limit), total: hits.length };
     },
-    async send(_account, outgoing) {
-      sent.push(outgoing);
-      return { messageId: `mock-${sent.length}` };
+    async send() {
+      throw Object.assign(new Error("mock transport cannot send mail"), {
+        code: "MAIL_SEND_UNAVAILABLE",
+      });
     },
     // exposed for tests only
     _messages: messages,
-    _sent: sent,
   };
 }
 
@@ -123,8 +121,7 @@ const defaultTransport = () => {
         mailboxId: saved?.mailboxId || process.env.JARVIS_MAILFLARE_MAILBOX_ID,
       };
     }
-    const provider =
-      target === "gmail" ? "google" : target === "outlook" ? "microsoft" : null;
+    const provider = target === "gmail" ? "google" : target === "outlook" ? "microsoft" : null;
     const connected = provider && oauthAccountResolver(adminId, provider);
     return connected ? { ...connected, type: target } : resolveLegacy(adminId, target);
   };

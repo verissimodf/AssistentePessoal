@@ -168,6 +168,7 @@ test("A2 runAgent aplica sampling calibrado em callOpenAI e callAnthropic respei
     );
     await runAgent({
       principal,
+      fetchFn: globalThis.fetch,
       agentOverride: {
         id: "ag-creative",
         name: "Criativo",
@@ -186,6 +187,7 @@ test("A2 runAgent aplica sampling calibrado em callOpenAI e callAnthropic respei
     // 2. OpenAI-compatible COM tools -> teto rígido <= 0.25 mesmo com prompt criativo
     await runAgent({
       principal,
+      fetchFn: globalThis.fetch,
       agentOverride: {
         id: "ag-tools",
         name: "AgenteTools",
@@ -202,6 +204,7 @@ test("A2 runAgent aplica sampling calibrado em callOpenAI e callAnthropic respei
     // 3. Modelo o3-mini -> não envia temperature/top_p
     await runAgent({
       principal,
+      fetchFn: globalThis.fetch,
       agentOverride: {
         id: "ag-o3",
         name: "Reasoning",
@@ -232,6 +235,7 @@ test("A2 runAgent aplica sampling calibrado em callOpenAI e callAnthropic respei
     );
     await runAgent({
       principal,
+      fetchFn: globalThis.fetch,
       agentOverride: {
         id: "ag-ant",
         name: "ClaudeAgent",
