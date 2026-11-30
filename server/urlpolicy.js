@@ -159,6 +159,7 @@ function once(url, { headers, timeoutMs, maxBytes }) {
         status: res.statusCode || 0,
         headers: res.headers,
         body: () => readCapped(res, maxBytes),
+        cancel: () => res.destroy(),
       });
     });
     req.on("timeout", () => req.destroy(new Error("timeout")));
@@ -185,7 +186,10 @@ export async function safeFetch(
     const res = await once(url, { headers, timeoutMs, maxBytes });
     const loc = res.headers?.location;
     if ([301, 302, 303, 307, 308].includes(res.status) && loc) {
-      if (hop >= maxRedirects) throw new Error("too_many_redirects");
+      if (hop >= maxRedirects) {
+        res.cancel();
+        throw new Error("too_many_redirects");
+      }
       await res.body().catch(() => undefined); // drena o corpo do salto
       url = resolveRedirect(url, loc);
       continue;

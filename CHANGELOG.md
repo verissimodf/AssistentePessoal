@@ -2,6 +2,22 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [1.13.0] — 2026-11-29
+
+### Segurança — Provas duráveis de aprovação, cancelamento confiável e bootstrap da chave
+
+- **Node 26**: runtime, imagens próprias (principal, browser, media), Compose, CI e instaladores migrados para Node 26; imagem oficial executando `node --version` → `v26.13.1`.
+- **Prova HMAC durável de criação (v40)**: toda aprovação registra, atomicamente à sua criação, uma prova HMAC (id, owner, comando, ação congelada). Aprovações legadas sem prova permanecem bloqueadas (fail-closed), sem fabricação retroativa.
+- **Prova de resolução humana (v41)**: `workflow_approval_resolutions` grava prova separada vinculando aprovação, owner, decisão, run e nó na mesma transação da decisão; o tick do motor exige ambas as provas antes de retomar um workflow. Adulteração de status no banco (nó `completed`, run aprovado) não retoma execução.
+- **Execução única entre processos**: `startWorkflowRun` e recovery disputam o mesmo CAS persistente `queued → running`; aquisição de nó só aceita `pending → running` (nunca `running → running`). Testes com dois processos e barreiras nas duas ordens.
+- **Cancelamento confiável (D9)**: término do grupo local com espera limitada — sem confirmação de fechamento, resultado `unknown`/`interrupted` sem sobrescrita tardia; claim de nó revalida atomicamente que o run segue `running` (cancelamento vencendo não permite novo efeito); criação de aprovação correlacionada a run cancelado é bloqueada na mesma transação; cancelamento finaliza aprovações pendentes vinculadas com evidência.
+- **Fan-out conservador**: ramos executados sequencialmente; grafos com subgrafos não suportados são recusados na validação/publicação e em versões já publicadas **antes** de qualquer efeito. Mudança de compatibilidade documentada em `docs/workflow-recovery-conservador.md`.
+- **Recovery de boot sem assumir morte do executor**: runs `running` sem titularidade comprovada não são alterados automaticamente; sinal `recovery_attention` e reconciliação `operator_action_required` sem reexecutar efeitos.
+- **Bootstrap da `master.key` fail-closed**: chave validada/criada **antes** de abrir o SQLite ou migrar; criação atômica (staging privado + hard link + fsync de arquivo e diretórios) com lock durável; candidato órfão preservado bloqueia chave substituta; concorrência entre 16 processos gera uma única chave; instalação nova admite apenas sidecars independentes conhecidos. Limitações conhecidas (evento de auditoria pós-crash, protocolo durável completo) documentadas em `tasks/lessons.md`.
+- **Correções de transporte e mídia**: `safeFetch` com contrato e disposal testados, limite de descompressão, redirecionamento limitado, mock de e-mail fail-closed, telemetria automática desativada.
+- **Exclusão lógica de aprovações negadas (v39)**: `approval_hidden` + `DELETE /api/approvals/:id` preservando auditoria, evidência, CSRF e ownership.
+- **Qualidade**: suíte backend 1159/1159, painel 217/217, `tsc` sem novos erros, lint limpo nos arquivos alterados, smoke em container sem rede (`/api/health` 200, schema 41).
+
 ## [1.12.0] — 2026-11-12
 
 ### Feature — Estúdio: imagem para vídeo com WanGP (MVP)

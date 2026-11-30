@@ -1,10 +1,11 @@
 // Engineering Lab CRUD test (Phase 1) - Sequential execution with isolated database
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
+import { randomBytes } from "node:crypto";
 import { migrate } from "../server/migrations.js";
 
 test("engineering CRUD full suite", async () => {
@@ -12,6 +13,10 @@ test("engineering CRUD full suite", async () => {
   const dir = mkdtempSync(join(tmpdir(), "engineering-crud-"));
   process.env.JARVIS_DATA_DIR = dir;
   process.env.JARVIS_NO_LISTEN = "1";
+
+  // Semeia a master.key antes de importar os módulos do servidor: admins são inseridos abaixo
+  // antes do settings.js carregar e, com admin ativo e sem chave, o boot fail-closed recusa.
+  writeFileSync(join(dir, "master.key"), randomBytes(32).toString("hex"), { mode: 0o600 });
 
   // 2. Create database and run migrations
   const db = new DatabaseSync(join(dir, "jarvis.db"));

@@ -75,6 +75,9 @@ const dict = {
     approval_error: "Falhou",
     approval_interrupted: "Interrompido — verifique",
     approval_denied: "Negado",
+    approval_hide: "Remover da lista",
+    approval_hide_confirm:
+      "Remover esta aprovação recusada da lista? A decisão, auditoria e evidências serão preservadas.",
     reasoning: "Raciocínio",
     tools_used: "Ferramentas",
     new_chat: "Nova conversa",
@@ -1162,6 +1165,9 @@ const dict = {
     approval_error: "Failed",
     approval_interrupted: "Interrupted — verify",
     approval_denied: "Denied",
+    approval_hide: "Remove from list",
+    approval_hide_confirm:
+      "Remove this denied approval from the list? The decision, audit and evidence will be preserved.",
     reasoning: "Reasoning",
     tools_used: "Tools",
     new_chat: "New chat",
@@ -2247,6 +2253,9 @@ const dict = {
     approval_error: "Falló",
     approval_interrupted: "Interrumpido — verifique",
     approval_denied: "Rechazado",
+    approval_hide: "Quitar de la lista",
+    approval_hide_confirm:
+      "¿Quitar esta aprobación rechazada de la lista? Se conservarán la decisión, auditoría y evidencias.",
     reasoning: "Razonamiento",
     tools_used: "Herramientas",
     new_chat: "Nueva conversación",

@@ -157,7 +157,6 @@ test("DEMONSTRAÇÃO: KH → agente → política → aprovação D9 → revalid
         type: "approval",
         config: {
           description: "Publicar análise do contrato",
-          action: { kind: "run_command", command: "echo publicar-analise" },
         },
       },
       { id: "end-4", type: "end" },
@@ -212,13 +211,10 @@ test("DEMONSTRAÇÃO: KH → agente → política → aprovação D9 → revalid
     csrf: ana.csrf,
     body: { approve: true },
   });
-  assert.ok([200, 409].includes(resolve.status)); // 409 = já resolvida no fluxo do painel
+  assert.equal(resolve.status, 200);
   const apRow = db.prepare("SELECT status FROM approvals WHERE id=?").get(approvalNode.approval_id);
-  assert.ok(["pending", "done", "approved"].includes(apRow.status));
-  // Garante aprovada e retoma via tick (revalidação de autorização acontece no backend).
-  db.prepare("UPDATE approvals SET status='done' WHERE id=? AND status='pending'").run(
-    approvalNode.approval_id,
-  );
+  assert.equal(apRow.status, "done");
+  // Retoma pelo tick, sem alterar o banco para simular aprovação.
   const { tickWfRuns } = await import("../server/workflow.js");
   tickWfRuns();
   for (
@@ -240,7 +236,8 @@ test("DEMONSTRAÇÃO: KH → agente → política → aprovação D9 → revalid
   const approvalEvidence = db
     .prepare("SELECT COUNT(*) n FROM execution_evidence WHERE approval_id = ?")
     .get(approvalNode.approval_id).n;
-  assert.ok(evidence + approvalEvidence >= 1);
+  assert.equal(approvalEvidence, 0); // aprovação humana não executa ação externa
+  assert.equal(evidence, 0); // este fluxo não executa ferramentas com evidência vinculada ao run
   // Eventos reconstruem a história: created → node_started (kh/agent/approval) → approval_pending → approval_resolved → completed.
   const kinds = runView.events.map((e) => e.kind);
   assert.ok(
@@ -354,4 +351,235 @@ test("segurança: aprovação D9 do workflow não pode ser forjada nem reutiliza
     db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run2.id).status,
     "waiting_approval",
   );
+  // Aprovação legada executável não é confiável, mesmo sem marcador workflow_node no JSON.
+  db.prepare("UPDATE approval_actions SET action=? WHERE approval_id=?").run(
+    JSON.stringify({ kind: "run_command", command: "echo LEGACY_EXECUTED" }),
+    node.approval_id,
+  );
+  const legacy = await req(`/api/approvals/${node.approval_id}`, {
+    method: "POST",
+    cookie: ana.cookie,
+    csrf: ana.csrf,
+    body: { approve: true },
+  });
+  assert.equal(legacy.status, 200);
+  assert.equal((await legacy.json()).status, "denied");
+  const stored = db
+    .prepare("SELECT status, output FROM approvals WHERE id=?")
+    .get(node.approval_id);
+  assert.equal(stored.status, "denied");
+  assert.equal(stored.output, "Ação de workflow não suportada; nada foi executado.");
+  const repeat = await req(`/api/approvals/${node.approval_id}`, {
+    method: "POST",
+    cookie: ana.cookie,
+    csrf: ana.csrf,
+    body: { approve: true },
+  });
+  assert.equal(repeat.status, 409);
+  const deny = await req(`/api/approvals/${node2.approval_id}`, {
+    method: "POST",
+    cookie: ana.cookie,
+    csrf: ana.csrf,
+    body: { approve: false },
+  });
+  assert.equal(deny.status, 200);
+  assert.equal((await deny.json()).status, "denied");
+  await wf.tickWfRuns();
+  assert.equal(db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run.id).status, "failed");
+  assert.equal(db.prepare("SELECT status FROM wf_runs WHERE id=?").get(run2.id).status, "failed");
+});
+
+test("pendência legada de run cancelado impede exclusão até ser negada, inclusive entre owners", async () => {
+  const def = wf.createDefinition(ANA.adminId, {
+    name: "Legado cancelado",
+    graph: {
+      nodes: [
+        { id: "start", type: "start" },
+        { id: "ap", type: "approval" },
+        { id: "end", type: "end" },
+      ],
+      edges: [
+        { from: "start", to: "ap" },
+        { from: "ap", to: "end" },
+      ],
+    },
+  });
+  wf.publishDefinition(ANA.adminId, def.id);
+  const { run } = await wf.startWorkflowRun(ANA.adminId, def.id, { principal: ANA });
+  const id = run.nodes.find((n) => n.node_type === "approval").approval_id;
+  db.prepare("UPDATE approval_actions SET action=? WHERE approval_id=?").run(
+    JSON.stringify({ kind: "run_command", command: "echo LEGACY_EXECUTED" }),
+    id,
+  );
+  // Simula cancelamento legado anterior à finalização automática de approvals.
+  db.prepare("UPDATE wf_runs SET status='cancelled' WHERE id=?").run(run.id);
+  const del = (identity) =>
+    req(`/api/workflows/${def.id}`, {
+      method: "DELETE",
+      cookie: identity.cookie,
+      csrf: identity.csrf,
+    });
+  const approve = (identity) =>
+    req(`/api/approvals/${id}`, {
+      method: "POST",
+      cookie: identity.cookie,
+      csrf: identity.csrf,
+      body: { approve: true },
+    });
+  assert.equal((await del(bia)).status, 400); // existing workflow error mapper wraps not_found
+  assert.equal((await approve(bia)).status, 404);
+  assert.equal((await del(ana)).status, 409);
+  const result = await approve(ana);
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).status, "denied");
+  const stored = db.prepare("SELECT status, output FROM approvals WHERE id=?").get(id);
+  assert.equal(stored.status, "denied");
+  assert.equal(stored.output, "Ação de workflow não suportada; nada foi executado.");
+  assert.equal(
+    db.prepare("SELECT COUNT(*) n FROM execution_evidence WHERE approval_id=?").get(id).n,
+    0,
+  );
+  assert.equal((await del(ana)).status, 200);
+  assert.equal((await approve(ana)).status, 409);
+});
+
+test("approval recente de tool correlacionada ao run executa uma vez e respeita owner", async () => {
+  const owner = auth.validateSession(bia.cookie.split("=")[1]);
+  const def = wf.createDefinition(owner.adminId, {
+    name: "Correlação tool",
+    graph: {
+      nodes: [
+        { id: "start", type: "start" },
+        { id: "end", type: "end" },
+      ],
+      edges: [{ from: "start", to: "end" }],
+    },
+  });
+  wf.publishDefinition(owner.adminId, def.id);
+  const { run } = await wf.startWorkflowRun(owner.adminId, def.id, { principal: owner });
+  const { callTool } = await import("../server/tools.js");
+  const ctx = { autonomy: "confirm", pending: [], principal: owner, correlation: run.id };
+  const output = await callTool("run_command", { command: "echo workflow_tool" }, ctx);
+  assert.ok(ctx.pending[0], output);
+  const id = ctx.pending[0].id;
+  const approve = (identity) =>
+    req(`/api/approvals/${id}`, {
+      method: "POST",
+      cookie: identity.cookie,
+      csrf: identity.csrf,
+      body: { approve: true },
+    });
+  assert.equal((await approve(ana)).status, 404);
+  const result = await approve(bia);
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).output.trim(), "workflow_tool");
+  assert.equal((await approve(bia)).status, 409);
+});
+
+test("aprovação executável correlacionada a run cancelado não é reivindicada", async () => {
+  const owner = auth.validateSession(bia.cookie.split("=")[1]);
+  const def = wf.createDefinition(owner.adminId, {
+    name: "Correlação cancelada",
+    graph: {
+      nodes: [
+        { id: "s", type: "start" },
+        { id: "e", type: "end" },
+      ],
+      edges: [{ from: "s", to: "e" }],
+    },
+  });
+  wf.publishDefinition(owner.adminId, def.id);
+  const { run } = await wf.startWorkflowRun(owner.adminId, def.id, { principal: owner });
+  const { callTool } = await import("../server/tools.js");
+  const ctx = { autonomy: "confirm", pending: [], principal: owner, correlation: run.id };
+  await callTool("run_command", { command: "echo no_execution" }, ctx);
+  assert.ok(ctx.pending[0]);
+  db.prepare("UPDATE wf_runs SET status='cancelled' WHERE id=?").run(run.id);
+  const result = await req(`/api/approvals/${ctx.pending[0].id}`, {
+    method: "POST",
+    cookie: bia.cookie,
+    csrf: bia.csrf,
+    body: { approve: true },
+  });
+  assert.equal(result.status, 409);
+  assert.equal(
+    db.prepare("SELECT status FROM approvals WHERE id=?").get(ctx.pending[0].id).status,
+    "pending",
+  );
+});
+
+test("aprovações legadas órfãs ou com vínculo perdido nunca executam", async () => {
+  for (const scenario of [
+    "deleted",
+    "lost-link",
+    "marker-only",
+    "marker-null",
+    "orphan-no-action",
+    "orphan-invalid",
+    "orphan-no-marker",
+  ]) {
+    const def = wf.createDefinition(ANA.adminId, {
+      name: `Legado ${scenario}`,
+      graph: {
+        nodes: [
+          { id: "start", type: "start" },
+          { id: "ap", type: "approval" },
+          { id: "end", type: "end" },
+        ],
+        edges: [
+          { from: "start", to: "ap" },
+          { from: "ap", to: "end" },
+        ],
+      },
+    });
+    wf.publishDefinition(ANA.adminId, def.id);
+    const { run } = await wf.startWorkflowRun(ANA.adminId, def.id, { principal: ANA });
+    const node = run.nodes.find((n) => n.node_type === "approval");
+    const action = { kind: "run_command", command: "echo LEGACY_EXECUTED" };
+    if (scenario !== "lost-link" && !scenario.startsWith("orphan-"))
+      action.workflow_node = scenario === "marker-null" ? null : node.id;
+    db.prepare("UPDATE approvals SET command=? WHERE id=?").run(
+      "echo LEGACY_EXECUTED",
+      node.approval_id,
+    );
+    if (scenario === "orphan-no-action")
+      db.prepare("DELETE FROM approval_actions WHERE approval_id=?").run(node.approval_id);
+    else
+      db.prepare("UPDATE approval_actions SET action=?, correlation_id=? WHERE approval_id=?").run(
+        scenario === "orphan-invalid" ? "{" : JSON.stringify(action),
+        scenario.startsWith("orphan-") ? null : run.id,
+        node.approval_id,
+      );
+    // Reproduz banco legado, anterior à finalização automática no cancelamento.
+    db.prepare("UPDATE wf_runs SET status='cancelled' WHERE id=?").run(run.id);
+    if (scenario === "deleted" || scenario.startsWith("orphan-")) {
+      // Simula exclusão antiga diretamente no banco temporário, anterior ao bloqueio atual.
+      db.prepare("DELETE FROM wf_runs WHERE id=?").run(run.id);
+    } else {
+      db.prepare("UPDATE wf_node_executions SET approval_id=NULL WHERE id=?").run(node.id);
+      if (scenario.startsWith("marker"))
+        db.prepare("UPDATE approval_actions SET correlation_id=NULL WHERE approval_id=?").run(
+          node.approval_id,
+        );
+    }
+    const result = await req(`/api/approvals/${node.approval_id}`, {
+      method: "POST",
+      cookie: ana.cookie,
+      csrf: ana.csrf,
+      body: { approve: true },
+    });
+    assert.equal(result.status, 200, scenario);
+    assert.equal((await result.json()).status, "denied", scenario);
+    const stored = db
+      .prepare("SELECT status, output FROM approvals WHERE id=?")
+      .get(node.approval_id);
+    assert.equal(stored.output, "Ação de workflow não suportada; nada foi executado.", scenario);
+    assert.equal(
+      db
+        .prepare("SELECT COUNT(*) n FROM execution_evidence WHERE approval_id=?")
+        .get(node.approval_id).n,
+      0,
+      scenario,
+    );
+  }
 });

@@ -28,16 +28,11 @@ let hasCriticalFailure = false;
 // 1. Runtime & Plataforma
 console.log(`${BOLD}1. Runtime Node.js & Plataforma:${RESET}`);
 const nodeVer = process.version;
-const [vMajor, vMinor, vPatch] = nodeVer
-  .replace(/^v/, "")
-  .split(".")
-  .map((n) => parseInt(n, 10));
-const isNode22234 =
-  vMajor > 22 || (vMajor === 22 && (vMinor > 23 || (vMinor === 23 && vPatch >= 4)));
-if (isNode22234) {
-  pass(`Node.js ${nodeVer} (atende ao requisito de segurança >= 22.23.4 com node:sqlite nativo)`);
+const vMajor = Number.parseInt(nodeVer.slice(1).split(".")[0], 10);
+if (vMajor >= 26) {
+  pass(`Node.js ${nodeVer} (atende ao requisito >= 26 com node:sqlite nativo)`);
 } else {
-  fail(`Node.js ${nodeVer} incompatível. Requisito mínimo elevado para Node.js >= 22.23.4`);
+  fail(`Node.js ${nodeVer} incompatível. Requisito mínimo: Node.js >= 26`);
   hasCriticalFailure = true;
 }
 info(`Plataforma OS: ${os.type()} ${os.release()} (${os.arch()})`);

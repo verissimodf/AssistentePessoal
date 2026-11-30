@@ -192,7 +192,7 @@ escopo. O CSRF é obrigatório em toda mutação com cookie.
 
 ## 8. Deploy e rollback
 
-- Build multi-stage (`Dockerfile`), runtime `node:22.22-bookworm-slim`, `tini`, usuário 1000.
+- Build multi-stage (`Dockerfile`), runtime `node:26.13.1-bookworm-slim`, `tini`, usuário 1000.
 - Metadados de build vêm de `BUILD_VERSION`/`BUILD_COMMIT`/`BUILD_COMMIT_STATUS`/
   `SCHEMA_VERSION`; o processo não infere commit do branch.
 - Compose ativo: `docker-compose.yml` (serviço `assistente`), imagem `assistente-pessoal:<sha>`.

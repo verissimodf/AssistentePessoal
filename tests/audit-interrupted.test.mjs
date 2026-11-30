@@ -12,6 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 const CORR = "77777777-8888-4999-9aaa-bbbbbbbbbbbb";
 const dir = mkdtempSync(join(tmpdir(), "jarvis-interrupt-"));
 process.env.JARVIS_DATA_DIR = dir;
+process.env.JARVIS_MASTER_KEY = "test-only-master-key-for-fixture";
 process.env.JARVIS_NO_LISTEN = "1";
 
 // Pré-semeia tabelas mínimas (db.js roda CREATE TABLE IF NOT EXISTS + migrações no import).

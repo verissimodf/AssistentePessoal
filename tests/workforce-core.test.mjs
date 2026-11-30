@@ -9,6 +9,9 @@ import { join } from "node:path";
 process.env.JARVIS_DATA_DIR = mkdtempSync(join(tmpdir(), "jarvis-wf-core-"));
 process.env.JARVIS_NO_LISTEN = "1";
 const { db } = await import("../server/db.js");
+// Fixture espelha o boot do servidor: chave mestra (settings.js) antes de criar admin — com admin
+// e sem chave o arranque fail-closed recusa (master_key_missing).
+await import("../server/settings.js");
 const { createAuth } = await import("../server/auth.js");
 const auth = createAuth(db, { dataDir: process.env.JARVIS_DATA_DIR });
 auth.setupFirstAdmin({

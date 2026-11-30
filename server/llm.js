@@ -5,6 +5,7 @@ import { db, agents, uid, audit } from "./db.js";
 import { ownedIds, owns } from "./ownership.js";
 import { neutralizePromptData } from "./text-normalize.js";
 import { createSpan, sanitizeErrorMessage } from "./telemetry.js";
+import { providerFetch } from "./provider-transport.js";
 
 /**
  * Sanitiza saída de ferramenta para prevenir injeção de prompt estrutural.
@@ -205,7 +206,11 @@ const CATALOG_TTL_MS = 60_000;
 export async function assertModelAvailable(
   cfg = {},
   model = "",
-  { fetchFn = (...a) => globalThis.fetch(...a), probeCatalog = true, now = Date.now } = {},
+  {
+    fetchFn = (url, options) => providerFetch(url, options, cfg.baseUrl),
+    probeCatalog = true,
+    now = Date.now,
+  } = {},
 ) {
   if (!probeCatalog || !model || !cfg?.baseUrl) return;
   const key = cfg.baseUrl;
@@ -254,6 +259,7 @@ async function callOpenAI(
   signal,
   extraHeaders = {},
   sampling = null,
+  fetchFn = (url, options) => providerFetch(url, options, cfg.baseUrl),
 ) {
   // stream: false explícito — gateways compatíveis com OpenAI (ex.: Omniroute) podem responder
   // em text/event-stream por padrão, e aí o r.json() abaixo quebra com
@@ -266,7 +272,7 @@ async function callOpenAI(
   if (sampling && typeof sampling.temperature === "number") body.temperature = sampling.temperature;
   if (sampling && typeof sampling.top_p === "number") body.top_p = sampling.top_p;
   if (tools.length) body.tools = tools.map((t) => ({ type: "function", function: t }));
-  const r = await fetch(`${cfg.baseUrl}/chat/completions`, {
+  const r = await fetchFn(`${cfg.baseUrl}/chat/completions`, {
     signal,
     method: "POST",
     headers: {
@@ -277,7 +283,7 @@ async function callOpenAI(
     body: JSON.stringify(body),
   }).catch((e) => {
     throw new Error(
-      `Não consegui conectar ao provedor "${cfg.id}" em ${cfg.baseUrl} (${e.cause?.code || e.message}). Verifique se ele está rodando ou ajuste em Configurações.`,
+      `Não consegui conectar ao provedor "${cfg.id}" (${e.cause?.code || e.message}). Verifique se ele está rodando ou ajuste em Configurações.`,
     );
   });
   if (!r.ok) {
@@ -302,7 +308,16 @@ async function callOpenAI(
   };
 }
 
-async function callAnthropic(cfg, model, system, messages, tools, signal, sampling = null) {
+async function callAnthropic(
+  cfg,
+  model,
+  system,
+  messages,
+  tools,
+  signal,
+  sampling = null,
+  fetchFn = (url, options) => providerFetch(url, options, cfg.baseUrl),
+) {
   const body = { model, max_tokens: 4096, system, messages, thinking: undefined };
   // Claude 4+ rejeita requisições com `temperature` e `top_p` simultâneos ou com `thinking` ativo.
   if (sampling && typeof sampling.temperature === "number" && !body.thinking) {
@@ -314,7 +329,7 @@ async function callAnthropic(cfg, model, system, messages, tools, signal, sampli
       description: t.description,
       input_schema: t.parameters,
     }));
-  const r = await fetch(`${cfg.baseUrl}/v1/messages`, {
+  const r = await fetchFn(`${cfg.baseUrl}/v1/messages`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -385,18 +400,29 @@ async function callSingleProviderWithTelemetry({
   isFallback = false,
   spanName = "jarvis.llm.call",
   probeCatalog = true,
+  fetchFn,
 }) {
   const provIsAnthropic = provId === "anthropic";
   const callStart = Date.now();
   try {
-    if (!provIsAnthropic && probeCatalog) await assertModelAvailable(provCfg, provModel);
+    if (!provIsAnthropic && probeCatalog)
+      await assertModelAvailable(provCfg, provModel, fetchFn ? { fetchFn } : {});
     const extraHeaders = providerHeaders(provId, correlation);
     const { out, telemetryAttrs } = await createSpan(
       spanName,
       async (span) => {
         try {
           const response = provIsAnthropic
-            ? await callAnthropic(provCfg, provModel, system, messages, tools, signal, sampling)
+            ? await callAnthropic(
+                provCfg,
+                provModel,
+                system,
+                messages,
+                tools,
+                signal,
+                sampling,
+                fetchFn,
+              )
             : await callOpenAI(
                 provCfg,
                 provModel,
@@ -406,6 +432,7 @@ async function callSingleProviderWithTelemetry({
                 signal,
                 extraHeaders,
                 sampling,
+                fetchFn,
               );
           const latencyMs = Date.now() - callStart;
           const attrs = {
@@ -544,6 +571,7 @@ export async function runAgent({
   deadlineMs = RUN_DEFAULT_DEADLINE_MS,
   maxToolCalls = RUN_DEFAULT_MAX_TOOL_CALLS,
   onProgress = null,
+  fetchFn,
 }) {
   if (!principal)
     throw new Error("runAgent requires a principal (identity responsible for this run)");
@@ -722,6 +750,7 @@ export async function runAgent({
           taskProfile,
           subProfile: routeDecision.subProfile,
           isFallback: i > 0,
+          fetchFn,
         });
 
         if (i > 0) {
@@ -821,17 +850,16 @@ export async function runAgent({
 }
 
 // ---------- embeddings for semantic memory (Ollama → OpenAI → none) ----------
-export async function embed(
-  text,
-  adminId = null,
-  { fetchFn = (...a) => globalThis.fetch(...a) } = {},
-) {
+export async function embed(text, adminId = null, { fetchFn = null } = {}) {
   const s = getSettings(adminId);
   if (s.providers?.ollama?.enabled) {
     try {
-      const base = providerConfig("ollama", adminId).baseUrl.replace(/\/v1$/, "");
+      const configuredBase = providerConfig("ollama", adminId).baseUrl;
+      const base = configuredBase.replace(/\/v1$/, "");
       // O modelo de EMBEDDINGS é dedicado e independente do modelo de chat (P2-B).
-      const r = await fetchFn(`${base}/api/embed`, {
+      const r = await (
+        fetchFn || ((url, options) => providerFetch(url, options, base, configuredBase))
+      )(`${base}/api/embed`, {
         method: "POST",
         body: JSON.stringify({
           model: s.providers.ollama.embedModel || "nomic-embed-text",
@@ -847,7 +875,9 @@ export async function embed(
   }
   if (s.providers?.openai?.enabled && s.providers.openai.apiKey) {
     try {
-      const r = await fetchFn("https://api.openai.com/v1/embeddings", {
+      const r = await (
+        fetchFn || ((url, options) => providerFetch(url, options, "https://api.openai.com/v1"))
+      )("https://api.openai.com/v1/embeddings", {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -883,9 +913,11 @@ export const TEST_PROVIDER_TIMEOUT_MS = 45_000;
 export async function testProvider(
   id,
   adminId,
-  { fetchFn = (...a) => globalThis.fetch(...a), timeoutMs = TEST_PROVIDER_TIMEOUT_MS } = {},
+  { fetchFn = null, timeoutMs = TEST_PROVIDER_TIMEOUT_MS } = {},
 ) {
   const cfg = providerConfig(id, adminId);
+  fetchFn ||= (url, options) =>
+    providerFetch(url, options, id === "elevenlabs" ? "https://api.elevenlabs.io" : cfg.baseUrl);
   const signal = AbortSignal.timeout(timeoutMs);
   const startedAt = Date.now();
   try {

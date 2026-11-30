@@ -12,10 +12,15 @@ import {
   kvSet,
   DATA_DIR,
   approvalCorrelation,
-  insertApprovalAction,
   recordEvidence,
 } from "./db.js";
 import { getSettings } from "./settings.js";
+import { createPendingApproval, isFreshApproval, forgetFreshApproval } from "./approval-queue.js";
+import {
+  approvalProofValid,
+  workflowApprovalBinding,
+  recordWorkflowResolution,
+} from "./approval-proof.js";
 import { decide } from "./hostpolicy.js";
 import { neutralizePromptData } from "./text-normalize.js";
 import { can, isVerifiedAdmin, TOOL_SCOPES, AuthError } from "./auth.js";
@@ -431,7 +436,7 @@ export function sanitizeDocumentSnippet(text) {
  * `state` ∈ "completed" (exit 0) | "failed" (exit ≠ 0) | "error" (spawn falhou) |
  * "timeout" | "overflow" (saída acima do teto → processo morto). `output` mantém o texto de antes.
  */
-export const runShell = (command, timeout = 60000) =>
+export const runShell = (command, timeout = 60000, signal) =>
   new Promise((resolve) => {
     const startedAt = new Date().toISOString();
     const child = spawn(command, {
@@ -444,9 +449,43 @@ export const runShell = (command, timeout = 60000) =>
       size = 0,
       done = false,
       timedOut = false,
-      overflow = false;
+      overflow = false,
+      cancelled = false,
+      terminationTimer;
+    let termination = null;
     const killTree = () => {
-      if (child.pid && process.platform !== "win32") {
+      if (termination) return;
+      if (child.pid && process.platform === "win32") {
+        termination = new Promise((resolveKill) => {
+          const killer = spawn(
+            join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"),
+            ["/pid", String(child.pid), "/t", "/f"],
+            {
+              windowsHide: true,
+              stdio: "ignore",
+            },
+          );
+          const timer = setTimeout(() => killer.kill(), 5000);
+          killer.once("error", () => {
+            clearTimeout(timer);
+            resolveKill(false);
+          });
+          killer.once("close", (code) => {
+            clearTimeout(timer);
+            resolveKill(code === 0);
+          });
+        });
+        termination.then((ok) => {
+          if (!ok) {
+            try {
+              child.kill("SIGKILL");
+            } catch {
+              /* best effort */
+            }
+            finish("error", null, "\n[erro] falha ao encerrar árvore de processos");
+          }
+        });
+      } else if (child.pid) {
         try {
           process.kill(-child.pid, "SIGKILL");
         } catch {
@@ -458,6 +497,26 @@ export const runShell = (command, timeout = 60000) =>
       } catch {
         /* já encerrado */
       }
+      // Espera limitada pelo fechamento: sem confirmação (ex.: descendente fora do grupo
+      // segurando pipes herdados), o resultado é `unknown` e nunca sobrescrito depois.
+      if (!terminationTimer)
+        terminationTimer = setTimeout(
+          () => {
+            finish(
+              "unknown",
+              null,
+              "\n[encerramento não confirmado; processos podem continuar em execução]",
+            );
+            child.stdout?.destroy();
+            child.stderr?.destroy();
+            child.unref();
+          },
+          process.platform === "win32" ? 6000 : 1000,
+        );
+    };
+    const abort = () => {
+      cancelled = true;
+      killTree();
     };
     const timer = setTimeout(() => {
       timedOut = true;
@@ -467,17 +526,21 @@ export const runShell = (command, timeout = 60000) =>
       if (done) return;
       done = true;
       clearTimeout(timer);
+      clearTimeout(terminationTimer);
+      signal?.removeEventListener("abort", abort);
       resolve({
         output: `${out}${errOut ? `\n[stderr] ${errOut}` : ""}${extra}`.trim().slice(0, 8000),
         exitCode: Number.isInteger(exitCode) ? exitCode : null,
         timedOut,
-        cancelled: false,
+        cancelled,
         overflow,
         startedAt,
-        finishedAt: new Date().toISOString(),
+        finishedAt: state === "unknown" ? null : new Date().toISOString(),
         state,
       });
     };
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
     const collect = (chunk) => {
       size += chunk.length;
       if (size > MAX_SHELL_OUTPUT) {
@@ -493,8 +556,21 @@ export const runShell = (command, timeout = 60000) =>
     child.stderr?.on("data", (c) => {
       errOut += collect(c);
     });
-    child.on("error", (e) => finish("error", null, `\n[erro] ${e.message}`));
-    child.on("close", (code) => {
+    let spawnError;
+    child.on("error", (e) => {
+      spawnError = e;
+    });
+    child.on("close", async (code) => {
+      if (spawnError) return finish("error", null, `\n[erro] ${spawnError.message}`);
+      if (termination && !(await termination)) {
+        return finish("error", null, "\n[erro] falha ao encerrar árvore de processos");
+      }
+      if (cancelled)
+        return finish(
+          "cancelled",
+          null,
+          "\n[execução interrompida; efeitos anteriores podem persistir]",
+        );
       if (overflow) return finish("overflow", null);
       if (timedOut)
         return finish("timeout", null, `\n[erro] tempo limite excedido (${timeout} ms)`);
@@ -1197,8 +1273,7 @@ export async function recall(query, limit = 6, ownerId) {
  * The row is claimed by one conditional UPDATE (pending → running), so a single approval can
  * never authorize two operations, and the payload is frozen at request time.
  */
-function queueApproval(entry, ownerId, correlation = null) {
-  const id = uid();
+function queueApproval(entry, ownerId, correlation = null, workflowRunId = null) {
   const command = typeof entry === "string" ? entry : String(entry.command ?? "");
   const action =
     typeof entry === "string"
@@ -1207,14 +1282,7 @@ function queueApproval(entry, ownerId, correlation = null) {
           ...protectBrowserAction(entry.action ?? { kind: "run_command", command }),
           ...(correlation ? { correlation } : {}),
         };
-  tx(() => {
-    db.prepare(
-      "INSERT INTO approvals (id, command, status, created_at) VALUES (?, ?, 'pending', ?)",
-    ).run(id, command, now());
-    if (action) insertApprovalAction(id, action, correlation);
-    assignNew("approval", id, ownerId);
-  });
-  return id;
+  return createPendingApproval({ ownerId, command, action, correlation, workflowRunId });
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -1476,6 +1544,7 @@ export async function callTool(name, input, ctx) {
           { command: input.command, action: { kind: "run_command", command: input.command } },
           adminId,
           ctxCorrelation(ctx),
+          ctx.workflowRunId ?? null,
         );
         audit("run_command(requested)", {
           approvalId: id,
@@ -1515,6 +1584,7 @@ export async function callTool(name, input, ctx) {
         { command, action: { kind: "cli_agent", command } },
         adminId,
         ctxCorrelation(ctx),
+        ctx.workflowRunId ?? null,
       );
       audit("cli_agent(requested)", {
         agent: input.agent,
@@ -1545,6 +1615,7 @@ export async function callTool(name, input, ctx) {
         },
         adminId,
         ctxCorrelation(ctx),
+        ctx.workflowRunId ?? null,
       );
       audit("send_message(requested)", {
         approvalId: id,
@@ -1664,6 +1735,7 @@ export async function callTool(name, input, ctx) {
         },
         adminId,
         ctxCorrelation(ctx),
+        ctx.workflowRunId ?? null,
       );
       audit("agentmail_send(requested)", {
         approvalId: id,
@@ -1790,6 +1862,7 @@ export async function callTool(name, input, ctx) {
         },
         adminId,
         ctxCorrelation(ctx),
+        ctx.workflowRunId ?? null,
       );
       audit("openhands_task(requested)", {
         approvalId: id,
@@ -1832,6 +1905,7 @@ export async function callTool(name, input, ctx) {
         },
         adminId,
         ctxCorrelation(ctx),
+        ctx.workflowRunId ?? null,
       );
       audit("rea_analyze(requested)", {
         approvalId: id,
@@ -1872,6 +1946,7 @@ export async function callTool(name, input, ctx) {
         },
         adminId,
         ctxCorrelation(ctx),
+        ctx.workflowRunId ?? null,
       );
       audit("browser_action(requested)", {
         approvalId: id,
@@ -2291,6 +2366,7 @@ export async function callTool(name, input, ctx) {
         },
         adminId,
         ctxCorrelation(ctx),
+        ctx.workflowRunId ?? null,
       );
       markPostPending(adminId, post.id, approvalId, fingerprint);
       return `Publicação de ${post.provider} aguardando APROVAÇÃO HUMANA (approval ${approvalId}). Nada foi enviado ainda.`;
@@ -2584,9 +2660,61 @@ const evidenceAuditFields = (ev, executionId) => ({
  * concurrent requests can never both execute. A crash after "running" leaves the row "interrupted"
  * at next start (db.js) — never re-executed. Foreign, legacy and unknown ids → 404.
  */
+const runningApprovals = new Map();
+
+export async function cancelApproval(id, principal) {
+  const adminId = principal?.adminId || null;
+  if (!isVerifiedAdmin(principal) || !owns(adminId, "approval", id))
+    throw new AuthError(404, "not_found");
+  const active = runningApprovals.get(id);
+  if (!active) throw new AuthError(409, "not_running");
+  const output = active.local
+    ? `Interrupção local solicitada; efeitos anteriores podem persistir.${process.platform === "win32" ? " No Windows, processos descendentes podem continuar em execução." : " Processos que escaparam do grupo podem continuar em execução."} Verifique antes de repetir.`
+    : "Solicitação registrada, mas a operação externa pode continuar em execução e seus efeitos podem persistir. Verifique no destino antes de repetir.";
+  const changed = db
+    .prepare(
+      "UPDATE approvals SET status = 'interrupted', output = ? WHERE id = ? AND status = 'running'",
+    )
+    .run(output, id).changes;
+  if (!changed) throw new AuthError(409, "already_resolved");
+  active.cancelOutput = output;
+  active.controller.abort();
+  const executionId = uid();
+  const ev = { state: "unknown", exitCode: null, verification: "unknown", verifiedBy: "none" };
+  const auditId = audit("approval(cancel_requested)", {
+    approvalId: id,
+    status: "unknown",
+    principal: who(principal),
+    ...evidenceAuditFields(ev, executionId),
+  });
+  recordEvidence({
+    id: executionId,
+    approvalId: id,
+    kind: active.kind,
+    inputHash: active.inputHash,
+    correlation: active.correlation,
+    auditId,
+    ...ev,
+  });
+  if (active.local) {
+    await active.finished;
+    return {
+      status: "interrupted",
+      outcome: "unknown",
+      output: db.prepare("SELECT output FROM approvals WHERE id = ?").get(id)?.output || output,
+    };
+  }
+  return { status: "interrupted", outcome: "unknown", output };
+}
+
 export async function resolveApproval(id, approve, principal, review = {}) {
   const adminId = principal?.adminId || null;
+  // A posse define 404 e não vaza existência a terceiros. Principais sem origem verificada
+  // (nem sessão emitida por validateSession, nem token de serviço registrado) são forjados:
+  // 404 também. O poder de admin é reexigido nos portões que o precisam (ex.: browser write).
   if (!owns(adminId, "approval", id)) throw new AuthError(404, "not_found");
+  if (!principal || (principal.type !== "service" && !principal.sessionHash))
+    throw new AuthError(404, "not_found");
   const row = db.prepare("SELECT command FROM approvals WHERE id = ?").get(id);
   if (!row) throw new AuthError(404, "not_found");
 
@@ -2594,7 +2722,30 @@ export async function resolveApproval(id, approve, principal, review = {}) {
   // trata-se de um comando de shell — o formato anterior continua válido.
   const action = approvalAction(id);
   const kind = action?.kind || "run_command";
-  if (approve && isBrowserWrite(action)) {
+  // Marcadores legados só restringem: nunca conferem autoridade para executar ou aprovar.
+  // O nó pode ter sido apagado por cascade antes da proteção de exclusão existir.
+  const linkedWorkflow = !!db
+    .prepare("SELECT 1 FROM wf_node_executions WHERE approval_id = ? LIMIT 1")
+    .get(id);
+  const marker = action != null && Object.hasOwn(action, "workflow_node");
+  const correlationColumn = db
+    .prepare("SELECT correlation_id FROM approval_actions WHERE approval_id = ?")
+    .get(id)?.correlation_id;
+  const correlatedWorkflow =
+    !!correlationColumn &&
+    !!db.prepare("SELECT 1 FROM wf_runs WHERE id = ? LIMIT 1").get(correlationColumn);
+  const storedAction =
+    db.prepare("SELECT action FROM approval_actions WHERE approval_id = ?").get(id)?.action ?? null;
+  // Prova durável (v40): sobrevive a restart; legados sem prova continuam bloqueados via fresh map.
+  const provenFresh =
+    (isFreshApproval(id, adminId, row.command, storedAction) ||
+      approvalProofValid(id, adminId, row.command, storedAction)) &&
+    (storedAction === null || (action && typeof action === "object" && !Array.isArray(action)));
+  const unsafeWorkflowAction =
+    (linkedWorkflow && kind !== "approval") ||
+    (!linkedWorkflow && (marker || (!provenFresh && correlatedWorkflow))) ||
+    (!linkedWorkflow && !provenFresh);
+  if (approve && !unsafeWorkflowAction && isBrowserWrite(action)) {
     if (!isVerifiedAdmin(principal) || !can(principal, "web:write"))
       throw new AuthError(403, "forbidden");
     if (review.confirmWrite !== true || review.fingerprint !== action.fingerprint)
@@ -2607,50 +2758,118 @@ export async function resolveApproval(id, approve, principal, review = {}) {
   const s = getSettings(adminId);
 
   // Cada tipo tem o seu portão, reavaliado no momento da aprovação (config pode ter mudado).
-  const gate =
-    kind === "run_command" || kind === "cli_agent"
-      ? s.host?.enabled
-        ? null
-        : "host_disabled"
-      : kind === "openhands_task"
-        ? s.integrations?.openhands?.enabled
+  const gate = unsafeWorkflowAction
+    ? "workflow_action_unsupported"
+    : kind === "approval"
+      ? null
+      : kind === "run_command" || kind === "cli_agent"
+        ? s.host?.enabled
           ? null
-          : "integration_disabled"
-        : kind === "rea_analyze"
-          ? s.integrations?.rea?.enabled
+          : "host_disabled"
+        : kind === "openhands_task"
+          ? s.integrations?.openhands?.enabled
             ? null
             : "integration_disabled"
-          : kind === "send_message"
-            ? describeSend(adminId, action.channel, action.text).ok
+          : kind === "rea_analyze"
+            ? s.integrations?.rea?.enabled
               ? null
-              : "channel_disabled"
-            : kind === "agentmail_send"
-              ? describeAgentMailSend(adminId, {
-                  to: action?.to,
-                  subject: action?.subject,
-                  text: action?.text,
-                }).ok
+              : "integration_disabled"
+            : kind === "send_message"
+              ? describeSend(adminId, action.channel, action.text).ok
                 ? null
-                : "integration_disabled"
-              : kind === "browser_action"
-                ? s.integrations?.browser?.enabled &&
-                  (!action?.params?.url ||
-                    browserHostAllowed(
-                      action.params.url,
-                      s.integrations.browser.allowedHosts || [],
-                    ))
+                : "channel_disabled"
+              : kind === "agentmail_send"
+                ? describeAgentMailSend(adminId, {
+                    to: action?.to,
+                    subject: action?.subject,
+                    text: action?.text,
+                  }).ok
                   ? null
                   : "integration_disabled"
-                : kind === "social_publish"
-                  ? // A conexão/estado do post é revalidada dentro de publishSocialPost; aqui
-                    // não há configuração local que possa "abrir" a publicação.
-                    null
-                  : "unknown_action";
+                : kind === "browser_action"
+                  ? s.integrations?.browser?.enabled &&
+                    (!action?.params?.url ||
+                      browserHostAllowed(
+                        action.params.url,
+                        s.integrations.browser.allowedHosts || [],
+                      ))
+                    ? null
+                    : "integration_disabled"
+                  : kind === "social_publish"
+                    ? // A conexão/estado do post é revalidada dentro de publishSocialPost; aqui
+                      // não há configuração local que possa "abrir" a publicação.
+                      null
+                    : "unknown_action";
   const next = !approve || gate ? "denied" : "running";
-  const claimed = db
-    .prepare("UPDATE approvals SET status = ? WHERE id = ? AND status = 'pending'")
-    .run(next, id).changes;
+  // Claim atômico com revalidação: dentro de BEGIN IMMEDIATE reconfere comando, ação congelada,
+  // owner e prova HMAC antes do UPDATE condicional — adulteração entre leitura e claim não passa.
+  // Negação não exige prova (é sempre segura); só a transição para "running" executa.
+  const needsProof = approve && !gate;
+  const workflowDecision = linkedWorkflow && kind === "approval" && !gate;
+  const claimed = workflowDecision
+    ? tx(() => {
+        const cur = db
+          .prepare("SELECT command FROM approvals WHERE id = ? AND status = 'pending'")
+          .get(id);
+        const currentAction =
+          db.prepare("SELECT action FROM approval_actions WHERE approval_id = ?").get(id)?.action ??
+          null;
+        const binding = workflowApprovalBinding(id, adminId);
+        if (!cur) return 0;
+        const valid =
+          cur.command === row.command &&
+          currentAction === storedAction &&
+          binding &&
+          approvalProofValid(id, adminId, cur.command, currentAction);
+        if (!valid && approve) return 0;
+        const status = approve ? "done" : "denied";
+        const changed = db
+          .prepare(
+            "UPDATE approvals SET status = ?, output = ? WHERE id = ? AND status = 'pending'",
+          )
+          .run(status, approve ? "Aprovado pelo usuário." : "Negado pelo usuário.", id).changes;
+        if (changed && valid) recordWorkflowResolution(id, adminId, status, binding);
+        return changed;
+      })
+    : needsProof
+      ? tx(() => {
+          const cur = db
+            .prepare("SELECT command FROM approvals WHERE id = ? AND status = 'pending'")
+            .get(id);
+          if (!cur || cur.command !== row.command) return 0;
+          const currentApprovalAction = db
+            .prepare("SELECT action, correlation_id FROM approval_actions WHERE approval_id = ?")
+            .get(id);
+          const curAction = currentApprovalAction?.action ?? null;
+          if (
+            curAction !== storedAction ||
+            (currentApprovalAction?.correlation_id ?? null) !== (correlationColumn ?? null)
+          )
+            return 0;
+          const workflow =
+            correlationColumn &&
+            db
+              .prepare("SELECT owner_admin_id, status FROM wf_runs WHERE id = ?")
+              .get(correlationColumn);
+          if (workflow && (workflow.owner_admin_id !== adminId || workflow.status === "cancelled"))
+            return 0;
+          const curOwner =
+            db
+              .prepare(
+                "SELECT owner_admin_id FROM ownership WHERE resource_type = 'approval' AND resource_id = ?",
+              )
+              .get(id)?.owner_admin_id ?? null;
+          if (curOwner !== adminId) return 0;
+          if (!approvalProofValid(id, curOwner, cur.command, curAction)) return 0; // fresh nunca substitui a prova durável
+          return db
+            .prepare("UPDATE approvals SET status = ? WHERE id = ? AND status = 'pending'")
+            .run(next, id).changes;
+        })
+      : db
+          .prepare("UPDATE approvals SET status = ? WHERE id = ? AND status = 'pending'")
+          .run(next, id).changes;
   if (!claimed) throw new AuthError(409, "already_resolved"); // consumida uma única vez
+  forgetFreshApproval(id);
   if (!approve) {
     if (kind === "social_publish") cancelPendingPost(adminId, action.postId, id);
     audit(`${kind}(denied)`, {
@@ -2664,13 +2883,15 @@ export async function resolveApproval(id, approve, principal, review = {}) {
   }
   if (gate) {
     const msg =
-      gate === "host_disabled"
-        ? "Ações no host estão desabilitadas; comando não executado."
-        : gate === "integration_disabled"
-          ? "Integração desabilitada; nada foi enviado."
-          : gate === "channel_disabled"
-            ? "Canal desabilitado ou alterado desde a aprovação; nada foi enviado."
-            : "Ação desconhecida; nada foi executado.";
+      gate === "workflow_action_unsupported"
+        ? "Ação de workflow não suportada; nada foi executado."
+        : gate === "host_disabled"
+          ? "Ações no host estão desabilitadas; comando não executado."
+          : gate === "integration_disabled"
+            ? "Integração desabilitada; nada foi enviado."
+            : gate === "channel_disabled"
+              ? "Canal desabilitado ou alterado desde a aprovação; nada foi enviado."
+              : "Ação desconhecida; nada foi executado.";
     db.prepare("UPDATE approvals SET output = ? WHERE id = ?").run(msg, id);
     audit(`${kind}(denied)`, {
       approvalId: id,
@@ -2681,6 +2902,20 @@ export async function resolveApproval(id, approve, principal, review = {}) {
       ...corrAction,
     });
     return { output: msg, status: "denied" };
+  }
+  if (kind === "approval") {
+    const output = "Aprovado pelo usuário.";
+    db.prepare(
+      "UPDATE approvals SET status = 'done', output = ? WHERE id = ? AND status = 'running'",
+    ).run(output, id);
+    audit("approval(approved)", {
+      approvalId: id,
+      kind,
+      status: "approved",
+      principal: who(principal),
+      ...corrAction,
+    });
+    return { output, status: "done" };
   }
   audit(`${kind}(approved)`, {
     approvalId: id,
@@ -2697,6 +2932,19 @@ export async function resolveApproval(id, approve, principal, review = {}) {
     ...corrAction,
   });
   const inputHash = evidenceInputHash(kind, action, row);
+  const controller = new AbortController();
+  let finishRunning;
+  const finished = new Promise((resolve) => {
+    finishRunning = resolve;
+  });
+  runningApprovals.set(id, {
+    controller,
+    finished,
+    kind,
+    inputHash,
+    correlation,
+    local: kind === "run_command" || kind === "cli_agent",
+  });
   try {
     let result;
     if (kind === "openhands_task")
@@ -2722,17 +2970,27 @@ export async function resolveApproval(id, approve, principal, review = {}) {
           state: "failed",
         };
       }
-    } else result = await runShell(action?.command || row.command);
+    } else result = await runShell(action?.command || row.command, 60000, controller.signal);
+    if (controller.signal.aborted) {
+      const active = runningApprovals.get(id);
+      let output = active.cancelOutput;
+      if (active.local) {
+        const partial = resultText(result).slice(0, Math.max(0, 2000 - output.length - 18));
+        if (partial) output += `\nSaída parcial:\n${partial}`;
+        db.prepare(
+          "UPDATE approvals SET output = ? WHERE id = ? AND status = 'interrupted' AND output = ?",
+        ).run(output, id, active.cancelOutput);
+      }
+      return { status: "interrupted", outcome: "unknown", output };
+    }
     const text = resultText(result);
-    db.prepare("UPDATE approvals SET status = 'done', output = ? WHERE id = ?").run(text, id);
     const outcome = classifyOutcome(kind, result);
     const ev = evidenceFor(kind, result, outcome);
     const executionId = uid();
     if (outcome === "denied") {
-      db.prepare("UPDATE approvals SET status = 'denied', output = ? WHERE id = ?").run(
-        text.slice(0, 2000),
-        id,
-      );
+      db.prepare(
+        "UPDATE approvals SET status = 'denied', output = ? WHERE id = ? AND status = 'running'",
+      ).run(text.slice(0, 2000), id);
       const auditId = audit(`${kind}(denied)`, {
         approvalId: id,
         kind,
@@ -2754,10 +3012,9 @@ export async function resolveApproval(id, approve, principal, review = {}) {
       return { output: text, status: "denied" };
     }
     if (outcome === "failed") {
-      db.prepare("UPDATE approvals SET status = 'error', output = ? WHERE id = ?").run(
-        text.slice(0, 2000),
-        id,
-      );
+      db.prepare(
+        "UPDATE approvals SET status = 'error', output = ? WHERE id = ? AND status = 'running'",
+      ).run(text.slice(0, 2000), id);
       const auditId = audit(`${kind}(error)`, {
         approvalId: id,
         kind,
@@ -2778,10 +3035,9 @@ export async function resolveApproval(id, approve, principal, review = {}) {
       return { output: "Falha ao executar a ação aprovada.", status: "error" };
     }
     if (outcome === "unknown") {
-      db.prepare("UPDATE approvals SET status = 'interrupted', output = ? WHERE id = ?").run(
-        text.slice(0, 2000),
-        id,
-      );
+      db.prepare(
+        "UPDATE approvals SET status = 'interrupted', output = ? WHERE id = ? AND status = 'running'",
+      ).run(text.slice(0, 2000), id);
       const auditId = audit(`${kind}(unknown)`, {
         approvalId: id,
         kind,
@@ -2806,6 +3062,9 @@ export async function resolveApproval(id, approve, principal, review = {}) {
         status: "interrupted",
       };
     }
+    db.prepare(
+      "UPDATE approvals SET status = 'done', output = ? WHERE id = ? AND status = 'running'",
+    ).run(text, id);
     const auditId = audit(`${kind}(done)`, {
       approvalId: id,
       kind,
@@ -2825,6 +3084,12 @@ export async function resolveApproval(id, approve, principal, review = {}) {
     });
     return { output: text, status: "done", reaEvidence: result?.reaEvidence };
   } catch (e) {
+    if (controller.signal.aborted)
+      return {
+        status: "interrupted",
+        outcome: "unknown",
+        output: runningApprovals.get(id).cancelOutput,
+      };
     // Resultado incerto quando a causa pode ser rede/tempo limite: o efeito externo PODE ter
     // ocorrido. Registra "unknown" (verificar no destino), nunca reexecuta e nunca apresenta
     // erro como certeza. Caso contrário, falha confirmada.
@@ -2835,10 +3100,9 @@ export async function resolveApproval(id, approve, principal, review = {}) {
       ["ECONNRESET", "ETIMEDOUT", "ECONNREFUSED"].includes(e?.code || e?.cause?.code);
     const executionId = uid();
     if (uncertain) {
-      db.prepare("UPDATE approvals SET status = 'interrupted', output = ? WHERE id = ?").run(
-        message.slice(0, 2000),
-        id,
-      );
+      db.prepare(
+        "UPDATE approvals SET status = 'interrupted', output = ? WHERE id = ? AND status = 'running'",
+      ).run(message.slice(0, 2000), id);
       const ev = {
         state: "unknown",
         exitCode: null,
@@ -2869,10 +3133,9 @@ export async function resolveApproval(id, approve, principal, review = {}) {
         status: "interrupted",
       };
     }
-    db.prepare("UPDATE approvals SET status = 'error', output = ? WHERE id = ?").run(
-      message.slice(0, 2000),
-      id,
-    );
+    db.prepare(
+      "UPDATE approvals SET status = 'error', output = ? WHERE id = ? AND status = 'running'",
+    ).run(message.slice(0, 2000), id);
     const ev = {
       state: "failed",
       exitCode: null,
@@ -2897,5 +3160,8 @@ export async function resolveApproval(id, approve, principal, review = {}) {
       ...ev,
     });
     return { output: "Falha ao executar a ação aprovada.", status: "error" };
+  } finally {
+    runningApprovals.delete(id);
+    finishRunning();
   }
 }

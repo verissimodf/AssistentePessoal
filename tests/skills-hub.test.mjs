@@ -336,6 +336,7 @@ test("resiliência multi-provider: runAgent realiza fallback transparente e audi
     const res = await runAgent({
       messages: [{ role: "user", content: "Olá Jarvis" }],
       principal,
+      fetchFn: globalThis.fetch,
       maxSteps: 2,
       // G07: fallback externo exige opt-in duplo (agente + provedor de destino).
       agentOverride: { name: "fallback-test", provider: "ollama", allowFallback: true },

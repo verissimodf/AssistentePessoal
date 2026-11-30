@@ -434,6 +434,23 @@ export function ChatPage() {
     }
   };
 
+  const hideDenied = async (id: string) => {
+    if (!window.confirm(t("approval_hide_confirm"))) return;
+    try {
+      await api(`/api/approvals/${encodeURIComponent(id)}`, { method: "DELETE" });
+      setMsgs((messages) =>
+        messages.map((message) => ({
+          ...message,
+          meta: message.meta
+            ? { ...message.meta, pending: message.meta.pending?.filter((p) => p.id !== id) }
+            : message.meta,
+        })),
+      );
+    } catch (e) {
+      toast.error(String((e as Error).message));
+    }
+  };
+
   const applyBrowserDecision = (
     result: { output: string; status?: string },
     i: number,
@@ -733,6 +750,11 @@ export function ChatPage() {
                       >
                         {t(`approval_${p.status}` as TKey)}
                       </span>
+                      {p.status === "denied" && (
+                        <Button size="sm" variant="outline" onClick={() => hideDenied(p.id)}>
+                          {t("approval_hide")}
+                        </Button>
+                      )}
                     </div>
                   ),
                 )}

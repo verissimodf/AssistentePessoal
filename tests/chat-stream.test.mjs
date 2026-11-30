@@ -120,7 +120,10 @@ const stream = async (s, body) => {
 
 const getConv = (s, id) => req(`/api/conversations/${id}`, { s });
 
+let providerFixture;
 before(async () => {
+  const { startProviderFixture } = await import("./provider-fixture.mjs");
+  providerFixture = await startProviderFixture((...args) => globalThis.fetch(...args));
   server = createApp();
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -128,12 +131,15 @@ before(async () => {
   SA = await login("ana", PW);
   adminA = SA.id;
   updateSettings(
-    { providers: { ollama: { enabled: false, model: "stub-model" } } },
+    {
+      providers: { ollama: { enabled: false, model: "stub-model", baseUrl: providerFixture.base } },
+    },
     { adminId: adminA },
   );
 });
 after(async () => {
   await new Promise((r) => server.close(r));
+  await providerFixture.close();
 });
 
 // ---------- rota /api/chat/stream ----------

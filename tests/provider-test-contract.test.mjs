@@ -57,7 +57,7 @@ test("ok=true só quando a completion responde de fato", async () => {
       text: async () => '{"choices":[{"message":{"content":"ok"}}]}',
     }),
   });
-  const r = await testProvider("ollama", adminId);
+  const r = await testProvider("ollama", adminId, { fetchFn: globalThis.fetch });
   assert.equal(r.ok, true);
   assert.match(r.detail, /chat/i);
 });
@@ -77,7 +77,7 @@ test("listar modelos não basta: /chat/completions com erro reprova o teste", as
       text: async () => "upstream indisponível",
     }),
   });
-  const r = await testProvider("hermes", adminId);
+  const r = await testProvider("hermes", adminId, { fetchFn: globalThis.fetch });
   assert.equal(r.ok, false, "provedor que lista modelos e falha no chat não pode passar");
   assert.match(r.detail, /503/);
 });
@@ -91,7 +91,7 @@ test("resposta 200 sem 'choices' também reprova", async () => {
       text: async () => '{"object":"list"}',
     }),
   });
-  const r = await testProvider("headroom", adminId);
+  const r = await testProvider("headroom", adminId, { fetchFn: globalThis.fetch });
   assert.equal(r.ok, false);
   assert.match(r.detail, /inesperada/i);
 });
@@ -112,7 +112,7 @@ test("não envia max_tokens (evita loop de continuação em provedores de agente
       };
     },
   });
-  const r = await testProvider("hermes", adminId);
+  const r = await testProvider("hermes", adminId, { fetchFn: globalThis.fetch });
   assert.equal(r.ok, true);
   assert.equal(corpo.max_tokens, undefined, "não deve limitar a saída do provedor");
   assert.equal(corpo.stream, false);
@@ -133,9 +133,9 @@ test("o teste usa sessão própria (não herda a fila de um turno em andamento)"
       };
     },
   });
-  await testProvider("hermes", adminId);
-  await testProvider("hermes", adminId);
-  await testProvider("ollama", adminId);
+  await testProvider("hermes", adminId, { fetchFn: globalThis.fetch });
+  await testProvider("hermes", adminId, { fetchFn: globalThis.fetch });
+  await testProvider("ollama", adminId, { fetchFn: globalThis.fetch });
   assert.match(String(vistos[0]["x-hermes-session-id"]), /^jarvis-[a-z0-9-]+$/i);
   assert.notEqual(
     vistos[0]["x-hermes-session-id"],
@@ -169,7 +169,7 @@ test("provedor que nunca responde respeita o limite de tempo", async () => {
   let r;
   try {
     r = await Promise.race([
-      testProvider("hermes", adminId, { timeoutMs: 400 }),
+      testProvider("hermes", adminId, { timeoutMs: 400, fetchFn: globalThis.fetch }),
       new Promise((res) => setTimeout(() => res({ ok: null, detail: "sem timeout" }), 5000)),
     ]);
   } finally {

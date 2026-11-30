@@ -13,6 +13,10 @@ delete process.env.CRAWL4AI_URL;
 delete process.env.CRAWL4AI_API_TOKEN;
 
 const { db } = await import("../server/db.js");
+// A chave mestra nasce no boot (settings.js) antes de qualquer admin existir — a ordem do fixture
+// precisa espelhar o servidor, senão a proteção fail-closed recusa uma "instalação" com admin e
+// sem chave (master_key_missing).
+await import("../server/settings.js");
 const { createAuth } = await import("../server/auth.js");
 const auth = createAuth(db, { dataDir: process.env.JARVIS_DATA_DIR });
 auth.setupFirstAdmin({

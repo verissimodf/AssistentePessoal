@@ -10,11 +10,13 @@
 
 ## 1. Pré-requisitos e Dependências
 
-| Plataforma | Instruções de Instalação do Node.js (>=22.13 LTS) e IA Offline |
+| Plataforma | Instruções de Instalação do Node.js (>=26) e IA Offline |
 |---|---|
-| **Windows 10/11** | `winget install -e --id OpenJS.NodeJS.LTS`<br>*(Opcional)* IA Offline: `winget install Ollama.Ollama` |
-| **Ubuntu / Debian** | `curl -fsSL https://deb.nodesource.com/setup_22.x \| sudo -E bash - && sudo apt install -y nodejs`<br>*(Opcional)* IA Offline: `curl -fsSL https://ollama.com/install.sh \| sh` |
-| **CentOS / RHEL / Fedora** | `sudo dnf module install -y nodejs:22` (ou via NodeSource rpm)<br>*(Opcional)* IA Offline: `curl -fsSL https://ollama.com/install.sh \| sh` |
+| **Windows 10/11** | Instale o Node.js 26 ou superior pelo [site oficial](https://nodejs.org/en/download).<br>*(Opcional)* IA Offline: `winget install Ollama.Ollama` |
+| **Ubuntu / Debian** | Instale o Node.js 26 ou superior seguindo as instruções para Linux no [site oficial](https://nodejs.org/en/download).<br>*(Opcional)* IA Offline: `curl -fsSL https://ollama.com/install.sh \| sh` |
+| **CentOS / RHEL / Fedora** | Instale o Node.js 26 ou superior seguindo as instruções para Linux no [site oficial](https://nodejs.org/en/download).<br>*(Opcional)* IA Offline: `curl -fsSL https://ollama.com/install.sh \| sh` |
+
+Confirme a instalação com `node --version`. As imagens Docker usam Node.js 26.13.1; a instalação manual aceita qualquer versão >=26. Não suponha que o pacote LTS ou o módulo padrão da distribuição já atenda a esse requisito.
 
 ---
 
