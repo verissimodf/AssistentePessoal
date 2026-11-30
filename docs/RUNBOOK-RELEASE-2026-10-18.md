@@ -4,16 +4,18 @@
 > **A seção abaixo é a vigente.** As seções seguintes são registro histórico de releases
 > anteriores (1.10.0, 1.8.1, P0.3) e não devem ser usadas como estado atual.
 
-## Release atual — 1.12.0 (schema 38)
+## Release 1.13.0 (schema 41)
+
+O hotfix 1.13.1 está em preparação e ainda não foi publicado nem implantado.
 
 | Item | Valor |
 | --- | --- |
-| Versão | `1.12.0` (`package.json`, raiz e `server/`) |
-| Esquema | `38` (`PRAGMA user_version`) — migrações **v29–v38** |
-| Branch de release | `main` (tag anotada `v1.12.0`) |
-| Imagem | `assistente-pessoal:1.12.0` (rollback disponível em `1.9.2`) |
-| Build args | `BUILD_VERSION`, `BUILD_COMMIT`, `BUILD_COMMIT_STATUS`, `SCHEMA_VERSION`, `BUILD_TIME`, `RELEASE_BUILD=1` |
-| Runtime | Node.js `22-bookworm-slim` (`engines: node >= 22.23.4`) |
+| Versão publicada | `1.13.0` |
+| Esquema | `41` (`PRAGMA user_version`) — migrações **v39–v41** adicionadas nesta linha (v39 `approval_hidden`, v40 `approval_proofs`, v41 `workflow_approval_resolutions`) |
+| Branch de release | `main` (tag anotada `v1.13.0`) |
+| Imagem implantada | `assistente-pessoal:1.13.0`; rollback para `1.12.1` requer avaliar a restauração do banco pré-migração e as gravações posteriores |
+| Variáveis Compose | `BUILD_VERSION`, `BUILD_COMMIT`, `BUILD_COMMIT_STATUS`, `SCHEMA_VERSION`, `BUILD_TIME`, `RELEASE_BUILD` e `IMAGE_TAG` |
+| Runtime | Node.js `26` (`engines: node >= 26`; imagem oficial executando `v26.13.1`) |
 | Compose | `docker-compose.yml`, serviço `assistente`, sem `ports:` (ingresso só pelo `nginx-app`) |
 | CI | `.github/workflows/ci.yml` — gitleaks, testes (ubuntu + windows), container e fluxo autenticado |
 
@@ -23,7 +25,7 @@
 | --- | --- | --- |
 | Docker Engine | `29.x` (validado em 29.1.3) | socket em `/var/run/docker.sock` |
 | Docker Compose | `v2.40+` (validado em 2.40.3) | `docker compose` (plugin) |
-| Node.js (dev/testes) | `22.13+` | `node:sqlite` é nativo; não há dependência nativa compilada |
+| Node.js (dev/testes) | `26+` | `node:sqlite` é nativo; não há dependência nativa compilada |
 | CPU / RAM | 2 vCPU / 2 GB para o serviço | o host atual tem 61 GB; perfis opcionais consomem mais |
 | Disco | ~3 GB para a imagem + banco/WAL/backups | banco cresce com documentos e memórias |
 | Rede Docker | `CNC_APP_PROD_01` (externa) | criada fora do compose |
@@ -32,7 +34,7 @@
 
 ### Dependências de runtime
 
-- **Obrigatórias**: Node 22.22 (imagem), SQLite via `node:sqlite`, `tini` como PID 1.
+- **Obrigatórias**: Node 26 (imagem), SQLite via `node:sqlite`, `tini` como PID 1.
 - **Perfis opcionais do compose**: `stt` (whisper.cpp), `browser` (Playwright 1.64.1 + egress proxy),
   `computer-use` (at-spi2/pyautogui), `monitoring` (Prometheus 2.52 + Grafana 10.4).
 - **Serviços externos usados pelo assistente**: `ollama-llm`, `headroom` (proxy LLM),
@@ -86,31 +88,27 @@ docker compose -f docker-compose.yml up -d --no-build
 
 ```bash
 docker ps --filter name=assistente-pessoal          # healthy
-curl -s http://192.168.2.40:7777/api/health         # version, commit, schemaVersion=32
+curl -s http://192.168.2.40:7777/api/health         # version, commit, schemaVersion=41
 curl -s https://jarvis.laytech.com.br/api/health    # mesmo JSON pelo Cloudflare + nginx
 curl -s -o /dev/null -w '%{http_code}\n' https://jarvis.laytech.com.br/
 curl -s -o /dev/null -w '%{http_code}\n' https://jarvis.laytech.com.br/projeto
 curl -s -o /dev/null -w '%{http_code}\n' https://jarvis.laytech.com.br/custos
 ```
 
-- [ ] `/api/health` com `schemaVersion` = `schemaVersionBuild` = 32
+- [ ] `/api/health` com `schemaVersion` = `schemaVersionBuild` = 41
 - [ ] painel, `/projeto`, `/custos` e `/research` em 200 e sem erro de console
 - [ ] `/research`: criar → planejar → executar (o detalhe abre sem “This page didn't load”)
 - [ ] CSP presente no painel e na API; cookie de sessão conforme `JARVIS_COOKIE_SECURE`
 - [ ] `docker logs` sem `error`/`fatal`; telemetria iniciada
-- [ ] migração aplicada (v29–v32) e `kv`/`memories`/`audit` preservados
+- [ ] migrações pendentes até v41 aplicadas e dados preservados, com integridade e chaves verificadas
 
 ### Rollback
 
-```bash
-# volta à imagem anterior sem tocar no banco (migrações v29–v32 são aditivas)
-sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=1.9.2/' .env
-docker compose -f docker-compose.yml up -d --no-build
-```
-
-Se for necessário restaurar dados, use o backup criado antes do deploy em
-`data/backups/` (o runner de migração também grava um backup verificado). **Nunca** edite uma
-migração já publicada.
+Não volte apenas a imagem presumindo compatibilidade com o schema 41. Siga
+[`RECUPERACAO.md`](RECUPERACAO.md): identifique e pare os escritores, preserve banco e WAL/SHM
+atuais, ensaie a restauração do backup e chave correspondentes com uma imagem compatível e avalie
+as gravações posteriores que seriam perdidas. Um ensaio isolado usou a imagem `1.12.1` com um
+backup v38. **Nunca** edite uma migração já publicada.
 
 ### Operação e segurança
 
