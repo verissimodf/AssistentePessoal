@@ -4,7 +4,7 @@
 |---|---|---|
 | Indicador “Modo demonstração” | serviço local parado | rode `scripts/jarvis`; teste `http://127.0.0.1:7777/api/health` |
 | “Modo demonstração” mesmo com o serviço no ar | painel aberto pelo **IP da máquina** (ex.: `http://192.168.4.121:8080`). O serviço só confia em origens `localhost`/`127.0.0.1`, devolve 403 e o painel cai no modo demonstração | abra `http://localhost:8080`. Para usar o IP de propósito, veja “Acesso por outro computador” em [IMPLANTACAO.md](IMPLANTACAO.md) |
-| `node:sqlite` não encontrado | Node antigo | instale Node 22.13+ |
+| `node:sqlite` não encontrado | Node antigo | instale Node 26+ |
 | “origin not allowed” | painel aberto por outro endereço | adicione-o em `JARVIS_ALLOWED_ORIGINS` |
 | Erro `ECONNREFUSED` em `localhost:11434` ao conversar | o **agente** continua apontando para o Ollama. Ligar outro provedor em Configurações não troca o provedor do agente | **Agentes** → agente ativo (estrela) → mude **Provedor** e **Modelo** |
 | `is not valid JSON` com `data: {...}` no começo | o provedor respondeu em `text/event-stream` (SSE). Corrigido no `server/llm.js`, que agora envia `stream: false` | atualize o projeto; se mantiver uma versão antiga, acrescente `stream: false` ao corpo em `callOpenAI` |
