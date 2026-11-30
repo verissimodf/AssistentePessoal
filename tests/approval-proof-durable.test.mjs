@@ -129,6 +129,34 @@ test("só o owner resolve; cross-owner é 404", async () => {
   await assert.doesNotReject(() => resolveApproval(id, false, principal));
 });
 
+test("resolve exige sessão humana ativa e owner, inclusive para negar", async () => {
+  const id = createPendingApproval({ ownerId: principal.adminId, command: "echo guard-ok" });
+  const revokedLogin = auth.login({ username: "ana", password: pw });
+  const revoked = auth.validateSession(revokedLogin.sid);
+  auth.revokeSession(revokedLogin.sid);
+  const token = auth.createServiceToken(principal, { name: "approval-test", scopes: ["chat"] });
+  const service = auth.validateServiceToken(token.token);
+  assert.ok(service, "token de serviço criado e validado");
+  assert.equal(service.adminId, principal.adminId);
+  const impostors = [
+    { adminId: principal.adminId, sessionHash: principal.sessionHash },
+    { adminId: principal.adminId, type: "service" },
+    service,
+    { ...principal },
+    revoked,
+    other,
+  ];
+  for (const impostor of impostors) {
+    for (const approve of [true, false]) {
+      await assert.rejects(() => resolveApproval(id, approve, impostor), { status: 404 });
+      assert.equal(lastOutput(id).status, "pending");
+    }
+  }
+  const result = await resolveApproval(id, true, principal);
+  assert.equal(result.status, "done");
+  assert.match(result.output, /guard-ok/);
+});
+
 test("aprovação legada (migrada, sem prova) não executa", async () => {
   const id = uid();
   db.prepare(
