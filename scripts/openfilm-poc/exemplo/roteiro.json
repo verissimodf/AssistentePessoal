@@ -1,0 +1,19 @@
+{
+  "title": "OpenFilm PoC — do roteiro ao filme",
+  "stage": "1920x1080",
+  "palette": { "accent": "#7fd4ff", "background": "#0b0f14", "foreground": "#e8eef5" },
+  "segments": [
+    {
+      "title": "Um filme é uma pasta",
+      "text": "No OpenFilm, um filme é uma pasta com um arquivo film.html e cenas escritas como código."
+    },
+    {
+      "title": "Determinismo",
+      "text": "Cada cena desenha qualquer instante t sempre do mesmo jeito, então o render é exato em qualquer máquina."
+    },
+    {
+      "title": "Áudio na timeline",
+      "text": "A narração vira clipes de áudio no film.html, com a duração medida pelo ffprobe e legendas em WebVTT ao lado do arquivo."
+    }
+  ]
+}
