@@ -1,9 +1,9 @@
-# 🤖 AssistentePessoal (J.A.R.V.I.S.) — v1.12.0
+# 🤖 AssistentePessoal (J.A.R.V.I.S.) — v1.13.1
 
-[![Version](https://img.shields.io/badge/version-1.12.0-blue.svg?style=flat-square)](package.json)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
-[![Test Suite](https://img.shields.io/badge/tests-1017%20backend%20%2B%20199%20frontend-success.svg?style=flat-square)](tests/)
-[![Schema](https://img.shields.io/badge/schema-38-informational.svg?style=flat-square)](server/migrations.js)
+[![Version](https://img.shields.io/badge/version-1.13.1-blue.svg?style=flat-square)](package.json)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
+[![Test Suite](https://img.shields.io/badge/tests-1160%20backend%20%2B%20217%20frontend-success.svg?style=flat-square)](tests/)
+[![Schema](https://img.shields.io/badge/schema-41-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
 
@@ -12,10 +12,21 @@ memória, agentes e integrações com serviços da máquina. O desenho padrão �
 dados, banco, documentos, memórias e segredos ficam na máquina do operador; chamadas externas só
 acontecem quando o provedor/integração correspondente está configurado e habilitado.
 
+> **Release 1.13.x:** provas HMAC duráveis de criação (v40) e de resolução humana (v41) para
+> aprovações — adulteração de status no banco não retoma workflows; cancelamento D9 confiável
+> (resultado `unknown` quando o término não é confirmado); execução única de workflows entre
+> processos; validação da `master.key` antes de abrir/migrar o SQLite, com limitações de
+> bootstrap e auditoria após interrupção ainda abertas;
+> runtime **Node 26**. A 1.13.1 reforça a verificação de sessão humana em `resolveApproval`.
+> Evidências e limitações em [`docs/workflow-recovery-conservador.md`](docs/workflow-recovery-conservador.md)
+> e [`CHANGELOG.md`](CHANGELOG.md).
+>
+> **Release 1.12.0:** estúdio com imagem-para-vídeo WanGP (MVP local), slot único de GPU
+> compartilhado e homologação real em RTX 3050. Ver [`docs/ESTUDIO_E_SOCIAL.md`](docs/ESTUDIO_E_SOCIAL.md).
+>
 > **Release 1.11.0:** auditoria completa de segurança (código × documentação) com relatório em
 > [`AUDITORIA_REPORTADA.md`](AUDITORIA_REPORTADA.md); correções de privilégio de bots, autonomia
-> fail-closed, escopo de origem em produção e higiene de CI. Contagens e schema desta página
-> refletem a árvore real medida em 2026-10-31.
+> fail-closed, escopo de origem em produção e higiene de CI.
 >
 > **Release 1.10.0:** chat do painel com streaming de progresso ao vivo (NDJSON, cancelável) e
 > fontes preservadas por resposta (`meta.citations`, snapshot pontual do `document_search`);
@@ -29,7 +40,7 @@ acontecem quando o provedor/integração correspondente está configurado e habi
 > [`docs/VALIDACAO.md`](docs/VALIDACAO.md).
 > O worker isolado e o broker aplicam a allowlist exata; a integração permanece desligada até
 > habilitação deliberada pelo operador. Uso e smoke test: [`docs/NAVEGADOR.md`](docs/NAVEGADOR.md).
-> Ver o [runbook de release](docs/RUNBOOK-RELEASE-2026-10-18.md) (release 1.12.0, schema 37) e
+> Ver o [runbook de release](docs/RUNBOOK-RELEASE-2026-10-18.md) (release 1.13.1, schema 41) e
 > [`reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md`](reports/JARVIS-AGENT-SKILLS-INTEGRATION-02.md).
 
 ---

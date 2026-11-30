@@ -1,6 +1,6 @@
 # Índice documental
 
-Atualizado em 2026-11-14 (release implantada **1.12.0**; schema **37**). Relatórios de
+Atualizado em 2026-11-30 (release **1.13.1**; schema **41**). Relatórios de
 entrega, especificações superadas e fotografias de releases anteriores estão em
 [`historico/`](historico/README.md).
 
@@ -16,7 +16,7 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 
 | Documento                                                                    | Para quê                                                                        |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [`ARQUITETURA.md`](ARQUITETURA.md)                                           | topologia, componentes, fluxos (incl. streaming), confiança e dados (schema 37) |
+| [`ARQUITETURA.md`](ARQUITETURA.md)                                           | topologia, componentes, topologia e confiança; trechos de schema são históricos |
 | [`CONFIGURACAO.md`](CONFIGURACAO.md)                                         | variáveis, provedores, integrações, canais e voz (inclui AgentMail)             |
 | [`OPERACAO-FILA-STT-OAUTH-RETENCAO.md`](OPERACAO-FILA-STT-OAUTH-RETENCAO.md) | operação da fila, retenção, OAuth e STT local                                   |
 | [`PAINEL.md`](PAINEL.md)                                                     | áreas administrativas do painel (ledger de execução)                            |
@@ -29,9 +29,9 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | [`SECURITY.md`](../SECURITY.md)                                  | política de segurança e reporte de vulnerabilidades                       |
 | [`OPERACAO-SLO-E-INCIDENTES.md`](OPERACAO-SLO-E-INCIDENTES.md)   | SLOs propostos, alertas e runbook de incidentes                           |
-| [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (schema 37)                         |
+| [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (schema 41, incl. provas v39–v41)                         |
 | [`deploy/BACKUP-RESTORE.md`](../deploy/BACKUP-RESTORE.md)        | runbook operacional de backup/restore                                     |
-| [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | runbook da release 1.11.0 (schema 32); estado atual 1.12.0/schema 37 |
+| [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | runbook de release 1.13.0/schema 41 |
 | [`D_REC.md`](D_REC.md)                                           | recuperação de acesso, titularidade e expurgo                             |
 
 ## Integrações

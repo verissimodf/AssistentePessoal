@@ -267,3 +267,21 @@
 - Regra para não repetir: validar ou criar a chave ANTES de abrir o SQLite, executar migrações ou criar qualquer diretório persistente.
 - Verificação: teste com entrypoint real: diretório vazio cria chave; diretório com banco e sem chave falha sem mutar.
 - Guarda de recorrência: `tests/container-master-key-preflight.test.mjs` e `tests/master-key-fresh-install.test.mjs`.
+
+## 2026-11-29 — Ensaio de migração muta o backup usado como pristine
+
+- Contexto: gates de backup/migração/rollback para o deploy 1.13.0.
+- Sintoma: a cópia "pristine" usada no ensaio de rollback estava em v41 — o container de ensaio montou o mesmo diretório e o migrador o alterou.
+- Causa raiz: montar o diretório de backup em um container da versão candidata executa migrações nele.
+- Regra para não repetir: backup pristine é somente leitura para ensaios; faça uma segunda cópia para qualquer teste que boot o serviço, e revalide `PRAGMA user_version` antes de cada uso.
+- Verificação: rollback reconstruído a partir do backup v38 verificado criado pelo próprio migrador; imagem 1.12.1 subiu saudável com schema 38.
+- Guarda de recorrência: checklist de deploy (backup → ensaio em cópia separada → rollback → só então produção).
+
+## 2026-11-29 — Feature branch deve integrar hotfixes de produção antes do deploy
+
+- Contexto: produção rodava 1.12.1 (hotfix/1.12.1) enquanto develop não continha o hotfix de segurança 576e48b.
+- Sintoma: a feature baseada em develop regressaria o hardening de provider transport/hostpolicy no deploy.
+- Causa raiz: hotfix não foi mergeado de volta para develop (Git Flow exige merge em main E integração).
+- Regra para não repetir: antes de qualquer deploy, comparar a imagem em produção (label `org.opencontainers.image.revision`) com a base da feature e integrar o que faltar.
+- Verificação: merge --no-ff do hotfix/1.12.1 na feature; suíte 1159/1159 pós-merge; conflitos de runShell resolvidos combinando taskkill Windows com espera limitada/unknown.
+- Guarda de recorrência: passo "inventário de produção" no checklist de deploy.

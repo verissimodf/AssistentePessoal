@@ -1,5 +1,28 @@
 # Validação
 
+## Release 1.13.x — provas duráveis, cancelamento confiável e Node 26 (2026-11-29/30)
+
+Resultados da 1.13.0 publicada (merge `5bb852e`) no Node local (v22.22.2), salvo indicação diferente; a última linha registra a validação do hotfix 1.13.1 (publicado como tag `v1.13.1`).
+
+| Área | Comando | Resultado |
+| --- | --- | --- |
+| Backend | `node --test` sobre 149 arquivos (exclui `tests/lote1-lifecycle-freellm.test.mjs`, que executa `scripts/stop-services.mjs` real e não roda no host compartilhado) | **1159/1159 PASS** |
+| Frontend | `npx vitest run` (36 arquivos) | **217/217 PASS** |
+| Tipos | `npx tsc --noEmit` | **20 erros pré-existentes**, idênticos à base (`diff` base×diff = vazio) |
+| Lint | `npx eslint` sobre os arquivos alterados | **PASS** (0 problemas) |
+| Build | `npm run build` | **PASS** |
+| Smoke container | `docker run --network none` (imagem candidata) | `/api/health` 200, `ok=true`, schema 41, Node `v26.13.1` |
+| Backup pré-migração | cópia `cp -a` do volume + `PRAGMA integrity_check` + SHA-256 | schema 38, `ok`, chave presente, cópia byte-idêntica |
+| Ensaio de migração | imagem candidata sobre **cópia** isolada, sem rede | v38→v41, 0 violações de `foreign_key_check`, admins preservados, backup v38 verificado criado pelo migrador |
+| Ensaio de rollback | banco v38 (do backup do migrador) + imagem `1.12.1`, sem rede | `/api/health` 200, schema 38, admins preservados |
+| Deploy local 1.13.0 | `docker compose up -d` | API HTTP 200, schema 41, commit `5bb852e`; rotas protegidas 401 sem sessão. O STT estava em execução, sem `healthy` comprovado |
+| Hotfix candidato, não implantado | testes focados de `resolveApproval` e workflows | **43/43** Node local; **40/40** Node 26 em container. A execução mais ampla em Node 26 teve 42/43: teste de cancelamento externo recusado pela política para loopback |
+
+Limitações conhecidas registradas em `tasks/lessons.md` e
+[`workflow-recovery-conservador.md`](workflow-recovery-conservador.md): recovery automático de
+órfãos `running` exige lease persistente; evento `master_key.created` pode faltar se houver crash
+entre a criação da chave e a abertura do banco; aprovações legadas sem prova permanecem bloqueadas.
+
 ## Remediação P1 + governança — PR #105 (2026-11-14)
 
 Escopo: os dois achados P1 (Conselho e TTS ReDoS) e a reconciliação documental. Branch
