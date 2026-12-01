@@ -2,6 +2,16 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [1.14.0] — 2026-12-01
+
+### Feature — OpenFilm: motor de composição de vídeo em sandbox efêmero (fase 2)
+
+- **Projetos OpenFilm** (`data/films/<uuid>/`): criação com scaffold válido (SPEC 0.1 — `film.html` + cenas `frame(t)` + `assets/`), ownership `openfilm_project` (migração **v42**, rebuild do CHECK pelo precedente, dados preservados/rollback provado) e listagem por dono.
+- **Render em sandbox efêmero por job** (arquitetura aprovada): `media-worker` orquestra via Docker API por socket-proxy restrito (`CONTAINERS: 1`, socket `:ro`, rede dedicada sem acesso do painel); sandbox = Chromium + ffmpeg + `openfilm@0.5.2` fixados, `network none`, rootfs read-only, caps drop, não-root, PIDs/memória limitados; snapshot **somente-leitura** do projeto, saída em diretório próprio; **o token do worker nunca entra no sandbox**; timeout (30 min) com kill forçado; saída validada por ffprobe antes de publicar em `exports/`.
+- **Tools e rotas**: `openfilm_create_project/render` (`media:generate`), `openfilm_list_projects/get_exports` (`media:read`); 6 rotas autenticadas, **nenhuma pública**; download **só de mídia** (mp4/wav/png/jpg/vtt — jamais html/js do filme); render falha fechado (`render_disabled`) sem worker — sem fallback local; D9 permanece apenas na publicação social.
+- **Infra**: `Dockerfile.openfilm-sandbox` (node 26.13.1, `playwright-core@1.64.1`, ffmpeg; `--no-sandbox` documentado — a fronteira é o container); compose de produção e staging com profile `openfilm`.
+- **Qualidade**: suíte completa **1181/1181** (155 arquivos); 12 testes novos (API + worker com Docker real); `docker compose config` OK (produção e staging); `docker build --check` limpo; imagem do sandbox verificada em runtime; PoC endurecida e validada com o CLI oficial (`openfilm@0.5.2 look`: determinismo e mix confirmados).
+
 ## [1.13.1] — 2026-11-30
 
 ### Segurança — Resolução de aprovações exige sessão humana verificada
