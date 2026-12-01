@@ -1,0 +1,14 @@
+{
+  "name": "openfilm-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PoC: roteiro + áudio TTS -> pasta de projeto OpenFilm válida (film.html + cenas frame(t) + assets + WebVTT).",
+  "scripts": {
+    "poc": "node src/cli.ts",
+    "validar": "node src/validar.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
