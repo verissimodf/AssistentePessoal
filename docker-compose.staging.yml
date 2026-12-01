@@ -56,6 +56,32 @@ services:
       retries: 12
       start_period: 20s
 
+  # --- OpenFilm (staging): proxy restrito do socket Docker, espelho do ambiente de prod. -----
+  openfilm-socket-proxy:
+    profiles: ["openfilm"]
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: assistente-pessoal-openfilm-proxy-staging
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    environment:
+      # Só a API de containers (sandbox efêmero); todo o resto é negado pelo proxy.
+      CONTAINERS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - openfilm-proxy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 2375 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   media-worker:
     build:
       context: .
@@ -77,10 +103,22 @@ services:
       MEDIA_WORKER_TOKEN: "${MEDIA_WORKER_TOKEN:-staging-media-token}"
       WORK_DIR: /work
       PORT: "8090"
+      # --- OpenFilm (staging): mesmas variáveis de produção, paths de staging. ---------------
+      FILMS_DIR: /films
+      FILMS_HOST_PATH: /opt/laytech-ai/AssistentePessoal-staging/data/films
+      DOCKER_HOST: tcp://openfilm-socket-proxy:2375
+      # Reusa a MESMA imagem fixada do sandbox (build via `--profile openfilm-build` no
+      # docker-compose.yml de produção); staging não reconstrói o sandbox.
+      OPENFILM_SANDBOX_IMAGE: assistente-pessoal-openfilm-sandbox:1.0.0
+      RENDER_TIMEOUT_MS: "1800000"
+      MAX_OUTPUT_BYTES: "2147483648"
     volumes:
       - /opt/laytech-ai/AssistentePessoal-staging/data/tutorials:/work
+      # Projetos OpenFilm de staging (diretório próprio, nunca dados de produção).
+      - /opt/laytech-ai/AssistentePessoal-staging/data/films:/films:rw
     networks:
       - media-internal
+      - openfilm-proxy
     healthcheck:
       test:
         - CMD
@@ -129,5 +167,10 @@ networks:
     driver: bridge
   media-internal:
     name: assistente-pessoal-staging-media
+    driver: bridge
+    internal: true
+  # Rede exclusiva media-worker ↔ openfilm-socket-proxy (staging): internal, sem egress.
+  openfilm-proxy:
+    name: assistente-pessoal-staging-openfilm-proxy
     driver: bridge
     internal: true

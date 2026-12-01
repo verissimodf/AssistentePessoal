@@ -40,10 +40,10 @@ const {
 db.exec("PRAGMA foreign_keys = ON");
 migrate(db, dir);
 
-// Fresh install lands on v40 (v38 repair + v39 hidden + v40 durable proofs) for databases that
-// skipped the second Engineering block in v36.
+// Fresh install lands on v42 (v38 repair + v39 hidden + v40 durable proofs + v41 wf proofs
+// + v42 openfilm ownership) for databases that skipped the second Engineering block in v36.
 const userVersion = db.prepare("PRAGMA user_version").get();
-assert.equal(userVersion.user_version, 41, "migration 41 should be applied");
+assert.equal(userVersion.user_version, 42, "migration 42 should be applied");
 
 const auth = createAuth(db, { dataDir: dir, audit: () => {} });
 

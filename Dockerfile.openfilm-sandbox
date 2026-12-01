@@ -1,0 +1,44 @@
+# Sandbox efêmero de render OpenFilm — imagem BUILD-ONLY (não roda como serviço Compose).
+# O media-worker orquestra UM container efêmero por render a partir desta imagem
+# (arquitetura aprovada: docs/OPENFILM-INTEGRACAO.md §5), sempre com:
+#   network none · rootfs read-only · cap_drop ALL · no-new-privileges · snapshot do filme ro
+# A fronteira de segurança é o CONTAINER, não o sandbox do Chromium (ver nota no fim).
+FROM node:26.13.1-bookworm-slim
+
+ENV NODE_ENV=production \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    HOME=/home/node
+
+# ffmpeg do apt (mesma fonte do Dockerfile.media); a versão é fixada pelo snapshot
+# do bookworm-slim da imagem base — nada é instalado solto aqui.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+
+# Playwright-core com versão EXATA fixada (1.64.1 — mesmo pin do Dockerfile.browser).
+# Essa versão baixa uma REVISÃO de Chromium determinística (fixada pela release do Playwright),
+# o que é mais determinístico que o pacote `chromium` do apt (que varia com o snapshot Debian
+# e teria de ser cravado via snapshot.debian.org). `--with-deps` resolve as bibliotecas de
+# sistema via apt; roda como root, ANTES do USER non-root.
+RUN mkdir -p /opt/playwright-cli \
+ && npm install --prefix /opt/playwright-cli --no-save --no-package-lock playwright-core@1.64.1 \
+ && npx --prefix /opt/playwright-cli playwright-core install chromium --with-deps \
+ && rm -rf /root/.npm /root/.cache
+
+# CLI openfilm com versão EXATA fixada (verificada no registry npm em 2026-12-01:
+# `npm view openfilm version` → 0.5.2). Nunca @latest em runtime.
+RUN npm install -g openfilm@0.5.2 \
+ && npm cache clean --force
+
+# Non-root (uid 1000 = mesmo dono dos volumes do host usados pelo media-worker).
+USER 1000:1000
+
+# NOTA — Chromium com --no-sandbox (flag injetada pelo worker ao criar o container):
+# o sandbox do Chromium protege um processo que o OPERADOR não controla; aqui o processo
+# executa DADOS NÃO CONFIÁVEIS (film.html/cenas geradas por LLM) e a fronteira real é o
+# container: sem rede (`network_mode: none`), rootfs read-only, capabilities dropadas,
+# sem segredos montados, sem acesso ao socket Docker (só ao socket-proxy restrito do
+# orquestrador) e descartado ao fim de cada render. --no-sandbox é, além disso, OBRIGATÓRIO
+# em container sem SYS_ADMIN (Chrome não consegue criar namespaces de usuário).
+WORKDIR /film
+ENTRYPOINT ["openfilm"]

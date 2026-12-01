@@ -572,6 +572,38 @@ export const TOOL_META = {
     limites: ["Comandos limitados e caminhos de host estritamente protegidos."],
     testes: ["tests/moneyprinter.test.mjs"],
   },
+  openfilm_create_project: {
+    nome: "Criação de projeto de filme (OpenFilm)",
+    portao:
+      "Escopo media:generate (openfilm_create_project); ownership openfilm_project na criação.",
+    deps: "Sistema de arquivos local em data/films/ (film.html, scenes/, assets/, exports/).",
+    limites: ["Scaffold fixo com uma cena; projeto nunca sobrescrito; sem execução de código."],
+    testes: ["tests/openfilm-api.test.mjs"],
+  },
+  openfilm_render: {
+    nome: "Renderização de filme via media-worker (OpenFilm)",
+    portao: "Escopo media:generate (openfilm_render); ownership revalidado em callTool e na rota.",
+    deps: "media-worker com sandbox efêmero (MEDIA_WORKER_URL + MEDIA_WORKER_TOKEN).",
+    limites: [
+      "Fail-closed sem worker configurado (render_disabled) — sem fallback local.",
+      "Só o proprietário solicita; 404 para alheio.",
+    ],
+    testes: ["tests/openfilm-api.test.mjs"],
+  },
+  openfilm_list_projects: {
+    nome: "Lista de projetos de filme (OpenFilm)",
+    portao: "Escopo media:read (openfilm_list_projects); isolamento por proprietário.",
+    deps: "ownership + diretório exports/ por projeto.",
+    limites: ["Somente os projetos do próprio administrador; só mídia da whitelist."],
+    testes: ["tests/openfilm-api.test.mjs"],
+  },
+  openfilm_get_exports: {
+    nome: "Mídia renderizada de um projeto (OpenFilm)",
+    portao: "Escopo media:read (openfilm_get_exports); isolamento por proprietário.",
+    deps: "Diretório exports/ do projeto (saída do worker).",
+    limites: ["Whitelist de extensão (mp4, wav, png, jpg, vtt) — nunca .html/.js/.json."],
+    testes: ["tests/openfilm-api.test.mjs"],
+  },
   money_get_status: {
     nome: "Consulta de status de tarefa (MoneyPrinterTurbo)",
     portao: "Escopo media:read (money_get_status); isolamento por adminId.",
