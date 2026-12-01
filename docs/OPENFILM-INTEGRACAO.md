@@ -1,8 +1,8 @@
 # Integração OpenFilm no AssistentePessoal — Plano Técnico
 
-**Status:** proposta em revisão (PoC validada com o CLI oficial; nada implantado)
+**Status:** proposta em revisão (PoC endurecida após revisão independente de segurança; nada implantado)
 **Autoria:** ciclo advisor-orchestrator-worker (advisor: Claude; workers: modo degradado com subagentes locais)
-**Data:** 2026-11-30 · **Base:** `main` @ `8a6817e` (v1.13.1)
+**Data:** 2026-11-30 · **Revisão de segurança:** 2026-12-01 · **Base:** `main` @ `8a6817e` (v1.13.1)
 
 ---
 
@@ -53,23 +53,26 @@ Corpo (seções, em PT-BR, seguindo o manual oficial):
 Fluxo (interfaces reais da PoC em `scripts/openfilm-poc/src/`):
 
 ```text
-roteiro.json ──► tts.ts ──► assets/vo/NN.wav ──► probe.ts (ffprobe) ──► duração real (3 dec.)
+roteiro.json ──► validação (regex+realpath, hex6) ──► áudio WAV local obrigatório (RIFF/WAVE + ffprobe)
                                         │                                      │
-                                        └──► vtt.ts (cues + wordStarts)        ▼
-                                              assets/vo/NN.vtt          scene.ts (frame(t), duration=áudio)
+                                        └──► vtt.ts (cue simples + NOTE)       ▼
+                                               assets/vo/NN.vtt         scene.ts (frame(t) puro, duration=áudio)
                                                                              │
                      film.ts (film.html: at cumulativo, trilhas, overrides) ◄┘
 ```
 
-| Etapa | Implementação | Fonte no repo |
+| Etapa | Implementação (código corrigido) | Fonte no repo |
 |---|---|---|
-| TTS → arquivo | Adaptador fino (`tts.ts`): áudio fornecido, ou `POST {text,voice}` a endpoint XTTS-compatível, ou silêncio offline (`ffmpeg anullsrc`) | `voice.js` **intocado** (nota do advisor #2); integração futura: `server/tts-file.ts` |
+| Áudio narrado | **WAV local obrigatório** (`safe.ts`): assinatura RIFF/WAVE nos 12 primeiros bytes + `ffprobe` (stream de áudio verificado). **Sem TTS por URL e sem rede** — a opção `--tts-url` e o fallback silencioso (`anullsrc`) foram removidos; sem `--audio-dir` o CLI recusa rodar | `voice.js` intocado; integração futura: `server/tts-file.ts` |
+| Caminhos | `safe.ts`: regex estrita (sem `..`, sem absoluto) + `realpath` + `relative` contra a raiz — symlink que escapa da raiz é rejeitado; `execFile` sem shell | padrão de seguro do repo |
+| Cores | Paleta apenas hex de 6 dígitos (`#rrggbb`) — entrada inválida é recusada (fail-closed), nada além de `[0-9a-f#]` entra no `<style>` (sem injeção de `</style>`) | — |
+| Geração | Destino exige **diretório inexistente** (`EEXIST` fail-closed; nunca sobrescreve projeto); geração em **staging irmão privado (0700)** + `rename` atômico; em falha o staging é removido — nunca sobra árvore parcial | — |
 | Medição | `ffprobe -show_format -show_streams` → `durationSec` arredondado a 3 decimais | padrão de `studio-video.js:685` e `worker.mjs /probe` |
-| Legendas | Cues com `wordStarts` distribuídos pela duração real → WebVTT com `<MM:SS.mmm>` por palavra | mesma abordagem de `generateWordCues` (`server/media/speech-sync.js`) |
-| Cena | `frame(t)` com derivadas de `t` apenas; entrada com from/to explícitos; caption word-by-word determinístico | SPEC §2/§3 |
-| film.html | `at` cumulativo; trilhas: cenas / narração / bed; **ducking por janelas declarativas** (mesmo arquivo `bgm.mp3`, clipes `#t=` com `volume` 0.35 fora/0.10 sob a fala) — o host mistura (SPEC §Sound), sem ffmpeg | nota do advisor #3 rebatida parcialmente: não há `/mix` |
-| Overrides | `extractOverrides()` lê o `film.html` atual e recoloca por `id` antes de regravar | manual: "Keep them as they are" |
-| Validação | Atributos conhecidos apenas, `at` ≤ 3 decimais, sem `<script>`/`transition` no `film.html` | SPEC §1: "Anything else is an error" |
+| Legendas | **Cue simples + NOTE de proveniência** (`vtt.ts`): sem timestamps por palavra estimadas — tags `<HH:MM:SS.mmm>` por palavra só com alinhamento real medido e estritamente crescentes após arredondamento; texto não confiável escapado (`&`, `<`, `>`, quebras de linha); timestamps sempre com horas; parser VTT real no validador | SPEC §Words; `generateWordCues` (`server/media/speech-sync.js`) fica para a fase com ASR |
+| Cena | `frame(t)` **puro** (sem acumulação nem mutação de estado entre frames); **a cena NÃO desenha transcrição** — legendas ficam no WebVTT (regra SPEC §Words) | SPEC §2/§3 |
+| film.html | `at` cumulativo; trilhas: cenas / narração / bed; **ducking por janelas declarativas** limitadas à duração real do bed — janela com `in >= out` nunca é emitida (bed curto omite janelas; bed sem cobertura recusa a geração) | SPEC §Sound (o host mistura, sem ffmpeg) |
+| Overrides | `extractOverrides()` lê o `film.html` atual (aspas duplas **E** simples) e recoloca por `id` com escape correto | manual: "Keep them as they are" |
+| Validação | Atributos conhecidos apenas, `at` ≤ 3 decimais, `volume` em [0,1], `#t=in,out` com `in<out`, sem `<script>`/`transition` no `film.html` | SPEC §1: "Anything else is an error" |
 
 **Interfaces principais:**
 
@@ -82,25 +85,32 @@ interface FilmPlan {
   bed?: { file: string; durationSec: number };
   bedVolumeIdle?: number; bedVolumeUnderSpeech?: number;
 }
-interface Cue { startSec: number; endSec: number; text: string; wordStarts?: number[]; }
+interface Cue { startSec: number; endSec: number; text: string; wordStarts?: number[]; } // wordStarts SÓ com alinhamento medido
 ```
 
 ---
 
-## 4. PoC (validada)
+## 4. PoC (endurecida e revalidada)
 
 `scripts/openfilm-poc/` nesta branch — sem acoplamento ao build do repo, roda com o Node do host:
 
 ```bash
 cd scripts/openfilm-poc
-node src/cli.ts --roteiro exemplo/roteiro.json --out /tmp/meu-film   # gera o projeto
-node validar.ts /tmp/meu-film                                        # validador independente
+node src/cli.ts --roteiro exemplo/roteiro.json --out /tmp/meu-film --audio-dir DIR/COM/01.wav,02.wav,...  # gera o projeto
+node --test "tests/*.test.mjs"                                       # 36 testes (unitários + E2E + hostilidade)
+node validar.ts /tmp/meu-film                                        # validador independente (prova real)
 cd /tmp/meu-film && npx -y openfilm@latest look                      # verificação oficial (contact sheet)
 ```
 
-**Evidências de verificação** (executadas em 2026-11-30):
+### 4a. Evidências da versão anterior — **HISTÓRICAS, não refletem o código atual**
 
-| Verificação | Ferramenta | Resultado |
+> As evidências abaixo foram produzidas em 2026-11-30 sobre a primeira versão da PoC
+> (com `--tts-url`, fallback silencioso, timestamps por palavra estimadas e caption
+> desenhado na cena). **Foram supersadas pela revisão de segurança de 2026-12-01**
+> e são mantidas apenas como registro histórico. Revalidadas de novo em 2026-12-01
+> com o código corrigido (tabela 4b).
+
+| Verificação (2026-11-30) | Ferramenta | Resultado |
 |---|---|---|
 | Geração offline (3 segmentos, 22.4 s) | `node src/cli.ts` | `ok: true, errors: []` |
 | Atributos estritos, cenas, durações × ffprobe, VTT, `at` cumulativo | `validar.ts` | **PASS 14/14** |
@@ -108,7 +118,31 @@ cd /tmp/meu-film && npx -y openfilm@latest look                      # verifica�
 | Mix de áudio nos tempos certos (0 / 6.4 / 13.6 s) | `openfilm look` | 3 clipes nas posições corretas (WAVs silenciosos por serem offline — aviso esperado) |
 | Contact sheet visual | `.openfilm/cache/look/0-22.4s.png` | 3 cenas nos tempos certos, caption word-by-word, barra de progresso |
 
-**Limitações do PoC:** TTS real depende de `--tts-url` (não há serviço fixado no host); bed/ducking é demonstrado mas com arquivo sintético; render final (`openfilm render`) não foi executado — `look` já valida determinismo e mix.
+**Por que foi supersada:** a revisão independente identificou que a PoC aceitava
+cores fora de hex6 (injeção em `<style>`), desenhava a transcrição dentro da cena
+(viola SPEC §Words), emitia timestamps por palavra *estimados*, aceitava bed curto
+gerando `#t=in,out` com `in>=out`, sobrescrevia o destino e fazia fetch de rede
+(`--tts-url`). Todos corrigidos; ver 4b.
+
+### 4b. Revalidação com o código corrigido (2026-12-01)
+
+Projeto gerado com `exemplo/roteiro.json` + 3 WAVs locais reais (6.4 / 5.2 / 8.0 s):
+
+| Verificação | Ferramenta | Resultado |
+|---|---|---|
+| Geração (3 segmentos, 19.6 s) | `node src/cli.ts` | `ok: true`; staging removido; sem rede |
+| Validador honesto (45 checks: ffprobe real == cena == página, `at` áudio == `at` cena, continuidade, VTT parseado, bed, caminhos) | `validar.ts` | **PASS 45/45 — VEREDITO: PASS (subconjunto)** |
+| Testes novos (unitários + E2E + hostilidade: EEXIST, staging parcial, cor maliciosa, `<script>` no título, WAV inválido, symlink, bed curto, VTT corrompido, traversal) | `node --test "tests/*.test.mjs"` | **36 pass / 0 fail** |
+| Parse estrito + determinismo pelo host de referência | `openfilm@latest look` | 12 quadros desenhados 2× em ordens embaralhadas: **mesmo t, mesma imagem** |
+| Mix de áudio nos tempos certos (0 / 6.4 / 11.6 s) | `openfilm look` | peak −9 dB por clipe; mix −9.5 LUFS / −8.7 dBTP (WAVs reais) |
+| Fail-closed sobre projeto pronto | `cli.ts` (2ª execução) | `EEXIST: destino já existe, recusando sobrescrever` |
+| Contact sheet | `.openfilm/cache/look/0-19.6s.png` | 3 cenas nos tempos certos, sem caption desenhado na cena (legenda via VTT) |
+
+**Limitações do validador (declaradas no próprio output):** veredito é PASS de
+**subconjunto** — valida estrutura do `film.html`, durações reais (ffprobe),
+sincronia `at`, continuidade, VTT parseado, janelas do bed e integridade de
+caminhos; **não valida o JavaScript das cenas** (apenas presença de
+`frame(t)`/`duration`) e **não é conformidade geral** com a SPEC OpenFilm.
 
 ---
 

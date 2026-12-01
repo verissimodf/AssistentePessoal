@@ -1,16 +1,18 @@
 /**
  * Construtor de film.html (SPEC OpenFilm 0.1 §1) + validador estrito.
  *
- * Regras aplicadas:
+ * Regras da revisão:
  *  - Trilhas = <section> na ordem de cima para baixo (primeiro = topo).
  *  - Clipe = <iframe>/<video>/<img>/<audio>; atributos conhecidos apenas
  *    (SPEC §1: "Anything else is an error" — parsing estrito).
+ *  - `#t=in,out` com in >= out é ERRO; janelas do bed são limitadas à duração
+ *    real do arquivo (bed curto não gera janela vazia — recusa com erro).
  *  - Tempos com 3 decimais; `at` cumulativo; trilha sem sobreposição.
- *  - `overrides` EXISTENTES são preservados (regra do manual: "Keep them as they are"):
- *    ao reconstruir, o builder lê o film.html atual e recoloca o atributo por id.
+ *  - `overrides` EXISTENTES são preservados (regra do manual: "Keep them as they
+ *    are"), com aspas duplas E simples; reemitidos com escape correto.
  */
 
-import { round3 } from "./probe.ts";
+import { round3 } from "./safe.ts";
 
 export interface AudioAsset {
   id: string;
@@ -24,7 +26,6 @@ export interface FilmPlan {
   scenes: Array<{ id: string; page: string; durationSec: number; at: number }>;
   narration: AudioAsset[];
   bed?: { file: string; durationSec: number };
-  /** volume do bed fora/perto da fala e durante a fala (mistura é do host, SPEC §Sound). */
   bedVolumeIdle?: number;
   bedVolumeUnderSpeech?: number;
 }
@@ -33,68 +34,98 @@ const CLIP_ATTRS = new Set([
   "id", "class", "title", "lang", "dir", "src", "at", "speed", "volume", "muted",
   "hidden", "locked", "disabled", "size", "overrides", "style", "alt",
 ]);
-// data-* e aria-* são permitidos (SPEC §1); a checagem os trata à parte.
 
 const f3 = (n: number) => String(round3(n));
+const NUM3 = /^\d+(\.\d{1,3})?$/;
 
-/** Extrai overrides existentes de um film.html atual: Map<id, valorDoAtributo>. */
+/** Extrai overrides existentes como valores efetivos dos atributos. */
 export function extractOverrides(existingHtml: string): Map<string, string> {
   const map = new Map<string, string>();
   const re = /<(\w+)([^>]*)>/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(existingHtml))) {
-    const attrs = m[2];
-    const id = /\bid="([^"]+)"/.exec(attrs)?.[1];
-    const ov = /\boverrides="([^"]*)"/.exec(attrs)?.[1];
-    if (id && ov !== undefined) map.set(id, ov);
+    const attrs = m[2]!;
+    const id = /\bid="([^"]+)"/.exec(attrs)?.[1] ?? /\bid='([^']+)'/.exec(attrs)?.[1];
+    const ov = /\boverrides="([^"]*)"/.exec(attrs)?.[1]
+      ?? /\boverrides='([^']*)'/.exec(attrs)?.[1];
+    if (id && ov !== undefined) {
+      const entities: Record<string, string> = { "&amp;": "&", "&quot;": '"', "&#39;": "'", "&lt;": "<", "&gt;": ">" };
+      map.set(id, ov.replace(/&(?:amp|quot|#39|lt|gt);/g, (entity) => entities[entity]!));
+    }
   }
   return map;
+}
+
+/** Escapa o VALOR de um atributo para reemissão em aspas duplas. */
+function escapeAttrValue(v: string): string {
+  return v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function attrsHtml(id: string, overrides: Map<string, string>, rest: string): string {
   const parts = [`id="${id}"`];
   const ov = overrides.get(id);
-  if (ov !== undefined) parts.push(`overrides="${ov.replace(/"/g, "&quot;")}"`);
+  if (ov !== undefined) parts.push(`overrides="${escapeAttrValue(ov)}"`);
   parts.push(rest);
   return parts.join(" ");
 }
 
+export interface BedWindow {
+  from: number;
+  to: number;
+  underSpeech: boolean;
+}
+
+/**
+ * Janelas de ducking do bed, LIMITADAS à duração real do arquivo (limitar à
+ * duração real): nenhuma janela é emitida com in >= out — se o bed acabar antes
+ * da janela, ela é simplesmente omitida.
+ */
+export function computeBedWindows(plan: FilmPlan): BedWindow[] {
+  if (!plan.bed) return [];
+  const total = plan.scenes.reduce((acc, s) => Math.max(acc, s.at + s.durationSec), 0);
+  const bounds = [0, ...plan.scenes.flatMap((s) => [s.at, s.at + s.durationSec]), total]
+    .sort((a, b) => a - b)
+    .filter((v, i, arr) => i === 0 || v !== arr[i - 1]);
+  const windows: BedWindow[] = [];
+  for (let i = 0; i < bounds.length - 1; i++) {
+    const from = bounds[i]!;
+    const to = Math.min(bounds[i + 1]!, plan.bed.durationSec); // limite à duração real
+    if (round3(to) <= round3(from)) continue; // in >= out: janela omitida
+    const mid = (from + bounds[i + 1]!) / 2;
+    const under = plan.scenes.some(
+      (s) => mid >= s.at - 0.35 && mid <= s.at + s.durationSec + 0.35,
+    );
+    windows.push({ from, to, underSpeech: under });
+  }
+  return windows;
+}
+
 export function buildFilmHtml(plan: FilmPlan, existingHtml?: string): string {
   const overrides = existingHtml ? extractOverrides(existingHtml) : new Map();
-  const total = plan.scenes.reduce((acc, s) => Math.max(acc, s.at + s.durationSec), 0);
+  const sceneClips = plan.scenes.map((s) => {
+    if (!(NUM3.test(f3(s.at)) && NUM3.test(f3(s.durationSec)))) {
+      throw new Error(`cena ${s.id}: tempo fora do formato de 3 decimais`);
+    }
+    return `  <iframe ${attrsHtml(s.id, overrides, `src="${s.page}#t=0,${f3(s.durationSec)}" at="${f3(s.at)}"`)}></iframe>`;
+  }).join("\n");
 
-  // Trilha 1 (topo): páginas-cena.
-  const sceneClips = plan.scenes.map((s) =>
-    `  <iframe ${attrsHtml(s.id, overrides, `src="${s.page}#t=0,${f3(s.durationSec)}" at="${f3(s.at)}"`)}></iframe>`
-  ).join("\n");
-
-  // Trilha 2: narração (um clipe de áudio por segmento, at = início da cena).
   const narrationClips = plan.narration.map((a) => {
     const scene = plan.scenes.find((s) => s.id === a.id.replace(/^vo-/, "scene-"));
     const at = scene ? scene.at : 0;
     return `  <audio ${attrsHtml(a.id, overrides, `src="${a.file}" at="${f3(at)}"`)}></audio>`;
   }).join("\n");
 
-  // Trilha 3 (fundo): bed com janelas de volume declarativas (sem ffmpeg — o host mistura).
   let bedClips = "";
   if (plan.bed) {
-    const windows: Array<{ from: number; to: number; underSpeech: boolean }> = [];
-    const bounds = [0, ...plan.scenes.flatMap((s) => [s.at, s.at + s.durationSec]), total]
-      .sort((a, b) => a - b)
-      .filter((v, i, arr) => i === 0 || v !== arr[i - 1]);
-    for (let i = 0; i < bounds.length - 1; i++) {
-      const mid = (bounds[i] + bounds[i + 1]) / 2;
-      const under = plan.scenes.some(
-        (s) => mid >= s.at - 0.35 && mid <= s.at + s.durationSec + 0.35,
-      );
-      windows.push({ from: bounds[i], to: bounds[i + 1], underSpeech: under });
-    }
     const vIn = f3(plan.bedVolumeIdle ?? 0.35);
     const vUnder = f3(plan.bedVolumeUnderSpeech ?? 0.1);
-    bedClips = windows.map((w, i) => {
-      const vol = w.underSpeech ? vUnder : vIn;
-      return `  <audio id="bed-${i}" src="${plan.bed!.file}#t=${f3(w.from)},${f3(Math.min(w.to, plan.bed!.durationSec))}" at="${f3(w.from)}" volume="${vol}"></audio>`;
-    }).join("\n");
+    const windows = computeBedWindows(plan);
+    if (windows.length === 0) {
+      throw new Error("bed sem nenhuma janela válida (duração real não cobre a timeline)");
+    }
+    bedClips = windows.map((w, i) =>
+      `  <audio id="bed-${i}" src="${plan.bed!.file}#t=${f3(w.from)},${f3(w.to)}" at="${f3(w.from)}" volume="${w.underSpeech ? vUnder : vIn}"></audio>`
+    ).join("\n");
   }
 
   const tracks = [sceneClips, narrationClips, bedClips].filter(Boolean).join("\n</section>\n<section>\n");
@@ -121,31 +152,49 @@ ${plan.bed ? `<section>\n${bedClips}\n</section>` : ""}
 `;
 }
 
-/** Validação estrita (SPEC §1): atributos conhecidos, tempos a 3 decimais, sem transition. */
+/**
+ * Validação estrita (SPEC §1): atributos conhecidos, tempos a 3 decimais,
+ * #t com in<out, sem <script>/transition.
+ */
 export function validateFilmHtml(html: string): string[] {
   const errors: string[] = [];
-  if (/<script/i.test(html.replace(/^\s*<!doctype/i, ""))) {
-    // film.html não tem script (o head é o filme's own, sem script — manual/SPEC).
+  if (/<script/i.test(html)) {
     errors.push("film.html contém <script> (SPEC: head sem script)");
   }
   if (/transition\s*:/i.test(html)) errors.push("transition é erro (progresso é história)");
   const clipRe = /<(iframe|video|img|audio)\b([^>]*)>/gi;
   let m: RegExpExecArray | null;
   while ((m = clipRe.exec(html))) {
-    const tag = m[1].toLowerCase();
-    const attrRe = /([a-zA-Z-]+)(?:="([^"]*)")?/g;
+    const tag = m[1]!.toLowerCase();
+    const attrRe = /([a-zA-Z_][\w:.-]*)(?:\s*=\s*("([^"]*)"|'([^']*)'))?/g;
     let a: RegExpExecArray | null;
-    while ((a = attrRe.exec(m[2]))) {
-      const name = a[1].toLowerCase();
+    while ((a = attrRe.exec(m[2]!))) {
+      const name = a[1]!.toLowerCase();
       if (name.startsWith("data-") || name.startsWith("aria-")) continue;
       if (!CLIP_ATTRS.has(name)) {
-        errors.push(`atributo desconhecido "${name}" em <${tag} id=…> (SPEC §1: erro estrito)`);
+        errors.push(`atributo desconhecido "${name}" em <${tag}> (SPEC §1: erro estrito)`);
       }
-      if ((name === "at") && a[2] && !/^\d+(\.\d{1,3})?$/.test(a[2])) {
-        errors.push(`at="${a[2]}" não tem 3 decimais ou menos`);
+      const value = a[3] ?? a[4] ?? "";
+      if (name === "at" && value && !NUM3.test(value)) {
+        errors.push(`at="${value}" não tem 3 decimais ou menos`);
+      }
+      if (name === "volume" && value && !/^(0(\.\d{1,3})?|1(\.0{1,3})?)$/.test(value)) {
+        errors.push(`volume="${value}" fora de [0,1] com ≤3 decimais`);
+      }
+      if (name === "src" && value.includes("#t=")) {
+        const t = /#t=(\d+(?:\.\d{1,3})?),(\d+(?:\.\d{1,3})?)$/.exec(value);
+        if (!t) {
+          errors.push(`src "${value}": #t malformado (esperado #t=in,out, 3 decimais)`);
+        } else {
+          const inT = Number(t[1]);
+          const outT = Number(t[2]);
+          if (!(outT > inT)) {
+            errors.push(`src "${value}": #t com in >= out`);
+          }
+        }
       }
     }
-    if (tag !== "iframe" && !/src="/.test(m[2])) errors.push(`<${tag}> sem src`);
+    if (tag !== "iframe" && !/\bsrc\s*=/.test(m[2]!)) errors.push(`<${tag}> sem src`);
   }
   return errors;
 }
