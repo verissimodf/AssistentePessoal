@@ -3582,6 +3582,50 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       },
     ],
   },
+  {
+    version: 42,
+    name: "openfilm: projetos de filme (film.html) sob ownership",
+    // Apenas o CHECK de `ownership` é estendido com 'openfilm_project'. SQLite não altera
+    // CHECK: a tabela é reconstruída copiando as linhas, como na v34/v36/v37. A lista de
+    // tipos aceitos é a vigente na v37 (a mais ampla até aqui) + o novo tipo — estreitá-la
+    // rejeitaria linhas existentes (o espelho da v36 duplicada em L3039/L3166 foi construído
+    // com listas divergentes e é precedentes de acidente, não de modelo).
+    sql: (db) => {
+      const hasOwnership = tableExists(db, "ownership");
+      const ownershipCopy = hasOwnership
+        ? `INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin)
+           SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v42;`
+        : "";
+      return `
+${hasOwnership ? "DROP TRIGGER IF EXISTS trg_ownership_immutable;" : ""}
+${hasOwnership ? "DROP INDEX IF EXISTS idx_ownership_owner;" : ""}
+${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v42;" : ""}
+CREATE TABLE ownership (
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','kh_library','kh_notebook','kh_source','wf_definition','wf_run','wf_policy','research_project','learn_project','ci_session','ci_procedure','mm_session','pr_rule','if_integration','cal_account','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job','engineering_project','investigation','evidence','learning','decision','computer_use_session','crawl_run','crawl_artifact','openfilm_project')),
+  resource_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  assigned_at TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
+  PRIMARY KEY (resource_type, resource_id)
+);
+${ownershipCopy}
+${hasOwnership ? "DROP TABLE ownership_v42;" : ""}
+CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);
+CREATE TRIGGER trg_ownership_immutable BEFORE UPDATE ON ownership
+BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
+`;
+    },
+    expect: [
+      {
+        table: "ownership",
+        type: "table",
+        columns: ["resource_type", "resource_id", "owner_admin_id", "assigned_at", "origin"],
+        primaryKey: ["resource_type", "resource_id"],
+      },
+      { table: "idx_ownership_owner", type: "index" },
+      { table: "trg_ownership_immutable", type: "trigger" },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

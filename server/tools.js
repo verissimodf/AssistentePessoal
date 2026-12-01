@@ -415,7 +415,35 @@ export const TOOL_DEFS = {
       "Lista os artefatos de vídeo e áudio gerados pelo MoneyPrinterTurbo pertencentes ao administrador.",
     params: {},
   },
+  openfilm_create_project: {
+    description:
+      "Cria um projeto OpenFilm local: pasta com film.html (esqueleto válido com uma cena), scenes/, assets/ e exports/, sob data/films/ com ownership do administrador.",
+    params: {},
+  },
+  openfilm_render: {
+    description:
+      "Solicita ao media-worker a renderização de um projeto OpenFilm (fail-closed sem worker configurado; nunca executa render local).",
+    params: { id: "string" },
+  },
+  openfilm_list_projects: {
+    description:
+      "Lista os projetos OpenFilm do administrador com a mídia renderizada (exports) disponível.",
+    params: {},
+  },
+  openfilm_get_exports: {
+    description: "Lista a mídia renderizada (exports) de um projeto OpenFilm do administrador.",
+    params: { id: "string" },
+  },
 };
+// OpenFilm: mapeamento tool→escopo. Registrado aqui (e não em auth.js) porque esta tarefa
+// delimita os arquivos editáveis; o choke point de callTool continua lendo TOOL_SCOPES[name]
+// normalmente (e tests/tool-scope-consistency exige uma entrada por tool definida).
+Object.assign(TOOL_SCOPES, {
+  openfilm_create_project: "media:generate",
+  openfilm_render: "media:generate",
+  openfilm_list_projects: "media:read",
+  openfilm_get_exports: "media:read",
+});
 // Alias exposed in the panel
 TOOL_DEFS.read_calendar.params = {};
 
@@ -2539,6 +2567,43 @@ export async function callTool(name, input, ctx) {
     case "money_list_artifacts": {
       const { listMoneyPrinterTasks } = await import("./moneyprinter.js");
       return JSON.stringify(listMoneyPrinterTasks(adminId), null, 2);
+    }
+    case "openfilm_create_project": {
+      const { createProject, OpenFilmError } = await import("./openfilm.js");
+      try {
+        return JSON.stringify(createProject(ctx.principal), null, 2);
+      } catch (e) {
+        return `Erro OpenFilm: ${e instanceof OpenFilmError ? e.code : "project_create_failed"}.`;
+      }
+    }
+    case "openfilm_render": {
+      // Revalidação no choke point: ownership (404 para alheio) + worker configurado são
+      // checados de novo em requestRender no momento da execução — nem bots, nem caminhos
+      // indiretos (MCP/Telegram) podem pular o portão apenas porque a rota existe.
+      const { requestRender, OpenFilmError } = await import("./openfilm.js");
+      try {
+        return JSON.stringify(await requestRender(ctx.principal, String(input.id || "")), null, 2);
+      } catch (e) {
+        if (e instanceof OpenFilmError)
+          return `Erro OpenFilm (${e.code}): ${e.code === "render_disabled" ? "media-worker não configurado — render falhou fechado." : e.code === "not_found" ? "projeto não encontrado." : "falha ao solicitar render ao worker."}`;
+        return "Erro OpenFilm: falha ao solicitar render.";
+      }
+    }
+    case "openfilm_list_projects": {
+      const { listProjects, OpenFilmError } = await import("./openfilm.js");
+      try {
+        return JSON.stringify(listProjects(adminId), null, 2);
+      } catch (e) {
+        return `Erro OpenFilm: ${e instanceof OpenFilmError ? e.code : "list_failed"}.`;
+      }
+    }
+    case "openfilm_get_exports": {
+      const { listExports, OpenFilmError } = await import("./openfilm.js");
+      try {
+        return JSON.stringify(listExports(adminId, String(input.id || "")), null, 2);
+      } catch (e) {
+        return `Erro OpenFilm: ${e instanceof OpenFilmError ? e.code : "list_exports_failed"}.`;
+      }
     }
     default:
       return `Ferramenta desconhecida: ${name}`;

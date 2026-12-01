@@ -1,6 +1,6 @@
 # Integração OpenFilm no AssistentePessoal — Plano Técnico
 
-**Status:** proposta em revisão (PoC endurecida após revisão independente de segurança; nada implantado)
+**Status:** arquitetura de render APROVADA em revisão de segurança (2026-12-01); infra do sandbox efêmero implementada (`Dockerfile.openfilm-sandbox`, compose, §5). PoC endurecida; nada implantado em produção
 **Autoria:** ciclo advisor-orchestrator-worker (advisor: Claude; workers: modo degradado com subagentes locais)
 **Data:** 2026-11-30 · **Revisão de segurança:** 2026-12-01 · **Base:** `main` @ `8a6817e` (v1.13.1)
 
@@ -146,14 +146,75 @@ caminhos; **não valida o JavaScript das cenas** (apenas presença de
 
 ---
 
-## 5. Plano de integração (após aprovação do PoC)
+## 5. Plano de integração (arquitetura APROVADA — 2026-12-01)
+
+> Supersede: a versão anterior desta seção previa estender o `media-worker` com
+> Chromium + CLI (`openfilm@<pin>` no próprio worker). Revisão independente de
+> segurança rejeitou essa forma: um worker de longa vida com browser embutido
+> amplia demais a superfície de ataque de um serviço persistente. A arquitetura
+> abaixo — **sandbox efêmero por render** — é a aprovada e a implementada na
+> infra (branch `fix/openfilm-poc-hardening`).
+
+### 5.1 Arquitetura aprovada
+
+```text
+painel/API ──(tool openfilm_render, fail-closed sem worker)──► media-worker (orquestrador)
+                                                                 │  DOCKER_HOST=tcp://openfilm-socket-proxy:2375
+                                                                 │  (proxy restrito: só API /containers/*)
+                                                                 ▼
+                                       docker create/start (UMA por render):
+                                       assistente-pessoal-openfilm-sandbox:1.0.0
+                                         network none · rootfs ro · cap_drop ALL
+                                         no-new-privileges · sem segredos
+                                         mount: snapshot do filme (ro)
+                                         mount: <host>/films/<id>/render (rw)  ← SAÍDA SEPARADA
+```
+
+Componentes e responsabilidades:
+
+| Peça | Papel | Contenção |
+|---|---|---|
+| **Sandbox efêmero** (`Dockerfile.openfilm-sandbox`) | `openfilm@0.5.2` (pin exato) + Playwright Chromium (`playwright-core@1.64.1`, mesmo pin do `Dockerfile.browser`) + ffmpeg do apt; non-root (uid 1000) | Um container **por render**, descartado ao fim; `network_mode: none`; rootfs read-only; `cap_drop: [ALL]`; `no-new-privileges`; Chromium roda com `--no-sandbox` — a fronteira de segurança é o **container** (sem rede, ro, caps dropadas, sem segredos, sem socket Docker), não o sandbox do Chrome |
+| **media-worker (orquestrador)** | Cria/inicia/observa/remove o container do sandbox via API Docker; aplica `RENDER_TIMEOUT_MS=1800000` (30 min) e `MAX_OUTPUT_BYTES=2147483648` (2 GiB); jamais roda o browser em si | **Sem `/var/run/docker.sock` direto**: fala só com o proxy restrito em rede exclusiva; `FILMS_DIR=/films` (volume rw) para o snapshot/entrada |
+| **openfilm-socket-proxy** (`tecnativa/docker-socket-proxy:0.3.0`) | Única porta para o daemon; `CONTAINERS: 1` é o único grant (criar/iniciar/inspecionar/remover o sandbox) — todo o resto (images, exec, volumes, networks, info) é **negado** | Socket Docker montado `:ro` no proxy; rede `openfilm-proxy` **internal**, compartilhada apenas com o media-worker — o painel (`assistente`) também vive em `media_internal`, então o proxy NÃO pode estar lá |
+| **Imagem build-only** | `docker compose --profile openfilm-build up` constrói `assistente-pessoal-openfilm-sandbox:1.0.0` sem iniciar container (`replicas: 0`); equivalente direto: `docker build -f Dockerfile.openfilm-sandbox -t assistente-pessoal-openfilm-sandbox:1.0.0 .` | Não existe serviço persistente do sandbox |
+
+Fluxo de render (por chamada): worker copia o projeto (`films/<id>/`) para um
+**snapshot read-only** e monta um **diretório de saída separado (rw)** — o
+sandbox nunca escreve na árvore original do filme; executa o container efêmero;
+espera com timeout de 30 min; coleta a saída limitada a 2 GiB; remove o
+container em qualquer desfecho (sucesso, timeout, OOM, falha).
+
+### 5.2 Decisões do review de segurança (implementadas na infra)
+
+1. **Snapshot ro** — o sandbox recebe o filme montado read-only; corrupção ou
+   escape não altera o projeto original.
+2. **Saída separada** — o render escreve em diretório próprio (rw), nunca na
+   árvore do projeto; o worker valida/move a saída depois.
+3. **Sem token no sandbox** — o container efêmero não recebe `MEDIA_WORKER_TOKEN`
+   nem qualquer credencial: ele não fala com a API, só executa o CLI localmente.
+4. **Sem HTML/JS servido ao painel** — `film.html`/cenas são código do projeto,
+   não mídia; o painel nunca as serve/executa. O painel vê apenas a mídia
+   RENDERIZADA (vídeo/áudio), por rota autenticada com Range.
+5. **D9 só publicação** — geração e render são operações internas autenticadas;
+   o filme só atravessa o gate `social_publish` na publicação social.
+6. **Fail-closed sem worker** — sem `openfilm-socket-proxy` saudável ou sem a
+   imagem do sandbox, `openfilm_render` falha fechado (o tool reporta erro, não
+   degrada para execução local).
+
+### 5.3 Fases
 
 | Fase | Escopo | Notas |
 |---|---|---|
 | **2a. Persistência de TTS** | `server/tts-file.ts` (adaptador sobre os providers de `voice.js`, grava em `data/films/<id>/assets/vo/`) | `voice.js` intocado |
-| **2b. Tools do agente** | `openfilm_project_create/scaffold`, `openfilm_scene_write`, `openfilm_render` (tools em `server/tools.js` com escopos `media:generate`/`media:read`, ownership `openfilm_project`, fail-closed sem worker, audit por transição — padrão dos `montage_*`) | rota autenticada com Range serve a árvore por `id` |
-| **2c. Render** | Extensão do `media-worker`: Chromium (playwright-core) + `openfilm@<pin>` com ffmpeg já presente; endpoint confinado; sem egress para páginas do filme (assets locais) | decisão do advisor contra novo profile |
+| **2b. Tools do agente** | `openfilm_project_create/scaffold`, `openfilm_scene_write`, `openfilm_render` (tools em `server/tools.js` com escopos `media:generate`/`media:read`, ownership `openfilm_project`, **fail-closed sem worker**, audit por transição — padrão dos `montage_*`) | rota autenticada com Range serve a MÍDIA renderizada por `id` (nunca o HTML/JS do projeto) |
+| **2c. Render (infra)** | **Concluída nesta branch**: `Dockerfile.openfilm-sandbox` (sandbox efêmero, versões fixadas), serviço build-only (`--profile openfilm-build`), `openfilm-socket-proxy` (`CONTAINERS: 1`, rede exclusiva), env/volumes do media-worker (`FILMS_DIR`, `FILMS_HOST_PATH`, `DOCKER_HOST`, `OPENFILM_SANDBOX_IMAGE`, `RENDER_TIMEOUT_MS`, `MAX_OUTPUT_BYTES`) — produção e staging | worker passa a orquestrar (código do orquestrador é a parte 2c restante em `media-worker/`) |
 | **2d. D9** | Publicação do filme continua passando pelo gate existente de `social_publish` | geração/edição são ops autenticadas |
-| **2e. Painel** | Página `/filmes` (lista de projetos, `openfilm look` inline, link para Studio local do operador) | opcional na 1ª iteração |
+| **2e. Painel** | Página `/filmes` (lista de projetos, mídia renderizada inline, link para Studio local do operador) | opcional na 1ª iteração; sem servir HTML/JS do projeto |
 
-**Riscos remanescentes:** (1) tamanho da imagem do `media-worker` ao receber Chromium; (2) `overrides` só são exercitados de fato no Studio (PoC preserva, mas não os cria); (3) word timings do TTS escolhido podem exigir ASR real em vez de distribuição uniforme (há STT no worker para isso); (4) `develop` foi removida do remoto — trabalho novo parte de `main`.
+**Riscos remanescentes:** (1) tempo de build/cold-start do sandbox por render
+(imagem com Chromium ~ maior; mitigado por cache do daemon e execução efêmera
+única); (2) `overrides` só são exercitados de fato no Studio (PoC preserva, mas
+não os cria); (3) word timings do TTS escolhido podem exigir ASR real em vez de
+distribuição uniforme (há STT no worker para isso); (4) `develop` foi removida
+do remoto — trabalho novo parte de `main`.

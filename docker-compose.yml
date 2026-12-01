@@ -222,11 +222,29 @@ services:
       # Raiz do Estúdio para o corte confinado (/trim). Sem este volume o corte falha fechado.
       STUDIO_DIR: /studio
       PORT: "8090"
+      # --- OpenFilm: o worker ORQUESTRA o render; o render roda em sandbox efêmero próprio. ---
+      # Projetos de filme (persistidos; o worker só lê/escreve aqui como dono do volume).
+      FILMS_DIR: /films
+      # Caminho no HOST do mesmo diretório — repassado ao container efêmero (snapshot ro +
+      # diretório de saída separado rw), pois quem monta volumes é o daemon, não o worker.
+      FILMS_HOST_PATH: /opt/laytech-ai/AssistentePessoal/data/films
+      # Orquestração via proxy restrito (service openfilm-socket-proxy) — NUNCA docker.sock direto.
+      DOCKER_HOST: tcp://openfilm-socket-proxy:2375
+      # Imagem do sandbox efêmero (build-only; ver service openfilm-sandbox). Fixada em tag exata.
+      OPENFILM_SANDBOX_IMAGE: assistente-pessoal-openfilm-sandbox:1.0.0
+      # Teto de render (30 min) e de bytes de saída capturados (2 GiB) por render.
+      RENDER_TIMEOUT_MS: "1800000"
+      MAX_OUTPUT_BYTES: "2147483648"
     volumes:
       - /opt/laytech-ai/AssistentePessoal/data/tutorials:/work:rw
       - /opt/laytech-ai/AssistentePessoal/data/studio:/studio:rw
+      # Projetos OpenFilm (film.html, cenas, assets e saídas de render). Sem este volume o
+      # render falha fechado (mesma política do STUDIO_DIR).
+      - /opt/laytech-ai/AssistentePessoal/data/films:/films:rw
     networks:
       - media_internal
+      # Rede exclusiva com o proxy do socket Docker (internal, sem egress). O painel não a tem.
+      - openfilm-proxy
     healthcheck:
       test:
         - CMD
@@ -234,6 +252,54 @@ services:
         - -e
         - |
           fetch("http://127.0.0.1:8090/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # --- OpenFilm: build-only da imagem do sandbox efêmero de render. -------------------------
+  # Com `profiles: ["openfilm-build"]` e `replicas: 0`, `docker compose --profile openfilm-build
+  # up` CONSTRÓI a imagem mas não inicia container algum. Alternativa equivalente (sem Compose):
+  #   docker build -f Dockerfile.openfilm-sandbox -t assistente-pessoal-openfilm-sandbox:1.0.0 .
+  # A imagem é consumida pelo media-worker via OPENFILM_SANDBOX_IMAGE (container efêmero por
+  # render); nunca roda como serviço persistente. Versões fixadas dentro do Dockerfile.
+  openfilm-sandbox:
+    profiles: ["openfilm-build"]
+    build:
+      context: .
+      dockerfile: Dockerfile.openfilm-sandbox
+    image: assistente-pessoal-openfilm-sandbox:1.0.0
+    restart: "no"
+    deploy:
+      replicas: 0
+
+  # --- OpenFilm: proxy restrito do socket Docker para o orquestrador de renders. ------------
+  # O media-worker NUNCA recebe /var/run/docker.sock. Ele fala com o daemon por este proxy,
+  # que só libera a API de CONTAINERS (criar/iniciar/inspecionar/remover o sandbox efêmero):
+  # sem images, exec, volumes, networks, info, post genérico etc. Rede PRÓPRIA e internal,
+  # compartilhada apenas com o media-worker — o painel (`assistente`) também está na
+  # media_internal, então o proxy NÃO pode viver lá sem lhe dar acesso ao Docker daemon.
+  openfilm-socket-proxy:
+    profiles: ["openfilm"]
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: assistente-pessoal-openfilm-proxy
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    environment:
+      # Único grants necessário: API /containers/* (POST create/start, GET inspect/list,
+      # DELETE remove). Tudo que não é listado aqui é NEGADO pelo proxy (fail-closed).
+      CONTAINERS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - openfilm-proxy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 2375 || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -541,6 +607,10 @@ networks:
         - subnet: 172.30.0.0/24
           gateway: 172.30.0.1
   media_internal:
+    driver: bridge
+    internal: true
+  # Rede exclusiva media-worker ↔ openfilm-socket-proxy: internal, sem egress, sem painel.
+  openfilm-proxy:
     driver: bridge
     internal: true
   browser-egress:
