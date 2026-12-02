@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -28,6 +29,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { api } from "@/lib/bridge";
+import { EnsureQueryClient } from "@/lib/query-safe";
 import { toast } from "sonner";
 
 export interface CalendarEvent {
@@ -67,9 +69,15 @@ export const Route = createFileRoute("/agenda")({
 });
 
 export function AgendaPage() {
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [conflicts, setConflicts] = useState<ConflictItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  return (
+    <EnsureQueryClient>
+      <AgendaPageInner />
+    </EnsureQueryClient>
+  );
+}
+
+function AgendaPageInner() {
+  const queryClient = useQueryClient();
   const [syncing, setSyncing] = useState<boolean>(false);
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [selectedDay, setSelectedDay] = useState<Date>(new Date());
@@ -82,32 +90,42 @@ export function AgendaPage() {
   const [newEndTime, setNewEndTime] = useState<string>("10:00");
   const [creating, setCreating] = useState<boolean>(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [evList, confList] = await Promise.all([
-        api<CalendarEvent[]>("/api/calendar/events").catch(() => []),
-        api<ConflictItem[]>("/api/calendar/conflicts").catch(() => []),
-      ]);
-      setEvents(Array.isArray(evList) ? evList : []);
-      setConflicts(Array.isArray(confList) ? confList : []);
-    } catch {
-      toast.error("Falha ao carregar eventos da agenda.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const eventsQuery = useQuery({
+    queryKey: ["calendar", "events"],
+    queryFn: async () => {
+      const evList = await api<CalendarEvent[]>("/api/calendar/events").catch(() => []);
+      return Array.isArray(evList) ? evList : [];
+    },
+    staleTime: 30_000,
+  });
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const conflictsQuery = useQuery({
+    queryKey: ["calendar", "conflicts"],
+    queryFn: async () => {
+      const confList = await api<ConflictItem[]>("/api/calendar/conflicts").catch(() => []);
+      return Array.isArray(confList) ? confList : [];
+    },
+    staleTime: 30_000,
+  });
+
+  const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
+  const conflicts = useMemo(() => conflictsQuery.data ?? [], [conflictsQuery.data]);
+  const loading = eventsQuery.isLoading || conflictsQuery.isLoading;
+
+  const invalidateCalendar = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["calendar", "events"] }),
+      queryClient.invalidateQueries({ queryKey: ["calendar", "conflicts"] }),
+      queryClient.invalidateQueries({ queryKey: ["calendar", "availability"] }),
+    ]);
+  };
 
   const handleSync = async () => {
     setSyncing(true);
     try {
       await api("/api/calendar/events");
       toast.success("Agenda sincronizada com os provedores!");
-      await loadData();
+      await invalidateCalendar();
     } catch {
       toast.error("Erro ao sincronizar agenda.");
     } finally {
@@ -141,7 +159,7 @@ export function AgendaPage() {
       toast.success("Compromisso agendado com sucesso!");
       setNewModalOpen(false);
       setNewTitle("");
-      await loadData();
+      await invalidateCalendar();
     } catch (err: unknown) {
       toast.error(`Falha ao agendar: ${String((err as Error)?.message || err)}`);
     } finally {

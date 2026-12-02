@@ -29,7 +29,7 @@ import { searchDocuments } from "./documents.js";
 import { assignNew, owns, tx } from "./ownership.js";
 import { visibleMemorySql } from "./memory-retention.js";
 import { sendMessage, readCalendar, describeSend, sendFingerprint } from "./comms.js";
-import { listAllEvents } from "./calendar.js";
+import { listAllEvents, createCalendarEvent, checkAvailability } from "./calendar.js";
 import { safeFetch, assertPublicHost } from "./urlpolicy.js";
 import {
   createCrawl,
@@ -124,6 +124,25 @@ export const TOOL_DEFS = {
     params: { account: "string" },
   },
   read_calendar: { description: "List upcoming calendar events.", params: {} },
+  create_calendar_event: {
+    description:
+      "Create a calendar event in the user's agenda (cal_events) with automatic overlap conflict detection.",
+    params: {
+      title: "string",
+      starts_at_utc: "string",
+      ends_at_utc: "string",
+      timezone: "string",
+    },
+  },
+  check_availability: {
+    description:
+      "Check user's calendar availability between two ISO timestamps, returning busy slots and free windows.",
+    params: {
+      from: "string",
+      to: "string",
+      durationMinutes: "number",
+    },
+  },
   context7_docs: {
     description: "Fetch up-to-date library/framework documentation from Context7 (context7-mcp).",
     params: { library: "string", topic: "string" },
@@ -1802,6 +1821,28 @@ export async function callTool(name, input, ctx) {
         return readCalendar(adminId, days);
       }
       return "Sem eventos próximos.";
+    }
+    case "create_calendar_event": {
+      if (!adminId) return "Agenda não configurada.";
+      const title = String(input?.title || "").trim();
+      if (!title) return "Título do evento é obrigatório.";
+      const ev = createCalendarEvent(adminId, {
+        accountId: input?.accountId || input?.account_id || undefined,
+        title,
+        starts_at_utc: input?.starts_at_utc || input?.start || undefined,
+        ends_at_utc: input?.ends_at_utc || input?.end || undefined,
+        timezone: input?.timezone || "UTC",
+      });
+      return JSON.stringify(ev);
+    }
+    case "check_availability": {
+      if (!adminId) return "Agenda não configurada.";
+      const avail = checkAvailability(adminId, {
+        from: input?.from || undefined,
+        to: input?.to || undefined,
+        durationMinutes: input?.durationMinutes ?? input?.duration_minutes ?? 30,
+      });
+      return JSON.stringify(avail);
     }
     case "document_search": {
       const r = await searchDocuments(adminId, input.query);

@@ -10,13 +10,13 @@ import { useI18n } from "@/lib/i18n";
 export const Route = createFileRoute("/memoria")({
   head: () => ({
     meta: [
-      { title: "Memória — Jarvis" },
+      { title: "Memória — Kayla" },
       {
         name: "description",
-        content: "Fatos e notas guardados localmente que o Jarvis consulta para decidir.",
+        content: "Fatos e notas guardados localmente que a Kayla consulta para decidir.",
       },
-      { property: "og:title", content: "Memória — Jarvis" },
-      { property: "og:description", content: "Memória local do seu assistente Jarvis." },
+      { property: "og:title", content: "Memória — Kayla" },
+      { property: "og:description", content: "Memória local da sua assistente Kayla." },
     ],
   }),
   component: MemoryPage,
@@ -91,7 +91,7 @@ function MemoryPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "jarvis-memories.json";
+    a.download = "kayla-memories.json";
     a.click();
     URL.revokeObjectURL(url);
   };

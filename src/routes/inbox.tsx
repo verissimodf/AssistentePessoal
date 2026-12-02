@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Mail,
   RefreshCw,
@@ -17,6 +18,8 @@ import {
   ChevronRight,
   Filter,
   Trash2,
+  Calendar,
+  FileEdit,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
@@ -24,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/lib/bridge";
+import { EnsureQueryClient } from "@/lib/query-safe";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/inbox")({
@@ -66,12 +70,19 @@ export interface MailAccount {
 }
 
 export function InboxPage() {
-  const [accounts, setAccounts] = useState<MailAccount[]>([]);
+  return (
+    <EnsureQueryClient>
+      <InboxPageInner />
+    </EnsureQueryClient>
+  );
+}
+
+function InboxPageInner() {
+  const queryClient = useQueryClient();
   const [selectedAccount, setSelectedAccount] = useState<string>("cloudflare");
-  const [messages, setMessages] = useState<MessageMeta[]>([]);
   const [selectedMessage, setSelectedMessage] = useState<MessageDetail | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState<boolean>(false);
+  const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
   const [loadingDetail, setLoadingDetail] = useState<boolean>(false);
   const [testingConn, setTestingConn] = useState<boolean>(false);
   const [connStatus, setConnStatus] = useState<{ ok?: boolean; text: string } | null>(null);
@@ -79,37 +90,80 @@ export function InboxPage() {
   const [filterUnseen, setFilterUnseen] = useState<boolean>(false);
   const [replyOpen, setReplyOpen] = useState<boolean>(false);
   const [replyBody, setReplyBody] = useState<string>("");
-  const [errorState, setErrorState] = useState<string | null>(null);
+  const [triageSummary, setTriageSummary] = useState<string | null>(null);
+
+  const accountsQuery = useQuery({
+    queryKey: ["inbox", "accounts"],
+    queryFn: async () => {
+      try {
+        const list = await api<MailAccount[]>("/api/mail/accounts");
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [
+          {
+            type: "cloudflare",
+            user: "contato@laytech.com.br",
+            enabled: true,
+            hasPassword: true,
+          },
+        ] as MailAccount[];
+      }
+    },
+    staleTime: 60_000,
+  });
+
+  const accounts = useMemo(() => accountsQuery.data ?? [], [accountsQuery.data]);
+
+  useEffect(() => {
+    const first = accounts[0];
+    if (first && !accounts.some((a) => a.type === selectedAccount)) {
+      const cf = accounts.find((a) => a.type === "cloudflare");
+      setSelectedAccount(cf ? cf.type : first.type);
+    }
+  }, [accounts, selectedAccount]);
+
+  const messagesQuery = useQuery({
+    queryKey: ["inbox", "messages", selectedAccount, searchQuery.trim(), filterUnseen],
+    queryFn: async () => {
+      if (!selectedAccount) return { messages: [] as MessageMeta[], total: 0 };
+      if (searchQuery.trim() || filterUnseen) {
+        const params = new URLSearchParams();
+        if (searchQuery.trim()) params.set("q", searchQuery.trim());
+        if (filterUnseen) params.set("unseen", "true");
+        params.set("limit", "50");
+        return api<{ messages: MessageMeta[]; total: number }>(
+          `/api/mail/${selectedAccount}/search?${params.toString()}`,
+        );
+      }
+      return api<{ messages: MessageMeta[]; total: number }>(
+        `/api/mail/${selectedAccount}/messages?limit=50`,
+      );
+    },
+    staleTime: 30_000,
+    enabled: Boolean(selectedAccount),
+  });
+
+  const messages = useMemo(
+    () =>
+      (messagesQuery.data?.messages ?? []).map((m) =>
+        seenIds.has(m.id) ? { ...m, unseen: false } : m,
+      ),
+    [messagesQuery.data?.messages, seenIds],
+  );
+  const loading = messagesQuery.isLoading || messagesQuery.isFetching;
+  const errorState = messagesQuery.isError
+    ? String((messagesQuery.error as Error)?.message || messagesQuery.error)
+    : null;
 
   const activeAccountObj = useMemo(
     () => accounts.find((a) => a.type === selectedAccount),
     [accounts, selectedAccount],
   );
 
-  const loadAccounts = useCallback(async () => {
-    try {
-      const list = await api<MailAccount[]>("/api/mail/accounts");
-      const safe = Array.isArray(list) ? list : [];
-      setAccounts(safe);
-      const first = safe[0];
-      if (first) {
-        if (!safe.some((a) => a.type === selectedAccount)) {
-          const cf = safe.find((a) => a.type === "cloudflare");
-          setSelectedAccount(cf ? cf.type : first.type);
-        }
-      }
-    } catch {
-      // Default to cloudflare if accounts call fails or returns empty
-      setAccounts([
-        {
-          type: "cloudflare",
-          user: "contato@laytech.com.br",
-          enabled: true,
-          hasPassword: true,
-        },
-      ]);
-    }
-  }, [selectedAccount]);
+  const loadMessages = async () => {
+    setSelectedIds(new Set());
+    await messagesQuery.refetch();
+  };
 
   const handleDeleteAccount = async (accType: string) => {
     if (!accType) return;
@@ -123,65 +177,22 @@ export function InboxPage() {
     try {
       await api(`/api/mail/${accType}`, { method: "DELETE" });
       toast.success(`Conta ${accType} desvinculada com sucesso.`);
-      setErrorState(null);
-      const list = await api<MailAccount[]>("/api/mail/accounts");
-      const safe = Array.isArray(list) ? list : [];
-      setAccounts(safe);
-      const nextAcc = safe.find((a) => a.type === "cloudflare") || safe[0];
-      setSelectedAccount(nextAcc ? nextAcc.type : "cloudflare");
       setSelectedMessage(null);
       setConnStatus(null);
+      await queryClient.invalidateQueries({ queryKey: ["inbox", "accounts"] });
+      await queryClient.invalidateQueries({ queryKey: ["inbox", "messages"] });
     } catch (err: unknown) {
       toast.error(`Falha ao desvincular conta: ${String((err as Error)?.message || err)}`);
     }
   };
 
-  const loadMessages = useCallback(async () => {
-    if (!selectedAccount) return;
-    setLoading(true);
-    try {
-      let res: { messages: MessageMeta[]; total: number };
-      if (searchQuery.trim() || filterUnseen) {
-        const params = new URLSearchParams();
-        if (searchQuery.trim()) params.set("q", searchQuery.trim());
-        if (filterUnseen) params.set("unseen", "true");
-        params.set("limit", "50");
-        res = await api<{ messages: MessageMeta[]; total: number }>(
-          `/api/mail/${selectedAccount}/search?${params.toString()}`,
-        );
-      } else {
-        res = await api<{ messages: MessageMeta[]; total: number }>(
-          `/api/mail/${selectedAccount}/messages?limit=50`,
-        );
-      }
-      setMessages(res.messages || []);
-      setSelectedIds(new Set());
-      setErrorState(null);
-    } catch (err: unknown) {
-      const msg = String((err as Error)?.message || err);
-      setErrorState(msg);
-      toast.error(`Falha ao carregar e-mails: ${msg}`);
-      setMessages([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedAccount, searchQuery, filterUnseen]);
-
-  useEffect(() => {
-    loadAccounts();
-  }, [loadAccounts]);
-
-  useEffect(() => {
-    loadMessages();
-  }, [loadMessages]);
-
   const openMessage = async (msg: MessageMeta) => {
     setLoadingDetail(true);
+    setTriageSummary(null);
     try {
       const detail = await api<MessageDetail>(`/api/mail/${selectedAccount}/messages/${msg.id}`);
       setSelectedMessage(detail);
-      // Mark as seen locally
-      setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, unseen: false } : m)));
+      setSeenIds((prev) => new Set(prev).add(msg.id));
     } catch (err: unknown) {
       toast.error(`Não foi possível abrir o e-mail: ${String((err as Error)?.message || err)}`);
     } finally {
@@ -259,11 +270,67 @@ export function InboxPage() {
           body: replyBody,
         }),
       });
-      toast.success("Rascunho criado com sucesso! Direcionado para aprovação humana.");
+      toast.success("Rascunho criado com sucesso! Direcionado para aprovação humana (D9).");
       setReplyOpen(false);
       setReplyBody("");
+      await queryClient.invalidateQueries({ queryKey: ["cockpit", "mail-drafts"] });
     } catch (err: unknown) {
       toast.error(`Falha ao criar rascunho: ${String((err as Error)?.message || err)}`);
+    }
+  };
+
+  // Smart Triage Actions (Fase 1 / Sub-step 1.5 — D9 confirm === "ENVIAR" strictly preserved)
+  const handleSmartSummarize = () => {
+    if (!selectedMessage) return;
+    const bodyLines = (selectedMessage.body || "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const snippet = bodyLines.slice(0, 3).join(" ").slice(0, 280);
+    setTriageSummary(
+      `Remetente: ${selectedMessage.from} · Assunto: ${selectedMessage.subject || "(Sem assunto)"} — ${snippet || "Sem corpo textual."}`,
+    );
+  };
+
+  const handleSmartCreateEvent = async () => {
+    if (!selectedMessage) return;
+    try {
+      const start = new Date(Date.now() + 24 * 60 * 60_000);
+      start.setMinutes(0, 0, 0);
+      const end = new Date(start.getTime() + 60 * 60_000);
+      await api("/api/calendar/events", {
+        method: "POST",
+        body: JSON.stringify({
+          title: `Follow-up: ${selectedMessage.subject || "E-mail"}`,
+          starts_at_utc: start.toISOString(),
+          ends_at_utc: end.toISOString(),
+        }),
+      });
+      toast.success("Evento criado na agenda a partir deste e-mail!");
+      await queryClient.invalidateQueries({ queryKey: ["calendar", "events"] });
+    } catch (err: unknown) {
+      toast.error(`Falha ao criar evento: ${String((err as Error)?.message || err)}`);
+    }
+  };
+
+  const handleSmartGenerateDraftD9 = async () => {
+    if (!selectedMessage) return;
+    try {
+      await api("/api/mail/drafts", {
+        method: "POST",
+        body: JSON.stringify({
+          account: selectedAccount,
+          to: selectedMessage.from,
+          subject: selectedMessage.subject.startsWith("Re:")
+            ? selectedMessage.subject
+            : `Re: ${selectedMessage.subject}`,
+          body: `Olá,\n\nObrigado pelo contato sobre "${selectedMessage.subject}". Seguirei com os próximos passos e retorno em breve.\n\nAtenciosamente,`,
+        }),
+      });
+      toast.success("Rascunho D9 gerado na fila (envio real exige confirmação ENVIAR).");
+      await queryClient.invalidateQueries({ queryKey: ["cockpit", "mail-drafts"] });
+    } catch (err: unknown) {
+      toast.error(`Falha ao gerar rascunho D9: ${String((err as Error)?.message || err)}`);
     }
   };
 
@@ -386,7 +453,6 @@ export function InboxPage() {
               className="h-8 text-xs"
               onClick={() => {
                 setSelectedAccount("cloudflare");
-                setErrorState(null);
               }}
             >
               <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
@@ -617,6 +683,52 @@ export function InboxPage() {
                     neutralizados pelo núcleo Zero-Trust.
                   </span>
                 </div>
+
+                {/* Smart Triage Actions Bar (D9 Protected) */}
+                <div
+                  data-testid="inbox-smart-triage"
+                  className="flex flex-wrap items-center gap-1.5 pt-1"
+                >
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px]"
+                    onClick={handleSmartSummarize}
+                  >
+                    <Sparkles className="mr-1 h-3 w-3 text-primary" />
+                    Resumir
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px]"
+                    onClick={handleSmartCreateEvent}
+                  >
+                    <Calendar className="mr-1 h-3 w-3 text-primary" />
+                    Criar evento na agenda
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px] border-primary/40 text-primary hover:bg-primary/10"
+                    onClick={handleSmartGenerateDraftD9}
+                  >
+                    <FileEdit className="mr-1 h-3 w-3" />
+                    Gerar rascunho D9
+                  </Button>
+                </div>
+
+                {triageSummary && (
+                  <div
+                    data-testid="inbox-triage-summary"
+                    className="rounded-md border border-primary/30 bg-primary/5 p-2.5 text-xs text-foreground"
+                  >
+                    <span className="hud-label text-[10px] text-primary block mb-1">
+                      Resumo Rápido
+                    </span>
+                    {triageSummary}
+                  </div>
+                )}
               </div>
 
               {/* Body */}

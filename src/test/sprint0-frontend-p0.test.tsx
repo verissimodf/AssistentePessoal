@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureWebStorage } from "./storage-shim";
 
@@ -123,6 +123,8 @@ describe("Sprint 0 Frontend P0 fixes", () => {
     fireEvent.click(micOrStopButton);
 
     expect(stopSpeakingMock).toHaveBeenCalledTimes(1);
-    finishSpeak();
+    await act(async () => {
+      finishSpeak();
+    });
   });
 });

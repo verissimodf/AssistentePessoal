@@ -87,9 +87,7 @@ describe("Diagnóstico Operacional (aba somente leitura)", () => {
     loadDiagnostics.mockResolvedValue(null);
     render(<DiagnosticoPanel />);
     await waitFor(() =>
-      expect(
-        screen.getByText(/Disponível apenas com o Jarvis local conectado/),
-      ).toBeInTheDocument(),
+      expect(screen.getByText(/Disponível apenas com a Kayla local conectada/)).toBeInTheDocument(),
     );
     expect(screen.queryByText("OPERACIONAL")).not.toBeInTheDocument();
   });

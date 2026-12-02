@@ -2,34 +2,33 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Search,
-  MessageSquare,
-  LayoutDashboard,
-  FileText,
-  Users,
-  Bot,
-  Brain,
-  Activity,
-  Settings,
   Sparkles,
   ShieldCheck,
   CornerDownLeft,
   Command,
   X,
   Code2,
+  Plus,
+  BookmarkPlus,
+  Mic,
 } from "lucide-react";
+import { HUBS } from "@/components/AppShell";
 import { reindexAllPendingDocuments, listSkills, type SkillSummary } from "@/lib/bridge";
+import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 
 export interface CommandItem {
   id: string;
   label: string;
   sublabel?: string;
-  category: "Navegação Rápida" | "Ações Rápidas" | "Skills Especializadas (Hub Global)";
+  routePath?: string;
+  category: string;
   icon: React.ElementType;
   action: () => void | Promise<void>;
 }
 
 export function CommandPalette() {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -69,7 +68,7 @@ export function CommandPalette() {
     }
   }, [open]);
 
-  // Busca assíncrona de skills quando busca > 2 caracteres
+  // Busca assíncrona de skills quando busca >= 2 caracteres
   useEffect(() => {
     if (search.trim().length >= 2) {
       let isCurrent = true;
@@ -92,105 +91,72 @@ export function CommandPalette() {
     }
   }, [search]);
 
-  // Itens estáticos de navegação e ações
-  const baseItems: CommandItem[] = useMemo(
-    () => [
-      // Navegação Rápida
+  const navCategory = t("cmd_cat_nav");
+  const actionsCategory = t("cmd_cat_actions");
+  const skillsCategory = t("cmd_cat_skills");
+
+  // Deriva automaticamente TODAS as 27 rotas de HUBS (AppShell) + Ações Rápidas
+  const baseItems: CommandItem[] = useMemo(() => {
+    const routeItems: CommandItem[] = HUBS.flatMap((hub) => {
+      const hubLabel = hub.labelKey ? t(hub.labelKey) : hub.label;
+      return hub.subRoutes.map((sub) => {
+        const slug = sub.to === "/" ? "home" : sub.to.replace(/^\//, "").replace(/\//g, "-");
+        return {
+          id: `nav-${slug}`,
+          label: sub.label,
+          sublabel: `${hubLabel} · ${sub.to}`,
+          routePath: sub.to,
+          category: navCategory,
+          icon: sub.icon,
+          action: () => {
+            navigate({ to: sub.to });
+            setOpen(false);
+          },
+        };
+      });
+    });
+
+    const quickActions: CommandItem[] = [
       {
-        id: "nav-chat",
-        label: "Conversa & Chat",
-        sublabel: "Interface conversacional principal",
-        category: "Navegação Rápida",
-        icon: MessageSquare,
+        id: "action-new-chat",
+        label: t("cmd_action_new_chat"),
+        sublabel: t("cmd_action_new_chat_sub"),
+        category: actionsCategory,
+        icon: Plus,
         action: () => {
           navigate({ to: "/" });
+          window.dispatchEvent(new CustomEvent("kayla-new-chat"));
           setOpen(false);
         },
       },
       {
-        id: "nav-overview",
-        label: "Visão Geral",
-        sublabel: "HUD operacional e foco da sessão",
-        category: "Navegação Rápida",
-        icon: LayoutDashboard,
-        action: () => {
-          navigate({ to: "/visao-geral" });
-          setOpen(false);
-        },
-      },
-      {
-        id: "nav-docs",
-        label: "Documentos RAG",
-        sublabel: "Gestão documental privada com RAG Híbrido",
-        category: "Navegação Rápida",
-        icon: FileText,
-        action: () => {
-          navigate({ to: "/documentos" });
-          setOpen(false);
-        },
-      },
-      {
-        id: "nav-agents",
-        label: "Agentes & Skills",
-        sublabel: "Catálogo de 258 skills e agentes",
-        category: "Navegação Rápida",
-        icon: Users,
-        action: () => {
-          navigate({ to: "/agentes" });
-          setOpen(false);
-        },
-      },
-      {
-        id: "nav-bots",
-        label: "Bots Autônomos",
-        sublabel: "Agendador e automações locais",
-        category: "Navegação Rápida",
-        icon: Bot,
-        action: () => {
-          navigate({ to: "/bots" });
-          setOpen(false);
-        },
-      },
-      {
-        id: "nav-memory",
-        label: "Memória Longo Prazo",
-        sublabel: "Fatos e preferências persistentes",
-        category: "Navegação Rápida",
-        icon: Brain,
+        id: "action-quick-capture",
+        label: t("cmd_action_quick_capture"),
+        sublabel: t("cmd_action_quick_capture_sub"),
+        category: actionsCategory,
+        icon: BookmarkPlus,
         action: () => {
           navigate({ to: "/memoria" });
           setOpen(false);
         },
       },
       {
-        id: "nav-executions",
-        label: "Execuções & Auditoria",
-        sublabel: "Histórico e evidências de execução",
-        category: "Navegação Rápida",
-        icon: Activity,
+        id: "action-toggle-voice",
+        label: t("cmd_action_voice"),
+        sublabel: t("cmd_action_voice_sub"),
+        category: actionsCategory,
+        icon: Mic,
         action: () => {
-          navigate({ to: "/execucoes" });
+          navigate({ to: "/" });
+          window.dispatchEvent(new CustomEvent("kayla-toggle-voice"));
           setOpen(false);
         },
       },
-      {
-        id: "nav-settings",
-        label: "Configurações",
-        sublabel: "Segurança, provedores de IA e sistema",
-        category: "Navegação Rápida",
-        icon: Settings,
-        action: () => {
-          navigate({ to: "/configuracoes" });
-          setOpen(false);
-        },
-      },
-
-      // Ações Rápidas
       {
         id: "action-rag-sync",
         label: "Sincronizar Vetores RAG Pendentes",
         sublabel: "Executa reindexação vetorial de documentos offline",
-        category: "Ações Rápidas",
+        category: actionsCategory,
         icon: Sparkles,
         action: async () => {
           setOpen(false);
@@ -217,16 +183,17 @@ export function CommandPalette() {
         id: "action-router-status",
         label: "Inspecionar Status do Router Multi-Provider",
         sublabel: "Visualiza provedores primário e fallbacks ativos",
-        category: "Ações Rápidas",
+        category: actionsCategory,
         icon: ShieldCheck,
         action: () => {
           navigate({ to: "/agentes" });
           setOpen(false);
         },
       },
-    ],
-    [navigate],
-  );
+    ];
+
+    return [...routeItems, ...quickActions];
+  }, [navigate, t, navCategory, actionsCategory]);
 
   // Combina e filtra itens com base na busca
   const filteredItems = useMemo(() => {
@@ -238,6 +205,7 @@ export function CommandPalette() {
         (i) =>
           i.label.toLowerCase().includes(q) ||
           (i.sublabel && i.sublabel.toLowerCase().includes(q)) ||
+          (i.routePath && i.routePath.toLowerCase().includes(q)) ||
           i.category.toLowerCase().includes(q),
       );
     }
@@ -247,7 +215,7 @@ export function CommandPalette() {
         id: `skill-${s.id}`,
         label: s.name,
         sublabel: `Skill: ${s.description || s.id} [${s.category || "geral"}]`,
-        category: "Skills Especializadas (Hub Global)",
+        category: skillsCategory,
         icon: Code2,
         action: () => {
           navigate({ to: "/agentes" });
@@ -258,7 +226,7 @@ export function CommandPalette() {
     }
 
     return items;
-  }, [baseItems, search, skills, navigate]);
+  }, [baseItems, search, skills, navigate, skillsCategory]);
 
   // Navegação por teclado no menu
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -301,7 +269,7 @@ export function CommandPalette() {
           <input
             ref={inputRef}
             type="text"
-            placeholder="Digite um comando, página ou skill..."
+            placeholder={t("cmd_placeholder")}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -315,7 +283,7 @@ export function CommandPalette() {
             type="button"
             onClick={() => setOpen(false)}
             className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-            title="Fechar (Esc)"
+            title={`${t("cmd_close")} (Esc)`}
           >
             <X className="h-4 w-4" />
           </button>
@@ -325,7 +293,7 @@ export function CommandPalette() {
         <div className="flex-1 overflow-y-auto p-2 space-y-4">
           {filteredItems.length === 0 ? (
             <div className="py-8 text-center text-xs text-muted-foreground">
-              Nenhum comando ou skill encontrado para &ldquo;{search}&rdquo;.
+              {t("cmd_empty")} &ldquo;{search}&rdquo;.
             </div>
           ) : (
             categories.map((cat) => {
@@ -343,6 +311,7 @@ export function CommandPalette() {
                       <div
                         key={item.id}
                         data-testid={`command-item-${item.id}`}
+                        data-route-path={item.routePath}
                         onClick={() => item.action()}
                         onMouseEnter={() => setSelectedIndex(globalIdx)}
                         className={`flex items-center justify-between rounded-lg px-3 py-2 cursor-pointer transition-colors ${
@@ -367,7 +336,7 @@ export function CommandPalette() {
 
                         {isSelected && (
                           <div className="flex items-center gap-1 text-[10px] text-primary/80 shrink-0 pl-2">
-                            <span>Executar</span>
+                            <span>{t("cmd_run")}</span>
                             <CornerDownLeft className="h-3 w-3" />
                           </div>
                         )}
@@ -387,24 +356,24 @@ export function CommandPalette() {
               <kbd className="rounded border border-border bg-background px-1 py-0.5 text-[9px] font-mono">
                 ↑↓
               </kbd>
-              <span>Navegar</span>
+              <span>{t("cmd_navigate")}</span>
             </span>
             <span className="flex items-center gap-1">
               <kbd className="rounded border border-border bg-background px-1 py-0.5 text-[9px] font-mono">
                 Enter
               </kbd>
-              <span>Selecionar</span>
+              <span>{t("cmd_select")}</span>
             </span>
             <span className="flex items-center gap-1">
               <kbd className="rounded border border-border bg-background px-1 py-0.5 text-[9px] font-mono">
                 Esc
               </kbd>
-              <span>Fechar</span>
+              <span>{t("cmd_close")}</span>
             </span>
           </div>
           <div className="flex items-center gap-1 font-mono text-[10px] text-primary/70">
             <Command className="h-3 w-3" />
-            <span>J.A.R.V.I.S. Command</span>
+            <span>Kayla Command</span>
           </div>
         </div>
       </div>

@@ -19,8 +19,17 @@ const SCOPE = {
     write: ["https://www.googleapis.com/auth/calendar.events"],
   },
   microsoft: {
-    read: ["openid", "profile", "email", "offline_access", "User.Read", "Mail.Read"],
+    read: [
+      "openid",
+      "profile",
+      "email",
+      "offline_access",
+      "User.Read",
+      "Mail.Read",
+      "Calendars.Read",
+    ],
     send: "Mail.Send",
+    write: ["Calendars.ReadWrite"],
   },
   // YouTube usa o mesmo provedor de identidade do Google, mas app/credenciais e escopos
   // próprios: o canal é o "destinatário", não a caixa de e-mail.

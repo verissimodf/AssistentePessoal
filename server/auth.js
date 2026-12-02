@@ -99,6 +99,8 @@ export const TOOL_SCOPES = {
   send_email: "comms:send",
   read_email: "comms:read",
   read_calendar: "comms:read",
+  create_calendar_event: "integrations:write",
+  check_availability: "comms:read",
   document_search: "documents:read",
   // Declared in TOOL_DEFS and dispatched by callTool; without a scope here they were
   // unreachable ("Ferramenta desconhecida"). Network fetchers → "web"; delegation → "host:run".

@@ -383,6 +383,10 @@ export function transferResources(actorId, { from, to, type, ids, correlationId 
       del.run(type, id);
       ins.run(type, id, to, at);
       if (syncOwnerCol) syncOwnerCol.run(to, id);
+      if (type === "cal_account") {
+        db.prepare("UPDATE cal_events SET owner_admin_id = ? WHERE account_id = ?").run(to, id);
+        db.prepare("UPDATE cal_conflicts SET owner_admin_id = ? WHERE account_id = ?").run(to, id);
+      }
       hist.run(type, id, from, to, actorId, corr, at);
     }
     audit("ownership.transferred", {
