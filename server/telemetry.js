@@ -71,9 +71,8 @@ async function loadOtelModules() {
 }
 
 const serviceName = process.env.OTEL_SERVICE_NAME || "jarvis";
-const serviceVersion = APP_VERSION || "1.11.0";
+const serviceVersion = APP_VERSION || "1.14.0";
 const deploymentEnv = process.env.NODE_ENV || "development";
-const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT || "http://otel-collector:4318";
 const otlpHeaders = process.env.OTEL_EXPORTER_OTLP_HEADERS || "";
 
 function parseHeaders(h) {
@@ -89,8 +88,17 @@ function parseHeaders(h) {
 let sdk = null;
 let initialized = false;
 
+export const isTelemetryInitialized = () => initialized;
+
 export async function initTelemetry() {
   if (initialized) return;
+  const otlpEndpoint = String(process.env.OTEL_EXPORTER_OTLP_ENDPOINT || "").trim();
+  if (!otlpEndpoint) {
+    console.log(
+      "[telemetry] OpenTelemetry desativado (OTEL_EXPORTER_OTLP_ENDPOINT não configurado)",
+    );
+    return;
+  }
   try {
     const ok = await loadOtelModules();
     if (!ok) {
@@ -111,11 +119,11 @@ export async function initTelemetry() {
       ? resourceFromAttributes(attributes)
       : new Resource(attributes);
     const traceExporter = new OTLPTraceExporter({
-      url: `${otlpEndpoint}/v1/traces`,
+      url: `${otlpEndpoint.replace(/\/+$/, "")}/v1/traces`,
       headers: parseHeaders(otlpHeaders),
     });
     const metricExporter = new OTLPMetricExporter({
-      url: `${otlpEndpoint}/v1/metrics`,
+      url: `${otlpEndpoint.replace(/\/+$/, "")}/v1/metrics`,
       headers: parseHeaders(otlpHeaders),
     });
     // SDK 0.300+ exige um MetricReader; a opção antiga `metricExporter` é ignorada.

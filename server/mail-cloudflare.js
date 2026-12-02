@@ -13,7 +13,10 @@
 export const DEFAULT_MAILFLARE_URL = "https://mailflare.laytech-ia.workers.dev";
 export const DEFAULT_MAIL_FROM = "contato@laytech.com.br";
 
-const sanitizeUrl = (url) => String(url || "").trim().replace(/\/+$/, "");
+const sanitizeUrl = (url) =>
+  String(url || "")
+    .trim()
+    .replace(/\/+$/, "");
 
 /** Normalise message from Mailflare API schema to Jarvis core envelope metadata. */
 export function mailflareRowToMeta(row = {}) {
@@ -21,7 +24,9 @@ export function mailflareRowToMeta(row = {}) {
     row.from ||
     row.fromAddr ||
     row.sender ||
-    (row.fromName ? `${row.fromName} <${row.fromAddress || row.fromAddr || ""}>` : row.fromAddress) ||
+    (row.fromName
+      ? `${row.fromName} <${row.fromAddress || row.fromAddr || ""}>`
+      : row.fromAddress) ||
     "";
   const date = row.createdAt || row.date || row.receivedAt;
   return {
@@ -44,10 +49,7 @@ export function createCloudflareMailTransport({
 
   const getEndpoint = (account) => {
     const url = sanitizeUrl(
-      account?.workerUrl ||
-        account?.url ||
-        process.env.JARVIS_MAILFLARE_URL ||
-        defaultUrl,
+      account?.workerUrl || account?.url || process.env.JARVIS_MAILFLARE_URL || defaultUrl,
     );
     if (!url || !url.startsWith("http")) {
       throw Object.assign(new Error("unconfigured or invalid Cloudflare/Mailflare URL"), {
@@ -61,10 +63,7 @@ export function createCloudflareMailTransport({
       process.env.JARVIS_MAILFLARE_API_KEY ||
       process.env.CF_TOKEN ||
       defaultToken;
-    const from =
-      account?.user ||
-      process.env.JARVIS_MAIL_FROM ||
-      defaultFrom;
+    const from = account?.user || process.env.JARVIS_MAIL_FROM || defaultFrom;
     const mailboxId =
       account?.mailboxId ||
       process.env.JARVIS_MAILFLARE_MAILBOX_ID ||
@@ -143,7 +142,11 @@ export function createCloudflareMailTransport({
         account,
         `/api/v1/messages?limit=${encodeURIComponent(safeLimit)}&offset=${encodeURIComponent(safeOffset)}`,
       );
-      const rawList = Array.isArray(data?.messages) ? data.messages : Array.isArray(data) ? data : [];
+      const rawList = Array.isArray(data?.messages)
+        ? data.messages
+        : Array.isArray(data)
+          ? data
+          : [];
       const discoveredMbx = rawList.find((r) => r?.mailboxId)?.mailboxId;
       if (discoveredMbx && !cachedMailboxId) cachedMailboxId = String(discoveredMbx);
       const messages = rawList.map(mailflareRowToMeta);
@@ -188,7 +191,11 @@ export function createCloudflareMailTransport({
 
       const path = `/api/v1/messages?q=${q}&limit=${encodeURIComponent(safeLimit)}&offset=${encodeURIComponent(safeOffset)}`;
       const data = await callApi(account, path);
-      const rawList = Array.isArray(data?.messages) ? data.messages : Array.isArray(data) ? data : [];
+      const rawList = Array.isArray(data?.messages)
+        ? data.messages
+        : Array.isArray(data)
+          ? data
+          : [];
       const discoveredMbx = rawList.find((r) => r?.mailboxId)?.mailboxId;
       if (discoveredMbx && !cachedMailboxId) cachedMailboxId = String(discoveredMbx);
       const messages = rawList.map(mailflareRowToMeta);

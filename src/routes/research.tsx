@@ -1,6 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { FileText, Globe, Library, Plus, Telescope, ExternalLink, Trash2, Copy, Download } from "lucide-react";
+import {
+  FileText,
+  Globe,
+  Library,
+  Plus,
+  Telescope,
+  ExternalLink,
+  Trash2,
+  Copy,
+  Download,
+} from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -204,7 +214,8 @@ export function ResearchPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("Deseja realmente excluir esta pesquisa e todos os seus artefatos?")) return;
+    if (!window.confirm("Deseja realmente excluir esta pesquisa e todos os seus artefatos?"))
+      return;
     try {
       await deleteResearch(id);
       toast.success("Pesquisa excluída com sucesso!");
@@ -242,7 +253,7 @@ export function ResearchPage() {
   const evBadge = (e: ResearchEvidence) => evidenceTypeBadge(e.type, evLabels);
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("rs_title")} sub={t("rs_sub")} />
 
       {/* Motores Integrados Bar */}
@@ -251,7 +262,10 @@ export function ResearchPage() {
           <div className="flex items-center gap-2">
             <Globe className="h-4 w-4 text-primary" />
             <span className="text-xs font-semibold text-foreground">Odysseus-SearXNG</span>
-            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+            <Badge
+              variant="outline"
+              className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
+            >
               Porta 7080 Ativa
             </Badge>
           </div>
@@ -259,7 +273,10 @@ export function ResearchPage() {
           <div className="flex items-center gap-2">
             <Telescope className="h-4 w-4 text-primary" />
             <span className="text-xs font-semibold text-foreground">Crawl4AI Engine</span>
-            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+            <Badge
+              variant="outline"
+              className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
+            >
               Porta 11235 Ativa
             </Badge>
           </div>

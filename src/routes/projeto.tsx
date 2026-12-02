@@ -516,7 +516,7 @@ function ProjetoPage() {
   const stopEditing = () => setEditingRoleId(null);
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader
         title="Escopo do Projeto / Negócio"
         sub="Configure o contexto do negócio, papéis de agentes e execução autônoma"

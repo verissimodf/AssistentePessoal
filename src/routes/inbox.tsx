@@ -91,10 +91,11 @@ export function InboxPage() {
       const list = await api<MailAccount[]>("/api/mail/accounts");
       const safe = Array.isArray(list) ? list : [];
       setAccounts(safe);
-      if (safe.length > 0) {
+      const first = safe[0];
+      if (first) {
         if (!safe.some((a) => a.type === selectedAccount)) {
           const cf = safe.find((a) => a.type === "cloudflare");
-          setSelectedAccount(cf ? cf.type : safe[0].type);
+          setSelectedAccount(cf ? cf.type : first.type);
         }
       }
     } catch {
@@ -112,7 +113,11 @@ export function InboxPage() {
 
   const handleDeleteAccount = async (accType: string) => {
     if (!accType) return;
-    if (!window.confirm(`Deseja remover as configurações da conta "${accType}"? Ela será desvinculada do painel.`)) {
+    if (
+      !window.confirm(
+        `Deseja remover as configurações da conta "${accType}"? Ela será desvinculada do painel.`,
+      )
+    ) {
       return;
     }
     try {
@@ -176,9 +181,7 @@ export function InboxPage() {
       const detail = await api<MessageDetail>(`/api/mail/${selectedAccount}/messages/${msg.id}`);
       setSelectedMessage(detail);
       // Mark as seen locally
-      setMessages((prev) =>
-        prev.map((m) => (m.id === msg.id ? { ...m, unseen: false } : m)),
-      );
+      setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, unseen: false } : m)));
     } catch (err: unknown) {
       toast.error(`Não foi possível abrir o e-mail: ${String((err as Error)?.message || err)}`);
     } finally {
@@ -268,7 +271,7 @@ export function InboxPage() {
     <div className="space-y-4 p-4 md:p-6">
       <PageHeader
         title="Inbox & E-mail"
-        description="Central de mensagens unificada, triagem assistida por IA e conexão direta com Mailflare / Cloudflare."
+        sub="Central de mensagens unificada, triagem assistida por IA e conexão direta com Mailflare / Cloudflare."
       />
 
       {/* Top Action Bar & Account Switcher */}
@@ -373,7 +376,9 @@ export function InboxPage() {
             <span>Falha de Acesso na Conta Selecionada ({selectedAccount})</span>
           </div>
           <p className="text-muted-foreground">
-            A conta <strong className="text-foreground">{selectedAccount}</strong> retornou um erro ao buscar mensagens (<code>{errorState}</code>). Isso ocorre caso ela esteja desativada ou com credenciais obsoletas no banco de dados.
+            A conta <strong className="text-foreground">{selectedAccount}</strong> retornou um erro
+            ao buscar mensagens (<code>{errorState}</code>). Isso ocorre caso ela esteja desativada
+            ou com credenciais obsoletas no banco de dados.
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button
@@ -493,7 +498,8 @@ export function InboxPage() {
                 <InboxIcon className="h-10 w-10 text-muted-foreground/40 mb-3" />
                 <p className="text-sm font-medium text-foreground">Nenhum e-mail</p>
                 <p className="text-xs mt-1 max-w-xs">
-                  Sua caixa de entrada está limpa ou a consulta não retornou mensagens com os filtros atuais.
+                  Sua caixa de entrada está limpa ou a consulta não retornou mensagens com os
+                  filtros atuais.
                 </p>
                 <div className="mt-4 flex gap-2">
                   <a
@@ -536,7 +542,9 @@ export function InboxPage() {
                       <div className="flex items-center justify-between gap-1 mb-1">
                         <span
                           className={`text-xs truncate ${
-                            msg.unseen ? "font-bold text-foreground" : "font-medium text-foreground/80"
+                            msg.unseen
+                              ? "font-bold text-foreground"
+                              : "font-medium text-foreground/80"
                           }`}
                         >
                           {msg.from || "Desconhecido"}
@@ -605,7 +613,8 @@ export function InboxPage() {
                 <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-1 rounded">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                   <span>
-                    Visualização segura sanitizada: scripts, rastreadores e HTML malicioso neutralizados pelo núcleo Zero-Trust.
+                    Visualização segura sanitizada: scripts, rastreadores e HTML malicioso
+                    neutralizados pelo núcleo Zero-Trust.
                   </span>
                 </div>
               </div>
@@ -664,7 +673,8 @@ export function InboxPage() {
               <Mail className="h-12 w-12 text-muted-foreground/30 mb-3" />
               <p className="text-sm font-medium text-foreground">Nenhum e-mail selecionado</p>
               <p className="text-xs mt-1 max-w-sm">
-                Selecione uma mensagem na lista à esquerda para ler o conteúdo seguro ou acione a IA para triagem automática.
+                Selecione uma mensagem na lista à esquerda para ler o conteúdo seguro ou acione a IA
+                para triagem automática.
               </p>
             </div>
           )}

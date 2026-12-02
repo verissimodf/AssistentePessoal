@@ -101,9 +101,7 @@ export const HUBS: HubDefinition[] = [
     icon: FileText,
     primaryTo: "/documentos",
     description: "Acervo RAG, Stirling-PDF e AppFlowy",
-    subRoutes: [
-      { to: "/documentos", label: "Documentos & PDF", icon: FileText },
-    ],
+    subRoutes: [{ to: "/documentos", label: "Documentos & PDF", icon: FileText }],
   },
   {
     id: "research",
@@ -178,11 +176,13 @@ export function AppShell() {
   // Encontra o Hub ativo baseado na rota atual (fallback garantido para o primeiro hub)
   const activeHub: HubDefinition =
     HUBS.find((h) =>
-      h.subRoutes.some((sub) => (sub.to === "/" ? location.pathname === "/" : location.pathname.startsWith(sub.to)))
+      h.subRoutes.some((sub) =>
+        sub.to === "/" ? location.pathname === "/" : location.pathname.startsWith(sub.to),
+      ),
     ) ?? HUBS[0]!;
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
+    <div className="flex h-screen overflow-hidden flex-col md:flex-row">
       <aside className="flex shrink-0 flex-row items-center gap-1 border-b border-border bg-sidebar/90 p-2 md:w-60 md:flex-col md:items-stretch md:border-b-0 md:border-r md:p-3 overflow-y-auto">
         <div className="mb-0 mr-2 md:mb-4 md:mr-0">
           <div className="flex items-center justify-between">
@@ -230,7 +230,9 @@ export function AppShell() {
                 }`}
                 title={hub.description}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${isCurrent ? "text-primary" : "text-muted-foreground"}`} />
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${isCurrent ? "text-primary" : "text-muted-foreground"}`}
+                />
                 <span className="hidden md:inline truncate">{hub.label}</span>
               </Link>
             );
@@ -269,7 +271,7 @@ export function AppShell() {
         </div>
       </aside>
 
-      <main className="flex-1 flex flex-col overflow-hidden">
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {/* Barra de Sub-Navegação Tabulada do Hub Ativo */}
         {activeHub.subRoutes.length > 1 && (
           <header className="flex shrink-0 items-center gap-1 border-b border-border bg-background/95 backdrop-blur px-4 py-2 overflow-x-auto">
@@ -302,7 +304,7 @@ export function AppShell() {
           </header>
         )}
 
-        <div className="flex-1 overflow-auto">
+        <div className="flex-1 min-h-0 overflow-auto">
           <AuthGate>
             <Outlet />
           </AuthGate>
@@ -331,4 +333,3 @@ export function PageHeader({
     </div>
   );
 }
-

@@ -168,7 +168,8 @@ export function verifyCraftFloor(timeline, options = {}) {
   }
 
   // Determina safe area de acordo com aspecto e plataforma
-  const platformKey = options.platform || (timeline.pipelineId === "clip-factory" ? "shorts" : "landscape-16-9");
+  const platformKey =
+    options.platform || (timeline.pipelineId === "clip-factory" ? "shorts" : "landscape-16-9");
   const safeArea = PLATFORM_SAFE_AREAS[platformKey] || PLATFORM_SAFE_AREAS["landscape-16-9"];
 
   // 1. Auditoria individual de cada cena/corte

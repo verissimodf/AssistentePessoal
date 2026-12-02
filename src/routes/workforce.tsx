@@ -31,10 +31,14 @@ export const Route = createFileRoute("/workforce")({
       { title: "Workforce de Especialistas — Kayla" },
       {
         name: "description",
-        content: "Especialistas autônomos com escopo, orçamento e execuções verificáveis sob governança D9.",
+        content:
+          "Especialistas autônomos com escopo, orçamento e execuções verificáveis sob governança D9.",
       },
       { property: "og:title", content: "Workforce de Especialistas — Kayla" },
-      { property: "og:description", content: "Orquestração local de especialistas Kayla sob governança D9." },
+      {
+        property: "og:description",
+        content: "Orquestração local de especialistas Kayla sob governança D9.",
+      },
     ],
   }),
   component: WorkforcePage,
@@ -120,10 +124,22 @@ const toForm = (d: WorkforceDefinition): WfForm => ({
 const CANCELABLE = new Set(["queued", "running", "awaiting_approval"]);
 
 const PRESETS = [
-  { label: "Auditoria Zero-Trust", text: "Executar varredura de segurança Zero-Trust e conformidade D9 nas portas e dependências locais." },
-  { label: "Saúde DevOps & GPU", text: "Verificar status dos contêineres Docker, integridade Tailscale e telemetria de GPU RTX 3060." },
-  { label: "Pesquisa & RAG", text: "Sintetizar diretrizes recentes e consolidar acervo de conhecimento no Knowledge Hub." },
-  { label: "Triagem Executiva", text: "Analisar rascunhos de e-mail e comunicações pendentes para aprovação humana D9." },
+  {
+    label: "Auditoria Zero-Trust",
+    text: "Executar varredura de segurança Zero-Trust e conformidade D9 nas portas e dependências locais.",
+  },
+  {
+    label: "Saúde DevOps & GPU",
+    text: "Verificar status dos contêineres Docker, integridade Tailscale e telemetria de GPU RTX 3060.",
+  },
+  {
+    label: "Pesquisa & RAG",
+    text: "Sintetizar diretrizes recentes e consolidar acervo de conhecimento no Knowledge Hub.",
+  },
+  {
+    label: "Triagem Executiva",
+    text: "Analisar rascunhos de e-mail e comunicações pendentes para aprovação humana D9.",
+  },
 ];
 
 export function WorkforcePage() {
@@ -266,7 +282,7 @@ export function WorkforcePage() {
         : t("wf_role_specialist");
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("wf_title")} sub={t("wf_sub")} />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">
@@ -532,32 +548,41 @@ export function WorkforcePage() {
                 {templates
                   .filter((tpl) => {
                     if (tplFilter === "all") return true;
-                    if (tplFilter === "eng") return ["developer", "security-auditor", "devops-architect", "frontend-craft"].includes(tpl.key);
-                    if (tplFilter === "research") return ["research", "knowledge", "quant-analyst", "web-scraping"].includes(tpl.key);
+                    if (tplFilter === "eng")
+                      return [
+                        "developer",
+                        "security-auditor",
+                        "devops-architect",
+                        "frontend-craft",
+                      ].includes(tpl.key);
+                    if (tplFilter === "research")
+                      return ["research", "knowledge", "quant-analyst", "web-scraping"].includes(
+                        tpl.key,
+                      );
                     if (tplFilter === "exec") return ["executive", "assistant"].includes(tpl.key);
                     return true;
                   })
                   .map((tpl) => (
-                  <div
-                    key={tpl.key}
-                    className="flex items-start gap-3 border-t border-border pt-2 first:border-0 first:pt-0"
-                  >
-                    <div className="flex-1">
-                      <div className="text-sm font-medium">{tpl.name}</div>
-                      <p className="text-xs text-muted-foreground">{tpl.description}</p>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {tpl.permission_scopes.map((sc) => (
-                          <Badge key={sc} variant="outline" className="font-mono text-[10px]">
-                            {sc}
-                          </Badge>
-                        ))}
+                    <div
+                      key={tpl.key}
+                      className="flex items-start gap-3 border-t border-border pt-2 first:border-0 first:pt-0"
+                    >
+                      <div className="flex-1">
+                        <div className="text-sm font-medium">{tpl.name}</div>
+                        <p className="text-xs text-muted-foreground">{tpl.description}</p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {tpl.permission_scopes.map((sc) => (
+                            <Badge key={sc} variant="outline" className="font-mono text-[10px]">
+                              {sc}
+                            </Badge>
+                          ))}
+                        </div>
                       </div>
+                      <Button size="sm" variant="outline" onClick={() => applyTemplate(tpl)}>
+                        {t("wf_use_template")}
+                      </Button>
                     </div>
-                    <Button size="sm" variant="outline" onClick={() => applyTemplate(tpl)}>
-                      {t("wf_use_template")}
-                    </Button>
-                  </div>
-                ))}
+                  ))}
               </div>
             </section>
           )}

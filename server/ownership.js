@@ -1,8 +1,9 @@
 // Phase 2 — single source of truth for "who owns what" (table `ownership`, migration v2).
 // Rules: a resource is visible only to its owner admin; no owner = inaccessible to everyone
 // until an admin explicitly claims it (audited, atomic). Owners are never inferred.
-import { db, now, audit, uid } from "./db.js";
-import { unlinkSync } from "node:fs";
+import { db, DATA_DIR, now, audit, uid } from "./db.js";
+import { existsSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 
 export const TYPES = {
   memory: "memories",
@@ -16,6 +17,26 @@ export const TYPES = {
   integration_connection: "oauth_connections",
   agent_definition: "agent_definitions",
   agent_run: "agent_runs",
+  // Knowledge Hub
+  kh_library: "kh_libraries",
+  kh_notebook: "kh_notebooks",
+  kh_source: "kh_sources",
+  // Workflow Studio
+  wf_definition: "wf_definitions",
+  wf_run: "wf_runs",
+  wf_policy: "wf_policies",
+  // Research & Learning
+  research_project: "research_projects",
+  learn_project: "learn_projects",
+  // Computer Intelligence & Multimodal
+  ci_session: "ci_sessions",
+  ci_procedure: "ci_procedures",
+  mm_session: "mm_sessions",
+  // Proactive, Integrations & Calendar
+  pr_rule: "pr_rules",
+  if_integration: "if_integrations",
+  cal_account: "cal_accounts",
+  // Media, Studio & Social
   media_task: "media_tasks",
   tutorial_job: "tutorial_jobs",
   studio_job: "studio_jobs",
@@ -28,10 +49,25 @@ export const TYPES = {
   evidence: "evidence",
   learning: "learnings",
   decision: "decisions",
-  // Coleta web nativa (Crawl4AI)
+  // Computer Use & Coleta web nativa (Crawl4AI)
+  computer_use_session: "computer_use_sessions",
   crawl_run: "crawl_runs",
   crawl_artifact: "crawl_artifacts",
 };
+
+/**
+ * Non-tabular (filesystem-only) resource types tracked in `ownership` without a SQLite table.
+ * Kept separate from `TYPES` so tabular SQL queries never hit a non-existent table.
+ */
+export const FS_TYPES = {
+  openfilm_project: {
+    dir: () => join(DATA_DIR, "films"),
+    idPattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  },
+};
+
+export const isKnownType = (type) => Object.hasOwn(TYPES, type) || Object.hasOwn(FS_TYPES, type);
+
 const DATE_COL = {
   memory: "created_at",
   run: "started_at",
@@ -40,6 +76,20 @@ const DATE_COL = {
   agentmail_inbox: "created_at",
   agent_definition: "created_at",
   agent_run: "created_at",
+  kh_library: "created_at",
+  kh_notebook: "created_at",
+  kh_source: "created_at",
+  wf_definition: "created_at",
+  wf_run: "created_at",
+  wf_policy: "created_at",
+  research_project: "created_at",
+  learn_project: "created_at",
+  ci_session: "created_at",
+  ci_procedure: "created_at",
+  mm_session: "created_at",
+  pr_rule: "created_at",
+  if_integration: "created_at",
+  cal_account: "created_at",
   media_task: "updated_at",
   tutorial_job: "updated_at",
   studio_job: "updated_at",
@@ -52,9 +102,50 @@ const DATE_COL = {
   evidence: "created_at",
   learning: "created_at",
   decision: "created_at",
+  computer_use_session: "created_at",
   crawl_run: "created_at",
   crawl_artifact: "created_at",
 };
+
+const ownerAdminColCache = new Map();
+function hasOwnerAdminCol(table) {
+  if (ownerAdminColCache.has(table)) return ownerAdminColCache.get(table);
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  const has = cols.some((c) => c.name === "owner_admin_id");
+  ownerAdminColCache.set(table, has);
+  return has;
+}
+
+function listFsResources(type) {
+  const spec = FS_TYPES[type];
+  if (!spec) return [];
+  const root = spec.dir();
+  if (!existsSync(root)) return [];
+  const out = [];
+  for (const name of readdirSync(root)) {
+    if (!spec.idPattern.test(name)) continue;
+    try {
+      const st = statSync(join(root, name));
+      if (!st.isDirectory()) continue;
+      out.push({ id: name, date: st.mtime.toISOString() });
+    } catch {
+      /* concurrent removal is harmless */
+    }
+  }
+  out.sort((a, b) => a.id.localeCompare(b.id));
+  return out;
+}
+
+function fsResourceExists(type, id) {
+  const spec = FS_TYPES[type];
+  if (!spec || !spec.idPattern.test(id)) return false;
+  const p = join(spec.dir(), id);
+  try {
+    return existsSync(p) && statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 export const ownerOf = (type, id) =>
   db
@@ -113,6 +204,9 @@ export function legacyInventory() {
       )
       .all(type);
   }
+  for (const type of Object.keys(FS_TYPES)) {
+    out[type] = listFsResources(type).filter((entry) => !ownerOf(type, entry.id));
+  }
   return out;
 }
 
@@ -126,6 +220,16 @@ export function ownershipReport() {
       )
       .get(type).n;
     r[type] = { total, owned, unowned: total - owned };
+  }
+  for (const type of Object.keys(FS_TYPES)) {
+    const fsEntries = listFsResources(type);
+    const ownedRows = db
+      .prepare("SELECT resource_id FROM ownership WHERE resource_type = ?")
+      .all(type);
+    const allIds = new Set([...fsEntries.map((e) => e.id), ...ownedRows.map((o) => o.resource_id)]);
+    const owned = ownedRows.length;
+    const total = allIds.size;
+    r[type] = { total, owned, unowned: Math.max(0, total - owned) };
   }
   return r;
 }
@@ -145,7 +249,7 @@ export class ClaimError extends Error {
 export function claimLegacy(adminId, { type, ids, confirm } = {}) {
   if (!adminId) throw new ClaimError(403, "admin_session_required");
   if (confirm !== "ASSUMIR") throw new ClaimError(400, "confirmation_required");
-  if (!Object.hasOwn(TYPES, type)) throw new ClaimError(400, "invalid_type");
+  if (!isKnownType(type)) throw new ClaimError(400, "invalid_type");
   if (
     !Array.isArray(ids) ||
     ids.length === 0 ||
@@ -154,9 +258,9 @@ export function claimLegacy(adminId, { type, ids, confirm } = {}) {
   )
     throw new ClaimError(400, "invalid_ids");
   if (new Set(ids).size !== ids.length) throw new ClaimError(400, "duplicate_ids");
-  const table = TYPES[type];
+  const table = TYPES[type] || null;
   return tx(() => {
-    const exists = db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`);
+    const exists = table ? db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`) : null;
     const ins = db.prepare(
       "INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin) VALUES (?, ?, ?, ?, 'claimed')",
     );
@@ -170,7 +274,8 @@ export function claimLegacy(adminId, { type, ids, confirm } = {}) {
     );
     const expired = [];
     for (const id of ids) {
-      if (!exists.get(id)) throw new ClaimError(404, "resource_not_found");
+      const ok = exists ? !!exists.get(id) : fsResourceExists(type, id);
+      if (!ok) throw new ClaimError(404, "resource_not_found");
       if (ownerOf(type, id)) throw new ClaimError(409, "already_owned");
       if (type === "run") {
         const botOwner = ownerOf("bot", runBotId.get(id)?.bot_id ?? "");
@@ -215,6 +320,11 @@ export function inactiveAdminInventory() {
         )
         .get(type, a.id).n;
     }
+    for (const type of Object.keys(FS_TYPES)) {
+      counts[type] = db
+        .prepare("SELECT COUNT(*) n FROM ownership WHERE resource_type = ? AND owner_admin_id = ?")
+        .get(type, a.id).n;
+    }
     return { id: a.id, username: a.username, counts };
   });
 }
@@ -230,7 +340,7 @@ export const TRANSFER_LIMIT = 500;
  */
 export function transferResources(actorId, { from, to, type, ids, correlationId } = {}) {
   if (!actorId) throw new ClaimError(403, "admin_session_required");
-  if (!Object.hasOwn(TYPES, type)) throw new ClaimError(400, "invalid_type");
+  if (!isKnownType(type)) throw new ClaimError(400, "invalid_type");
   if (typeof from !== "string" || typeof to !== "string" || !from || !to || from === to)
     throw new ClaimError(400, "invalid_admins");
   if (
@@ -246,13 +356,17 @@ export function transferResources(actorId, { from, to, type, ids, correlationId 
   if (src.active) throw new ClaimError(409, "source_active");
   const dst = db.prepare("SELECT id, active FROM admins WHERE id = ?").get(to);
   if (!dst || !dst.active) throw new ClaimError(409, "target_not_active");
-  const table = TYPES[type];
+  const table = TYPES[type] || null;
   const corr =
     String(correlationId || "")
       .replace(/[^A-Za-z0-9_-]/g, "")
       .slice(0, 64) || `tr-${Date.now()}`;
   return tx(() => {
-    const exists = db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`);
+    const exists = table ? db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`) : null;
+    const syncOwnerCol =
+      table && hasOwnerAdminCol(table)
+        ? db.prepare(`UPDATE ${table} SET owner_admin_id = ? WHERE id = ?`)
+        : null;
     const del = db.prepare("DELETE FROM ownership WHERE resource_type = ? AND resource_id = ?");
     const ins = db.prepare(
       "INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin) VALUES (?, ?, ?, ?, 'transferred')",
@@ -262,11 +376,13 @@ export function transferResources(actorId, { from, to, type, ids, correlationId 
     );
     const at = now();
     for (const id of ids) {
-      if (!exists.get(id)) throw new ClaimError(404, "resource_not_found");
+      const ok = exists ? !!exists.get(id) : fsResourceExists(type, id) || !!ownerOf(type, id);
+      if (!ok) throw new ClaimError(404, "resource_not_found");
       if (ownerOf(type, id) !== from) throw new ClaimError(409, "not_owned_by_source");
       if (isQuarantined(type, id)) throw new ClaimError(409, "quarantined");
       del.run(type, id);
       ins.run(type, id, to, at);
+      if (syncOwnerCol) syncOwnerCol.run(to, id);
       hist.run(type, id, from, to, actorId, corr, at);
     }
     audit("ownership.transferred", {
@@ -294,7 +410,7 @@ export const isQuarantined = (type, id) =>
 /** Create a purge job for eligible resources (owned by an inactive admin) WITHOUT executing it. */
 export function createPurgeJob(actorId, { from, type, ids, correlationId } = {}) {
   if (!actorId) throw new ClaimError(403, "admin_session_required");
-  if (!Object.hasOwn(TYPES, type)) throw new ClaimError(400, "invalid_type");
+  if (!isKnownType(type)) throw new ClaimError(400, "invalid_type");
   if (typeof from !== "string" || !from) throw new ClaimError(400, "invalid_admins");
   if (
     !Array.isArray(ids) ||
@@ -307,16 +423,17 @@ export function createPurgeJob(actorId, { from, type, ids, correlationId } = {})
   const src = db.prepare("SELECT id, active FROM admins WHERE id = ?").get(from);
   if (!src) throw new ClaimError(404, "source_not_found");
   if (src.active) throw new ClaimError(409, "source_active"); // only inactive admins' resources are eligible
-  const table = TYPES[type];
+  const table = TYPES[type] || null;
   const corr =
     String(correlationId || "")
       .replace(/[^A-Za-z0-9_-]/g, "")
       .slice(0, 64) || `pg-${Date.now()}`;
   const jobId = uid();
   tx(() => {
-    const exists = db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`);
+    const exists = table ? db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`) : null;
     for (const id of ids) {
-      if (!exists.get(id)) throw new ClaimError(404, "resource_not_found");
+      const ok = exists ? !!exists.get(id) : fsResourceExists(type, id) || !!ownerOf(type, id);
+      if (!ok) throw new ClaimError(404, "resource_not_found");
       if (ownerOf(type, id) !== from) throw new ClaimError(409, "not_owned_by_source");
     }
     const at = now();
@@ -355,7 +472,8 @@ export function executePurge(jobId, actorId, opts = {}) {
   if (!job) throw new ClaimError(404, "job_not_found");
   if (job.status === "done")
     return { ok: true, job: jobId, status: "done", removed: 0, pending: 0 };
-  const table = TYPES[job.resource_type];
+  const table = TYPES[job.resource_type] || null;
+  const fsSpec = FS_TYPES[job.resource_type] || null;
   const items = db
     .prepare(
       "SELECT resource_id FROM purge_items WHERE job_id = ? AND state = 'isolated' ORDER BY resource_id",
@@ -377,9 +495,15 @@ export function executePurge(jobId, actorId, opts = {}) {
             /* missing file is fine */
           }
         }
+      } else if (fsSpec && fsSpec.idPattern.test(resource_id)) {
+        try {
+          rmSync(join(fsSpec.dir(), resource_id), { recursive: true, force: true });
+        } catch {
+          /* missing directory is fine */
+        }
       }
       tx(() => {
-        db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(resource_id);
+        if (table) db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(resource_id);
         dropOwnership(job.resource_type, resource_id);
         db.prepare(
           "UPDATE purge_items SET state = 'removed', error = NULL WHERE job_id = ? AND resource_id = ?",

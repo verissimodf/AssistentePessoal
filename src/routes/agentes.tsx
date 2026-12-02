@@ -50,7 +50,8 @@ export const Route = createFileRoute("/agentes")({
       { title: "Agentes, Skills & Chatwoot — Kayla" },
       {
         name: "description",
-        content: "Crie agentes personalizados, explore o Hub Global de Skills e gerencie o Chatwoot Omnichannel.",
+        content:
+          "Crie agentes personalizados, explore o Hub Global de Skills e gerencie o Chatwoot Omnichannel.",
       },
       { property: "og:title", content: "Agentes, Skills & Chatwoot — Kayla" },
       {
@@ -228,7 +229,7 @@ export function AgentsPage({ defaultTab = "skills" }: { defaultTab?: string } = 
   const totalCatalog = skillsData?.totalCatalog ?? 257;
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader
         title={t("agents_title")}
         sub="Configure personalidades e explore o Hub Global de Skills multi-agente."
@@ -253,7 +254,10 @@ export function AgentsPage({ defaultTab = "skills" }: { defaultTab?: string } = 
           <TabsTrigger value="chatwoot" className="flex items-center gap-2">
             <MessageCircle className="h-4 w-4 text-emerald-400" />
             <span>Chatwoot Desk</span>
-            <Badge variant="outline" className="px-1.5 py-0 text-xs font-mono border-emerald-500/40 text-emerald-400">
+            <Badge
+              variant="outline"
+              className="px-1.5 py-0 text-xs font-mono border-emerald-500/40 text-emerald-400"
+            >
               :3100
             </Badge>
           </TabsTrigger>
@@ -729,12 +733,16 @@ export function AgentsPage({ defaultTab = "skills" }: { defaultTab?: string } = 
               <div className="flex items-center gap-2">
                 <MessageCircle className="h-5 w-5 text-emerald-400" />
                 <h3 className="font-semibold text-foreground">Chatwoot Omnichannel Desk (:3100)</h3>
-                <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+                <Badge
+                  variant="outline"
+                  className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
+                >
                   Container Ativo
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Central unificada de conversas para WhatsApp, Telegram, Live Chat e canais sociais integrada à inteligência da Kayla.
+                Central unificada de conversas para WhatsApp, Telegram, Live Chat e canais sociais
+                integrada à inteligência da Kayla.
               </p>
             </div>
             <a
@@ -755,7 +763,8 @@ export function AgentsPage({ defaultTab = "skills" }: { defaultTab?: string } = 
                 <span>Triagem com Kayla IA</span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Atendimento automático inicial de leads e clientes com roteamento e handoff para atendentes humanos.
+                Atendimento automático inicial de leads e clientes com roteamento e handoff para
+                atendentes humanos.
               </p>
             </div>
             <div className="hud-panel p-4 space-y-2">
@@ -764,7 +773,8 @@ export function AgentsPage({ defaultTab = "skills" }: { defaultTab?: string } = 
                 <span>Múltiplas Caixas de Entrada</span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Centralize suporte, vendas e parcerias em inboxes dedicadas com SLAs e marcação de tags.
+                Centralize suporte, vendas e parcerias em inboxes dedicadas com SLAs e marcação de
+                tags.
               </p>
             </div>
             <div className="hud-panel p-4 space-y-2">
@@ -773,7 +783,8 @@ export function AgentsPage({ defaultTab = "skills" }: { defaultTab?: string } = 
                 <span>Histórico Soberano</span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Base PostgreSQL local com persistência de mensagens, mídias e auditoria de conversas.
+                Base PostgreSQL local com persistência de mensagens, mídias e auditoria de
+                conversas.
               </p>
             </div>
           </div>

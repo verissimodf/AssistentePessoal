@@ -31,12 +31,7 @@ function hexToCapCutColor(hex) {
   }
   if (clean.length !== 6) return [1, 1, 1, 1];
   const num = parseInt(clean, 16);
-  return [
-    ((num >> 16) & 255) / 255,
-    ((num >> 8) & 255) / 255,
-    (num & 255) / 255,
-    1.0,
-  ];
+  return [((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255, 1.0];
 }
 
 /**

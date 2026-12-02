@@ -8,7 +8,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -16,13 +24,28 @@ import { randomUUID } from "node:crypto";
 import { makeWavPcm } from "../scripts/openfilm-poc/tests/helpers.mjs";
 
 const dockerOk =
-  spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], { stdio: "ignore", timeout: 15_000 })
-    .status === 0;
-const BASES = ["nginx:1.27-alpine", "redis:7-alpine", "postgres:16-alpine", "valkey/valkey:8-alpine"];
+  spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], {
+    stdio: "ignore",
+    timeout: 15_000,
+  }).status === 0;
+const BASES = [
+  "nginx:1.27-alpine",
+  "redis:7-alpine",
+  "postgres:16-alpine",
+  "valkey/valkey:8-alpine",
+];
 const base = dockerOk
-  ? BASES.find((b) => spawnSync("docker", ["image", "inspect", b], { stdio: "ignore", timeout: 15_000 }).status === 0)
+  ? BASES.find(
+      (b) =>
+        spawnSync("docker", ["image", "inspect", b], { stdio: "ignore", timeout: 15_000 })
+          .status === 0,
+    )
   : null;
-const skip = !dockerOk ? "docker indisponível: render OpenFilm requer Docker" : !base ? "nenhuma imagem base alpine local para o sandbox de teste" : false;
+const skip = !dockerOk
+  ? "docker indisponível: render OpenFilm requer Docker"
+  : !base
+    ? "nenhuma imagem base alpine local para o sandbox de teste"
+    : false;
 
 const TOKEN = "test-token-openfilm";
 
@@ -99,10 +122,24 @@ function buildStubImage() {
   const gen = spawnSync(
     "ffmpeg",
     [
-      "-hide_banner", "-loglevel", "error",
-      "-f", "lavfi", "-i", "color=c=blue:s=320x240:d=2",
-      "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
-      "-shortest", "-c:v", "mpeg4", "-c:a", "aac", "-y", mp4,
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=blue:s=320x240:d=2",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=2",
+      "-shortest",
+      "-c:v",
+      "mpeg4",
+      "-c:a",
+      "aac",
+      "-y",
+      mp4,
     ],
     { timeout: 60_000, encoding: "utf8" },
   );
@@ -122,7 +159,11 @@ function buildStubImage() {
   );
   writeFileSync(join(ctx, "Dockerfile"), `FROM ${base}\nCOPY openfilm /usr/local/bin/openfilm\n`);
   const tag = "laus-openfilm-stub:test";
-  const built = spawnSync("docker", ["build", "-q", "-t", tag, "."], { cwd: ctx, encoding: "utf8", timeout: 120_000 });
+  const built = spawnSync("docker", ["build", "-q", "-t", tag, "."], {
+    cwd: ctx,
+    encoding: "utf8",
+    timeout: 120_000,
+  });
   if (built.status !== 0) throw new Error(`build do sandbox stub falhou: ${built.stderr}`);
   return tag;
 }
@@ -134,10 +175,20 @@ test("media-worker /render falha fechado e rejeita symlink que escapa do projeto
   buildFilmProject(films, filmId);
   const start = async (env) => {
     const port = 19900 + Math.floor(Math.random() * 500);
-    const child = spawn(process.execPath, [join(import.meta.dirname, "../media-worker/worker.mjs")], {
-      env: { ...process.env, PORT: String(port), WORK_DIR: films, MEDIA_WORKER_TOKEN: TOKEN, ...env },
-      stdio: "ignore",
-    });
+    const child = spawn(
+      process.execPath,
+      [join(import.meta.dirname, "../media-worker/worker.mjs")],
+      {
+        env: {
+          ...process.env,
+          PORT: String(port),
+          WORK_DIR: films,
+          MEDIA_WORKER_TOKEN: TOKEN,
+          ...env,
+        },
+        stdio: "ignore",
+      },
+    );
     for (let i = 0; i < 50; i++) {
       const r = await fetch(`http://127.0.0.1:${port}/health`).catch(() => null);
       if (r?.ok) break;
@@ -173,7 +224,11 @@ test("media-worker /render falha fechado e rejeita symlink que escapa do projeto
       .then(() => true)
       .catch(() => false); // filesystem sem suporte a symlink: nada a provar
     if (symlinkOk) {
-      const up = await start({ FILMS_DIR: films, DOCKER_HOST: "tcp://127.0.0.1:1", FILMS_HOST_PATH: films });
+      const up = await start({
+        FILMS_DIR: films,
+        DOCKER_HOST: "tcp://127.0.0.1:1",
+        FILMS_HOST_PATH: films,
+      });
       try {
         const r = await call(up.port, { filmId });
         assert.equal(r.status, 422);
@@ -198,21 +253,25 @@ test("media-worker /render: token, sandbox docker e export validado", { skip }, 
 
   const startWorker = async (extraEnv = {}) => {
     const port = 19400 + Math.floor(Math.random() * 500);
-    const child = spawn(process.execPath, [join(import.meta.dirname, "../media-worker/worker.mjs")], {
-      env: {
-        ...process.env,
-        PORT: String(port),
-        WORK_DIR: work,
-        FILMS_DIR: films,
-        FILMS_HOST_PATH: films, // docker local: o host é a mesma máquina
-        DOCKER_HOST: process.env.DOCKER_HOST || "unix:///var/run/docker.sock",
-        MEDIA_WORKER_TOKEN: TOKEN,
-        OPENFILM_SANDBOX_IMAGE: stubTag,
-        RENDER_TIMEOUT_MS: "180000",
-        ...extraEnv,
+    const child = spawn(
+      process.execPath,
+      [join(import.meta.dirname, "../media-worker/worker.mjs")],
+      {
+        env: {
+          ...process.env,
+          PORT: String(port),
+          WORK_DIR: work,
+          FILMS_DIR: films,
+          FILMS_HOST_PATH: films, // docker local: o host é a mesma máquina
+          DOCKER_HOST: process.env.DOCKER_HOST || "unix:///var/run/docker.sock",
+          MEDIA_WORKER_TOKEN: TOKEN,
+          OPENFILM_SANDBOX_IMAGE: stubTag,
+          RENDER_TIMEOUT_MS: "180000",
+          ...extraEnv,
+        },
+        stdio: "ignore",
       },
-      stdio: "ignore",
-    });
+    );
     for (let i = 0; i < 50; i++) {
       const r = await fetch(`http://127.0.0.1:${port}/health`).catch(() => null);
       if (r?.ok) break;
@@ -233,7 +292,11 @@ test("media-worker /render: token, sandbox docker e export validado", { skip }, 
         });
 
       assert.equal((await call({ filmId }, "errado")).status, 401);
-      assert.equal((await call({ filmId: "../etc/passwd" })).status, 422, "filmId fora do formato UUID é recusado");
+      assert.equal(
+        (await call({ filmId: "../etc/passwd" })).status,
+        422,
+        "filmId fora do formato UUID é recusado",
+      );
 
       // Filme inexistente → film_missing (formato de UUID válido).
       assert.equal((await call({ filmId: randomUUID() })).status, 422);

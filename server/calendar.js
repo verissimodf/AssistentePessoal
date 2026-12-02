@@ -106,11 +106,17 @@ function googleCalendarProvider() {
       });
       if (!r.ok) throw new OAuthError(502, "cal_provider_error");
       const data = await r.json();
+      const parseEventTime = (obj, fallback = null) => {
+        const raw = obj?.dateTime || obj?.date;
+        if (!raw) return fallback;
+        const d = new Date(raw);
+        return Number.isNaN(d.getTime()) ? fallback : d.toISOString();
+      };
       const events = (data.items || []).map((it) => ({
         external_id: clean(it.id, 200),
         title: clean(it.summary || "(sem título)", 200),
-        starts_at_utc: it.created ? new Date(it.updated).toISOString() : new Date().toISOString(),
-        ends_at_utc: it.end?.dateTime || it.end?.date || null,
+        starts_at_utc: parseEventTime(it.start, new Date().toISOString()),
+        ends_at_utc: parseEventTime(it.end, null),
         timezone: it.start?.timeZone || "UTC",
         recurrence: Array.isArray(it.recurrence)
           ? it.recurrence.map((x) => clean(x, 200)).slice(0, 10)
@@ -413,10 +419,14 @@ export function listAllConflicts(adminId) {
     .map((c) => ({
       ...c,
       eventA: db
-        .prepare("SELECT external_id, title, starts_at_utc, ends_at_utc FROM cal_events WHERE id = ?")
+        .prepare(
+          "SELECT external_id, title, starts_at_utc, ends_at_utc FROM cal_events WHERE id = ?",
+        )
         .get(c.event_a),
       eventB: db
-        .prepare("SELECT external_id, title, starts_at_utc, ends_at_utc FROM cal_events WHERE id = ?")
+        .prepare(
+          "SELECT external_id, title, starts_at_utc, ends_at_utc FROM cal_events WHERE id = ?",
+        )
         .get(c.event_b),
     }));
 }

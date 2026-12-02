@@ -185,7 +185,7 @@ function OverviewPage() {
   const nextAction = pending.length ? `${t("ov_pending")}: ${pending.length}` : "—";
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("ov_title")} sub={t("ov_sub")}>
         <Button variant="outline" size="sm" onClick={load} disabled={loading}>
           <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />

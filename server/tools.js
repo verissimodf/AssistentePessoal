@@ -29,6 +29,7 @@ import { searchDocuments } from "./documents.js";
 import { assignNew, owns, tx } from "./ownership.js";
 import { visibleMemorySql } from "./memory-retention.js";
 import { sendMessage, readCalendar, describeSend, sendFingerprint } from "./comms.js";
+import { listAllEvents } from "./calendar.js";
 import { safeFetch, assertPublicHost } from "./urlpolicy.js";
 import {
   createCrawl,
@@ -1775,8 +1776,33 @@ export async function callTool(name, input, ctx) {
       ctx.pending.push({ id, command: summary });
       return "Nada foi enviado. Envio enfileirado para aprovação do usuário no painel.";
     }
-    case "read_calendar":
-      return readCalendar(adminId);
+    case "read_calendar": {
+      if (!adminId) return "Agenda não configurada.";
+      const days = Math.min(Math.max(Number(input?.days) || 7, 1), 60);
+      const fromMs = Date.now() - 3600_000;
+      const toMs = Date.now() + days * 864e5;
+      const calEvents = listAllEvents(adminId, { limit: 200 }).filter((ev) => {
+        const t = Date.parse(ev.starts_at_utc);
+        return Number.isFinite(t) && t >= fromMs && t <= toMs;
+      });
+      if (calEvents.length > 0) {
+        return calEvents
+          .slice(0, 30)
+          .map((ev) => {
+            const start = new Date(ev.starts_at_utc).toLocaleString("pt-BR");
+            const end = ev.ends_at_utc
+              ? ` — ${new Date(ev.ends_at_utc).toLocaleString("pt-BR")}`
+              : "";
+            return `- ${start}${end}: ${ev.title}`;
+          })
+          .join("\n");
+      }
+      const legacy = getSettings(adminId).comms?.calendar;
+      if (legacy?.enabled && legacy.icsUrl) {
+        return readCalendar(adminId, days);
+      }
+      return "Sem eventos próximos.";
+    }
     case "document_search": {
       const r = await searchDocuments(adminId, input.query);
       // Evidência estruturada para meta.citations (trecho preservado no momento da resposta —

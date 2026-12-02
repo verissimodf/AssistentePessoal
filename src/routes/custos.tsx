@@ -637,9 +637,12 @@ function CostDashboard() {
             ⚡
           </div>
           <div>
-            <div className="text-sm font-semibold text-emerald-700">Eficiência de VRAM & Custos Locais (Kokoro-82M)</div>
+            <div className="text-sm font-semibold text-emerald-700">
+              Eficiência de VRAM & Custos Locais (Kokoro-82M)
+            </div>
             <div className="text-xs text-muted-foreground mt-0.5">
-              O motor Kokoro-82M opera 100% em CPU/ONNX com latência &lt;100ms, poupando ~2.5 GB de VRAM na RTX 3060 e custo de R$ 0,00 por geração de voz.
+              O motor Kokoro-82M opera 100% em CPU/ONNX com latência &lt;100ms, poupando ~2.5 GB de
+              VRAM na RTX 3060 e custo de R$ 0,00 por geração de voz.
             </div>
           </div>
         </div>

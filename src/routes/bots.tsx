@@ -101,7 +101,7 @@ function BotsPage() {
   };
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("bots_title")} sub={t("bots_sub")} />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-3">

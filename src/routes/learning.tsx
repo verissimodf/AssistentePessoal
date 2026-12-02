@@ -221,7 +221,7 @@ export function LearningPage() {
   const allLessons = (detail?.modules ?? []).flatMap((m) => m.lessons);
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("lr_title")} sub={t("lr_sub")} />
 
       {openId && detail ? (

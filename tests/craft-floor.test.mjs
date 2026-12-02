@@ -14,7 +14,14 @@ import {
 } from "../server/media/craft-floor.js";
 
 test("craft-floor: plataformas e safe areas mapeadas corretamente", () => {
-  const expectedPlatforms = ["tiktok", "reels", "shorts", "feed-4-5", "square-1-1", "landscape-16-9"];
+  const expectedPlatforms = [
+    "tiktok",
+    "reels",
+    "shorts",
+    "feed-4-5",
+    "square-1-1",
+    "landscape-16-9",
+  ];
   for (const p of expectedPlatforms) {
     const area = PLATFORM_SAFE_AREAS[p];
     assert.ok(area, `plataforma ${p} deve estar mapeada`);

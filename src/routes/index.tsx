@@ -515,7 +515,7 @@ export function ChatPage() {
   }[state];
 
   return (
-    <div className="grid h-[calc(100vh-56px)] grid-rows-[280px_1fr] md:h-screen md:grid-cols-[minmax(320px,42%)_1fr] md:grid-rows-1">
+    <div className="grid h-full grid-rows-[280px_1fr] md:h-full md:grid-cols-[minmax(320px,42%)_1fr] md:grid-rows-1">
       <section className="relative flex flex-col items-center justify-center border-b border-border md:border-b-0 md:border-r">
         <div className="absolute inset-0">
           <Avatar3D state={state} level={state === "listening" ? mic * 2 : level} />
@@ -777,7 +777,7 @@ export function ChatPage() {
             onClick={
               state === "speaking"
                 ? () => {
-                    speechSynthesis.cancel();
+                    stopSpeaking();
                     setState("idle");
                   }
                 : voice

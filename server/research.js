@@ -6,7 +6,7 @@
 // 'partial'/'inconclusive' explícito.
 import { parseJson, clean } from "./util.js";
 import { db, now, uid, audit } from "./db.js";
-import { assignNew, owns, tx } from "./ownership.js";
+import { assignNew, dropOwnership, owns, tx } from "./ownership.js";
 import { createSpan } from "./telemetry.js";
 import {
   webSearchStructured,
@@ -678,6 +678,7 @@ export function deleteResearch(adminId, projectId) {
     db.prepare("DELETE FROM research_sources WHERE project_id = ?").run(projectId);
     db.prepare("DELETE FROM research_reports WHERE project_id = ?").run(projectId);
     db.prepare("DELETE FROM research_projects WHERE id = ?").run(projectId);
+    dropOwnership("research_project", projectId);
   });
   audit("research.deleted", { admin: adminId, ids: [projectId] });
   return true;

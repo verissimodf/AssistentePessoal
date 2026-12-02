@@ -8,8 +8,16 @@ vi.mock("@/lib/bridge", async (importOriginal) => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (config: any) => config,
-  Link: ({ children, to, className }: any) => (
+  createFileRoute: () => (config: unknown) => config,
+  Link: ({
+    children,
+    to,
+    className,
+  }: {
+    children?: React.ReactNode;
+    to: string;
+    className?: string;
+  }) => (
     <a href={to} className={className}>
       {children}
     </a>
@@ -92,9 +100,7 @@ describe("InboxPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Responder com Kayla IA")).toBeInTheDocument();
-      expect(
-        screen.getByText("Os containers foram atualizados com sucesso."),
-      ).toBeInTheDocument();
+      expect(screen.getByText("Os containers foram atualizados com sucesso.")).toBeInTheDocument();
     });
   });
 

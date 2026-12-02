@@ -41,31 +41,38 @@ test("v42 estende o CHECK de ownership preservando linhas, índice e trigger", (
         "INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin) VALUES (?, ?, 'adm-42', ?, 'created')",
       ).run(type, id, at);
     const before = db
-      .prepare("SELECT resource_type, resource_id, owner_admin_id, origin FROM ownership ORDER BY resource_type, resource_id")
+      .prepare(
+        "SELECT resource_type, resource_id, owner_admin_id, origin FROM ownership ORDER BY resource_type, resource_id",
+      )
       .all();
 
     const result = migrate(db, dir, { migrations: MIGRATIONS });
     assert.equal(result.to, 42);
 
     const after = db
-      .prepare("SELECT resource_type, resource_id, owner_admin_id, origin FROM ownership ORDER BY resource_type, resource_id")
+      .prepare(
+        "SELECT resource_type, resource_id, owner_admin_id, origin FROM ownership ORDER BY resource_type, resource_id",
+      )
       .all();
     assert.deepEqual(after, before, "linhas de ownership preservadas byte a byte");
     assert.equal(db.prepare("SELECT COUNT(*) n FROM ownership").get().n, rows.length);
 
     // Trigger e índice reconstruídos.
     assert.ok(
-      db.prepare("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_ownership_immutable'").get(),
+      db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_ownership_immutable'",
+        )
+        .get(),
     );
     assert.throws(
-      () =>
-        db
-          .prepare("UPDATE ownership SET origin = 'migrated' WHERE resource_id = 'm-42'")
-          .run(),
+      () => db.prepare("UPDATE ownership SET origin = 'migrated' WHERE resource_id = 'm-42'").run(),
       /ownership_immutable/,
     );
     assert.ok(
-      db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_ownership_owner'").get(),
+      db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_ownership_owner'")
+        .get(),
     );
 
     // O novo tipo é aceito…
@@ -98,9 +105,7 @@ test("v42 com falha simulada faz rollback: user_version e dados intactos", () =>
     db.prepare(
       "INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin) VALUES ('memory', 'm-42b', 'adm-42b', ?, 'created')",
     ).run(at);
-    const before = db
-      .prepare("SELECT * FROM ownership ORDER BY resource_id")
-      .all();
+    const before = db.prepare("SELECT * FROM ownership ORDER BY resource_id").all();
 
     assert.throws(
       () => migrate(db, dir, { migrations: MIGRATIONS, failAfterSql: 42 }),
@@ -253,7 +258,10 @@ test("ownership: projeto de outro admin é 404 (nunca 403) e invisível na lista
   const outros = of.listProjects("adm-outro");
   assert.ok(!outros.some((p) => p.id === projectId));
   // id malformado (não-UUID) também é 404 — nunca vira caminho no disco.
-  assert.throws(() => of.getProject(adminId, "../../etc"), (e) => e.status === 404);
+  assert.throws(
+    () => of.getProject(adminId, "../../etc"),
+    (e) => e.status === 404,
+  );
 });
 
 test("render fail-closed sem worker (render_disabled)", async () => {
@@ -315,7 +323,15 @@ test("exportPath: recusa .html/.js/.json, traversal e confina em exports/", asyn
   assert.equal(good.mime, "video/mp4");
   assert.equal(good.size, 8);
 
-  for (const bad of ["../film.html", "film.html", "script.js", "data.json", "..", "a/../../x.mp4", "sub/../x.mp4"]) {
+  for (const bad of [
+    "../film.html",
+    "film.html",
+    "script.js",
+    "data.json",
+    "..",
+    "a/../../x.mp4",
+    "sub/../x.mp4",
+  ]) {
     assert.throws(
       () => openfilm.exportPath(adminId, projectId, bad),
       (e) => e.status === 400 || e.status === 404,
@@ -331,19 +347,18 @@ test("exportPath: recusa .html/.js/.json, traversal e confina em exports/", asyn
 });
 
 test("rota de export faz streaming com Range e content-type correto; nunca html/js", async () => {
-  const r = await req(
-    `/api/openfilm/projects/${projectId}/exports/final.mp4`,
-    { cookie: session.cookie, headers: {} },
-  );
+  const r = await req(`/api/openfilm/projects/${projectId}/exports/final.mp4`, {
+    cookie: session.cookie,
+    headers: {},
+  });
   const full = await r.text();
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("content-type"), "video/mp4");
   assert.equal(full, "FAKE-MP4");
 
-  const part = await fetch(
-    `${base}/api/openfilm/projects/${projectId}/exports/final.mp4`,
-    { headers: { origin: ORIGIN, cookie: session.cookie, range: "bytes=0-3" } },
-  );
+  const part = await fetch(`${base}/api/openfilm/projects/${projectId}/exports/final.mp4`, {
+    headers: { origin: ORIGIN, cookie: session.cookie, range: "bytes=0-3" },
+  });
   assert.equal(part.status, 206);
   assert.equal(part.headers.get("content-type"), "video/mp4");
   assert.match(part.headers.get("content-range") || "", /bytes 0-3\/8/);

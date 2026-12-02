@@ -110,7 +110,9 @@ export function DraftsPage() {
     const acc = compose.account;
     if (!acc) return;
     if (acc === "cloudflare") {
-      setMsg("A conta primária Cloudflare do host é soberana e definida pelas variáveis de ambiente.");
+      setMsg(
+        "A conta primária Cloudflare do host é soberana e definida pelas variáveis de ambiente.",
+      );
       return;
     }
     if (!window.confirm(`Deseja remover as credenciais salvas da conta ${acc}?`)) return;
@@ -235,7 +237,7 @@ export function DraftsPage() {
   };
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader
         title="E-mail — rascunhos"
         sub="Criados por agentes e bots. Nada é enviado sem a sua confirmação explícita."

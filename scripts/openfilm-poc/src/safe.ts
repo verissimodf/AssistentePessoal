@@ -92,8 +92,10 @@ export function round3(n: number): number {
 /** ffprobe (execFile SEM shell) — duração real + presença de stream de áudio. */
 export async function probeMedia(file: string, ffprobe = "ffprobe"): Promise<ProbeResult> {
   const { stdout } = await run(ffprobe, [
-    "-v", "error",
-    "-print_format", "json",
+    "-v",
+    "error",
+    "-print_format",
+    "json",
     "-show_format",
     "-show_streams",
     file,

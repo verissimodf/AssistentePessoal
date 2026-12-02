@@ -21,9 +21,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { dirname, join, basename, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
-import {
-  assertHexColor, assertRelPath, loadProvidedAudio, UnsafeInputError,
-} from "./safe.ts";
+import { assertHexColor, assertRelPath, loadProvidedAudio, UnsafeInputError } from "./safe.ts";
 import { toWebVTT, type Cue } from "./vtt.ts";
 import { renderScene, type SceneSpec } from "./scene.ts";
 import { buildFilmHtml, validateFilmHtml, type FilmPlan } from "./film.ts";
@@ -111,7 +109,7 @@ async function main(): Promise<void> {
   if (!args.roteiro || !args.out || !args.audioDir) {
     console.error(
       "uso: node src/cli.ts --roteiro arquivo.json --out pasta --audio-dir DIR [--bgm arquivo.wav]\n" +
-      "      (áudio WAV local é obrigatório; não há TTS por URL nem rede)",
+        "      (áudio WAV local é obrigatório; não há TTS por URL nem rede)",
     );
     process.exit(2);
   }
@@ -123,7 +121,11 @@ async function main(): Promise<void> {
     throw new UnsafeInputError(`--roteiro deve ser arquivo regular sem symlink: ${args.roteiro}`);
   }
   const roteiro = JSON.parse(await readFile(roteiroReal, "utf8")) as Roteiro;
-  if (typeof roteiro.title !== "string" || roteiro.title.length === 0 || roteiro.title.length > 300) {
+  if (
+    typeof roteiro.title !== "string" ||
+    roteiro.title.length === 0 ||
+    roteiro.title.length > 300
+  ) {
     throw new UnsafeInputError("roteiro.title inválido");
   }
   if (!Array.isArray(roteiro.segments) || roteiro.segments.length === 0) {
@@ -144,9 +146,18 @@ async function main(): Promise<void> {
   const paletteIn = roteiro.palette ?? {};
   // hex6 obrigatório para o que vier; default só quando ausente
   const palette = {
-    accent: paletteIn.accent !== undefined ? assertHexColor(paletteIn.accent, "palette.accent") : "#7fd4ff",
-    background: paletteIn.background !== undefined ? assertHexColor(paletteIn.background, "palette.background") : "#0b0f14",
-    foreground: paletteIn.foreground !== undefined ? assertHexColor(paletteIn.foreground, "palette.foreground") : "#e8eef5",
+    accent:
+      paletteIn.accent !== undefined
+        ? assertHexColor(paletteIn.accent, "palette.accent")
+        : "#7fd4ff",
+    background:
+      paletteIn.background !== undefined
+        ? assertHexColor(paletteIn.background, "palette.background")
+        : "#0b0f14",
+    foreground:
+      paletteIn.foreground !== undefined
+        ? assertHexColor(paletteIn.foreground, "palette.foreground")
+        : "#e8eef5",
   };
 
   // ---- 2) Destino deve NÃO existir (EEXIST fail-closed; diagnóstico amigável —
@@ -165,7 +176,12 @@ async function main(): Promise<void> {
   if (!audioDirSt || !audioDirSt.isDirectory() || audioDirSt.isSymbolicLink()) {
     throw new UnsafeInputError(`--audio-dir deve ser diretório real: ${args.audioDir}`);
   }
-  const segments: Array<{ seg: Roteiro["segments"][number]; nn: string; audioPath: string; durationSec: number }> = [];
+  const segments: Array<{
+    seg: Roteiro["segments"][number];
+    nn: string;
+    audioPath: string;
+    durationSec: number;
+  }> = [];
   for (const [i, seg] of roteiro.segments.entries()) {
     const nn = String(i + 1).padStart(2, "0");
     if (!SEG_RE.test(nn)) throw new UnsafeInputError(`índice de segmento inválido: ${nn}`);
@@ -223,12 +239,15 @@ async function main(): Promise<void> {
       bed = { file: `assets/${name}`, durationSec: bgm.durationSec };
     }
 
-    const html = buildFilmHtml(
-      {
-        stageW, stageH, scenes, narration, bed,
-        bedVolumeIdle: 0.35, bedVolumeUnderSpeech: 0.1,
-      },
-    );
+    const html = buildFilmHtml({
+      stageW,
+      stageH,
+      scenes,
+      narration,
+      bed,
+      bedVolumeIdle: 0.35,
+      bedVolumeUnderSpeech: 0.1,
+    });
     const errors = validateFilmHtml(html);
     if (errors.length > 0) throw new Error(`film.html gerado inválido: ${errors.join("; ")}`);
     await writeFile(join(staging, "film.html"), html);
@@ -238,13 +257,19 @@ async function main(): Promise<void> {
     // assertAbsent é apenas diagnóstico amigável — a recusa real é o no-replace.
     await renameNoReplace(staging, outAbs);
     renamed = true;
-    console.log(JSON.stringify({
-      ok: true,
-      out: outAbs,
-      segments: roteiro.segments.length,
-      totalDurationSec: at,
-      captions: "webvtt (cue simples, proveniência estimada em NOTE; sem word tags)",
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          ok: true,
+          out: outAbs,
+          segments: roteiro.segments.length,
+          totalDurationSec: at,
+          captions: "webvtt (cue simples, proveniência estimada em NOTE; sem word tags)",
+        },
+        null,
+        2,
+      ),
+    );
   } finally {
     if (stagingCreated && !renamed) await rm(staging, { recursive: true, force: true });
   }
