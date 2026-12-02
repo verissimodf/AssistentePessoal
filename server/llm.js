@@ -250,6 +250,212 @@ export function providerHeaders(providerId, correlation) {
   return { "x-hermes-session-id": `jarvis-${correlation}` };
 }
 
+async function parseOpenAIStream(r, onDelta) {
+  const reader = r.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let text = "";
+  let reasoning = "";
+  let usage = null;
+  const toolCallsMap = new Map();
+
+  const handleLine = (rawLine) => {
+    const line = rawLine.trim();
+    if (!line || line.startsWith(":")) return;
+    let jsonStr = null;
+    let isNdjson = false;
+    if (line.startsWith("data:")) {
+      jsonStr = line.slice(5).trim();
+      if (!jsonStr || jsonStr === "[DONE]") return;
+    } else if (line.startsWith("{")) {
+      jsonStr = line;
+      isNdjson = true;
+    } else {
+      return;
+    }
+    let j;
+    try {
+      j = JSON.parse(jsonStr);
+    } catch {
+      return;
+    }
+    if (j.usage) usage = j.usage;
+    if (isNdjson && !j.choices) {
+      const chunk = j.message?.content ?? j.response ?? "";
+      if (typeof chunk === "string" && chunk.length > 0) {
+        text += chunk;
+        try {
+          onDelta?.(chunk);
+        } catch {}
+      }
+      if (Array.isArray(j.message?.tool_calls)) {
+        for (const tc of j.message.tool_calls) {
+          const idx = toolCallsMap.size;
+          toolCallsMap.set(idx, {
+            id: tc.id || `call_${idx}`,
+            type: "function",
+            function: {
+              name: tc.function?.name || "",
+              arguments:
+                typeof tc.function?.arguments === "string"
+                  ? tc.function.arguments
+                  : JSON.stringify(tc.function?.arguments || {}),
+            },
+          });
+        }
+      }
+      return;
+    }
+    const delta = j.choices?.[0]?.delta || {};
+    if (typeof delta.content === "string" && delta.content.length > 0) {
+      text += delta.content;
+      try {
+        onDelta?.(delta.content);
+      } catch {}
+    }
+    const rChunk = delta.reasoning_content ?? delta.reasoning ?? "";
+    if (typeof rChunk === "string" && rChunk.length > 0) {
+      reasoning += rChunk;
+    }
+    if (Array.isArray(delta.tool_calls)) {
+      for (const tc of delta.tool_calls) {
+        const idx = typeof tc.index === "number" ? tc.index : toolCallsMap.size;
+        let entry = toolCallsMap.get(idx);
+        if (!entry) {
+          entry = {
+            id: tc.id || `call_${idx}`,
+            type: "function",
+            function: { name: "", arguments: "" },
+          };
+          toolCallsMap.set(idx, entry);
+        }
+        if (tc.id) entry.id = tc.id;
+        if (tc.function?.name) entry.function.name += tc.function.name;
+        if (tc.function?.arguments) entry.function.arguments += tc.function.arguments;
+      }
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, nl);
+      buffer = buffer.slice(nl + 1);
+      handleLine(line);
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) handleLine(buffer);
+
+  const rawToolCalls = [...toolCallsMap.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+  const calls = rawToolCalls.map((c) => ({
+    id: c.id,
+    name: c.function.name,
+    input: safeJson(c.function.arguments),
+  }));
+  const raw = {
+    role: "assistant",
+    content: text,
+    ...(rawToolCalls.length ? { tool_calls: rawToolCalls } : {}),
+  };
+  return { text, reasoning, calls, raw, usage };
+}
+
+async function parseAnthropicStream(r, onDelta) {
+  const reader = r.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  const blocks = new Map();
+  let usage = null;
+
+  const handleLine = (rawLine) => {
+    const line = rawLine.trim();
+    if (!line.startsWith("data:")) return;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === "[DONE]") return;
+    let j;
+    try {
+      j = JSON.parse(payload);
+    } catch {
+      return;
+    }
+    if (j.type === "message_start" && j.message?.usage) {
+      usage = { ...(usage || {}), ...j.message.usage };
+    } else if (j.type === "message_delta" && j.usage) {
+      usage = { ...(usage || {}), ...j.usage };
+    } else if (j.type === "content_block_start" && j.content_block) {
+      const cb = j.content_block;
+      blocks.set(j.index, {
+        type: cb.type,
+        text: cb.text || "",
+        thinking: cb.thinking || "",
+        id: cb.id || "",
+        name: cb.name || "",
+        inputJson: "",
+      });
+      if (cb.type === "text" && cb.text) {
+        try {
+          onDelta?.(cb.text);
+        } catch {}
+      }
+    } else if (j.type === "content_block_delta" && j.delta) {
+      const b = blocks.get(j.index);
+      if (!b) return;
+      if (j.delta.type === "text_delta" && typeof j.delta.text === "string") {
+        b.text += j.delta.text;
+        try {
+          onDelta?.(j.delta.text);
+        } catch {}
+      } else if (j.delta.type === "thinking_delta" && typeof j.delta.thinking === "string") {
+        b.thinking += j.delta.thinking;
+      } else if (j.delta.type === "input_json_delta" && typeof j.delta.partial_json === "string") {
+        b.inputJson += j.delta.partial_json;
+      }
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, nl);
+      buffer = buffer.slice(nl + 1);
+      handleLine(line);
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) handleLine(buffer);
+
+  const ordered = [...blocks.entries()].sort((a, b) => a[0] - b[0]).map(([, b]) => b);
+  const content = ordered.map((b) => {
+    if (b.type === "tool_use") {
+      return { type: "tool_use", id: b.id, name: b.name, input: safeJson(b.inputJson) };
+    }
+    if (b.type === "thinking") return { type: "thinking", thinking: b.thinking };
+    return { type: "text", text: b.text };
+  });
+  return {
+    text: content
+      .filter((b) => b.type === "text")
+      .map((b) => b.text)
+      .join("\n"),
+    reasoning: content
+      .filter((b) => b.type === "thinking")
+      .map((b) => b.thinking)
+      .join("\n"),
+    calls: content
+      .filter((b) => b.type === "tool_use")
+      .map((b) => ({ id: b.id, name: b.name, input: b.input })),
+    raw: { content, usage },
+    usage,
+  };
+}
+
 async function callOpenAI(
   cfg,
   model,
@@ -260,13 +466,14 @@ async function callOpenAI(
   extraHeaders = {},
   sampling = null,
   fetchFn = (url, options) => providerFetch(url, options, cfg.baseUrl),
+  onDelta = null,
 ) {
-  // stream: false explícito — gateways compatíveis com OpenAI (ex.: Omniroute) podem responder
-  // em text/event-stream por padrão, e aí o r.json() abaixo quebra com
-  // "Unexpected token 'd', \"data: {...\" is not valid JSON".
+  const wantStream = typeof onDelta === "function";
+  // stream: false explícito quando não há consumidor de delta — gateways compatíveis com OpenAI
+  // (ex.: Omniroute) podem responder em text/event-stream por padrão.
   const body = {
     model,
-    stream: false,
+    stream: wantStream,
     messages: [{ role: "system", content: system }, ...messages],
   };
   if (sampling && typeof sampling.temperature === "number") body.temperature = sampling.temperature;
@@ -293,9 +500,19 @@ async function callOpenAI(
     if (cfgErr) throw cfgErr;
     throw new Error(`${cfg.id} ${r.status}: ${bodyText}`);
   }
+  const ct = String(r.headers?.get?.("content-type") || "").toLowerCase();
+  if (
+    wantStream &&
+    r.body &&
+    (ct.includes("text/event-stream") ||
+      ct.includes("application/x-ndjson") ||
+      ct.includes("application/ndjson"))
+  ) {
+    return parseOpenAIStream(r, onDelta);
+  }
   const j = await r.json();
   const msg = j.choices?.[0]?.message || {};
-  return {
+  const out = {
     text: msg.content || "",
     reasoning: msg.reasoning_content || msg.reasoning || "",
     calls: (msg.tool_calls || []).map((c) => ({
@@ -306,6 +523,12 @@ async function callOpenAI(
     raw: msg,
     usage: j.usage || null,
   };
+  if (wantStream && out.text && !out.calls.length) {
+    try {
+      onDelta(out.text);
+    } catch {}
+  }
+  return out;
 }
 
 async function callAnthropic(
@@ -317,8 +540,11 @@ async function callAnthropic(
   signal,
   sampling = null,
   fetchFn = (url, options) => providerFetch(url, options, cfg.baseUrl),
+  onDelta = null,
 ) {
+  const wantStream = typeof onDelta === "function";
   const body = { model, max_tokens: 4096, system, messages, thinking: undefined };
+  if (wantStream) body.stream = true;
   // Claude 4+ rejeita requisições com `temperature` e `top_p` simultâneos ou com `thinking` ativo.
   if (sampling && typeof sampling.temperature === "number" && !body.thinking) {
     body.temperature = sampling.temperature;
@@ -340,8 +566,12 @@ async function callAnthropic(
     signal,
   });
   if (!r.ok) throw new Error(`anthropic ${r.status}: ${await r.text()}`);
+  const ct = String(r.headers?.get?.("content-type") || "").toLowerCase();
+  if (wantStream && r.body && ct.includes("text/event-stream")) {
+    return parseAnthropicStream(r, onDelta);
+  }
   const j = await r.json();
-  return {
+  const out = {
     text: j.content
       .filter((b) => b.type === "text")
       .map((b) => b.text)
@@ -356,6 +586,12 @@ async function callAnthropic(
     raw: j,
     usage: j.usage || j.usage_metadata || null,
   };
+  if (wantStream && out.text && !out.calls.length) {
+    try {
+      onDelta(out.text);
+    } catch {}
+  }
+  return out;
 }
 
 const safeJson = (s) => {
@@ -401,6 +637,7 @@ async function callSingleProviderWithTelemetry({
   spanName = "jarvis.llm.call",
   probeCatalog = true,
   fetchFn,
+  onDelta = null,
 }) {
   const provIsAnthropic = provId === "anthropic";
   const callStart = Date.now();
@@ -422,6 +659,7 @@ async function callSingleProviderWithTelemetry({
                 signal,
                 sampling,
                 fetchFn,
+                onDelta,
               )
             : await callOpenAI(
                 provCfg,
@@ -433,6 +671,7 @@ async function callSingleProviderWithTelemetry({
                 extraHeaders,
                 sampling,
                 fetchFn,
+                onDelta,
               );
           const latencyMs = Date.now() - callStart;
           const attrs = {
@@ -571,6 +810,7 @@ export async function runAgent({
   deadlineMs = RUN_DEFAULT_DEADLINE_MS,
   maxToolCalls = RUN_DEFAULT_MAX_TOOL_CALLS,
   onProgress = null,
+  onDelta = null,
   fetchFn,
 }) {
   if (!principal)
@@ -751,6 +991,7 @@ export async function runAgent({
           subProfile: routeDecision.subProfile,
           isFallback: i > 0,
           fetchFn,
+          onDelta,
         });
 
         if (i > 0) {
@@ -814,15 +1055,22 @@ export async function runAgent({
       const n = (seen.get(key) || 0) + 1;
       seen.set(key, n);
       let output;
+      let toolOk = true;
+      const toolStartMs = Date.now();
+      emit({ type: "tool_start", step, tool: c.name, args: c.input || {} });
       if (n > REPEAT_LIMIT) {
+        toolOk = false;
         output = "Chamada idêntica repetida; interrompendo para evitar ciclo.";
       } else {
         try {
           output = await callTool(c.name, c.input, ctx);
         } catch (e) {
+          toolOk = false;
           output = `Erro: ${e.message}`;
         }
       }
+      const durationMs = Date.now() - toolStartMs;
+      emit({ type: "tool_end", step, tool: c.name, args: c.input || {}, durationMs, ok: toolOk });
       emit({ type: "tool", step, name: c.name });
       used.push({ name: c.name, input: c.input, output });
       results.push({ c, output });
@@ -1599,6 +1847,7 @@ export async function runConselho({
   conversationId = null,
   deadlineMs = RUN_DEFAULT_DEADLINE_MS,
   onProgress = null,
+  onDelta = null,
 }) {
   if (!principal)
     throw new Error("runConselho requires a principal (identity responsible for this run)");
@@ -1775,6 +2024,7 @@ export async function runConselho({
           isFallback: false,
           spanName: "jarvis.conselho.synthesis",
           probeCatalog: false,
+          onDelta,
         });
         if (synthRes.out.text?.trim()) {
           finalReply = synthRes.out.text;

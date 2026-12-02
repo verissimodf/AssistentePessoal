@@ -372,6 +372,7 @@ import {
   listConflicts,
   listAllEvents,
   createCalendarEvent,
+  checkAvailability,
   listAllConflicts,
   exportIcs,
 } from "./calendar.js";
@@ -1874,15 +1875,36 @@ route("POST", "/api/chat/stream", "chat", async ({ body, principal, req, res }) 
       async (args) => {
         const reflex = await evaluateReflex(me(principal), String(body.message || ""));
         if (reflex) write({ type: "reflex", reflex });
-        const progressCb = (e) =>
+        const progressCb = (e) => {
+          if (e.type === "tool_start") {
+            write({ type: "tool_start", tool: e.tool, args: e.args ?? {} });
+            return;
+          }
+          if (e.type === "tool_end") {
+            write({
+              type: "tool_end",
+              tool: e.tool,
+              args: e.args ?? {},
+              durationMs: e.durationMs ?? 0,
+              ok: Boolean(e.ok),
+            });
+            return;
+          }
           write({ type: "progress", step: e.step, tool: e.type === "tool" ? e.name : undefined });
+        };
+        const deltaCb = (text) => {
+          if (typeof text === "string" && text.length > 0) {
+            write({ type: "delta", text });
+          }
+        };
         const r = body?.options?.conselho
-          ? await runConselho({ ...args, principal, onProgress: progressCb })
+          ? await runConselho({ ...args, principal, onProgress: progressCb, onDelta: deltaCb })
           : await runAgent({
               ...args,
               autonomy: "confirm",
               principal,
               onProgress: progressCb,
+              onDelta: deltaCb,
             });
         return reflex ? { ...r, reflex } : r;
       },
@@ -3328,6 +3350,13 @@ route("POST", "/api/calendar/events", "integrations:write", ({ body, principal }
 );
 route("GET", "/api/calendar/conflicts", "integrations:read", ({ principal }) =>
   listAllConflicts(me(principal)),
+);
+route("GET", "/api/calendar/availability", "integrations:read", ({ query, principal }) =>
+  checkAvailability(me(principal), {
+    from: query.get("from") || undefined,
+    to: query.get("to") || undefined,
+    durationMinutes: numParam(query.get("durationMinutes")),
+  }),
 );
 route("GET", "/api/calendar/ics", "integrations:read", ({ principal, res }) => {
   const icsData = exportIcs(me(principal));

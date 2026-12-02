@@ -519,11 +519,42 @@ export type ReflexRun = {
   model?: string;
   latencyMs: number;
 };
+export type ChatStreamToolStartEvent = {
+  type: "tool_start";
+  tool: string;
+  args: Record<string, unknown>;
+};
+export type ChatStreamToolEndEvent = {
+  type: "tool_end";
+  tool: string;
+  args: Record<string, unknown>;
+  durationMs: number;
+  ok: boolean;
+};
 export type ChatStreamEvent =
   | { type: "reflex"; reflex: ReflexRun }
   | { type: "progress"; step: number; tool?: string }
+  | { type: "delta"; text: string }
+  | ChatStreamToolStartEvent
+  | ChatStreamToolEndEvent
   | { type: "final"; exchange: ChatExchange }
   | { type: "error"; code: string };
+
+export type ChatStreamCallbacks =
+  | ((e: ChatStreamEvent) => void)
+  | {
+      onEvent?: (e: ChatStreamEvent) => void;
+      onDelta?: (text: string) => void;
+      onToolStart?: (ev: { tool: string; args: Record<string, unknown> }) => void;
+      onToolEnd?: (ev: {
+        tool: string;
+        args: Record<string, unknown>;
+        durationMs: number;
+        ok: boolean;
+      }) => void;
+      onReflex?: (reflex: ReflexRun) => void;
+      onProgress?: (ev: { step: number; tool?: string }) => void;
+    };
 export type ChatReply = {
   reply: string;
   reasoning?: string;
@@ -653,7 +684,7 @@ export async function chatConversationStream(
   message: string,
   clientMsgId: string,
   agentId: string | undefined,
-  onEvent: (e: ChatStreamEvent) => void,
+  onEvent: ChatStreamCallbacks,
   signal?: AbortSignal,
   options?: ChatOptions,
 ): Promise<ChatExchange | null> {
@@ -680,6 +711,26 @@ export async function chatConversationStream(
     return null; // rede falhou antes do stream: fallback normal
   }
   if (!res.ok || !res.body) return null; // (ex.: 401/404/502/rota ausente em build antigo) — fallback
+  const dispatch = (ev: ChatStreamEvent) => {
+    if (typeof onEvent === "function") {
+      onEvent(ev);
+      return;
+    }
+    if (ev.type === "delta") onEvent.onDelta?.(ev.text);
+    else if (ev.type === "tool_start")
+      onEvent.onToolStart?.({ tool: ev.tool, args: ev.args ?? {} });
+    else if (ev.type === "tool_end")
+      onEvent.onToolEnd?.({
+        tool: ev.tool,
+        args: ev.args ?? {},
+        durationMs: ev.durationMs ?? 0,
+        ok: Boolean(ev.ok),
+      });
+    else if (ev.type === "reflex") onEvent.onReflex?.(ev.reflex);
+    else if (ev.type === "progress")
+      onEvent.onProgress?.(ev.tool ? { step: ev.step, tool: ev.tool } : { step: ev.step });
+    onEvent.onEvent?.(ev);
+  };
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
@@ -701,7 +752,7 @@ export async function chatConversationStream(
       }
       if (ev.type === "final") exchange = ev.exchange;
       else if (ev.type === "error") lastError = ev.code;
-      onEvent(ev);
+      dispatch(ev);
     }
   }
   if (!exchange) {
@@ -709,6 +760,39 @@ export async function chatConversationStream(
     throw new Error(`stream_incomplete:${lastError}`); // run falhou no meio: propagar para retry
   }
   return exchange;
+}
+
+export type CalendarAvailabilitySlot = {
+  start: string;
+  end: string;
+  durationMinutes?: number;
+  titles?: string[];
+};
+
+export type CalendarAvailability = {
+  from: string;
+  to: string;
+  durationMinutes: number;
+  available: boolean;
+  busy: CalendarAvailabilitySlot[];
+  free: CalendarAvailabilitySlot[];
+};
+
+/** Consulta disponibilidade consolidada sobre `cal_events` (Fase 1 / Sub-step 1.5). */
+export async function getCalendarAvailability(params?: {
+  from?: string;
+  to?: string;
+  durationMinutes?: number;
+}): Promise<CalendarAvailability | null> {
+  if (!(await ping())) return null;
+  const qs = new URLSearchParams();
+  if (params?.from) qs.set("from", params.from);
+  if (params?.to) qs.set("to", params.to);
+  if (typeof params?.durationMinutes === "number") {
+    qs.set("durationMinutes", String(params.durationMinutes));
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return api<CalendarAvailability>(`/api/calendar/availability${suffix}`);
 }
 
 /** Envia avaliação 👍 (+1) ou 👎 (-1) do usuário para aprendizado EMA do roteador (A2b). */

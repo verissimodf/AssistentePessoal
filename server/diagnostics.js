@@ -296,9 +296,23 @@ export const TOOL_META = {
   read_calendar: {
     nome: "Ler agenda",
     portao: "Escopo comms:read.",
-    deps: "Agenda configurada.",
-    limites: ["Sem agenda configurada e sem teste automatizado dedicado."],
-    testes: [],
+    deps: "Agenda configurada (cal_events ou ICS).",
+    limites: ["Isolado por owner_admin_id."],
+    testes: ["tests/calendar-executive.test.mjs", "tests/fase1-streaming-comms.test.mjs"],
+  },
+  create_calendar_event: {
+    nome: "Criar evento na agenda",
+    portao: "Escopo integrations:write.",
+    deps: "Conta de calendário local ou sincronizada (cal_events).",
+    limites: ["Isolado por owner_admin_id; detecta sobreposições em cal_conflicts."],
+    testes: ["tests/fase1-streaming-comms.test.mjs"],
+  },
+  check_availability: {
+    nome: "Verificar disponibilidade na agenda",
+    portao: "Escopo comms:read.",
+    deps: "Eventos confirmados do proprietário em cal_events.",
+    limites: ["Somente leitura; isolado por owner_admin_id."],
+    testes: ["tests/fase1-streaming-comms.test.mjs"],
   },
   context7_docs: {
     nome: "Documentação externa (Context7)",

@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { logout, useAuthState, useBridgeStatus } from "@/lib/bridge";
 import { AuthGate, useAuthText } from "@/components/AuthGate";
-import { LANGS, useI18n, type Lang } from "@/lib/i18n";
+import { LANGS, useI18n, type Lang, type TKey } from "@/lib/i18n";
 
 export interface HubSubRoute {
   to: string;
@@ -42,6 +42,7 @@ export interface HubSubRoute {
 export interface HubDefinition {
   id: string;
   label: string;
+  labelKey?: TKey;
   icon: React.ComponentType<{ className?: string }>;
   primaryTo: string;
   description: string;
@@ -52,6 +53,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "core",
     label: "Kayla Core",
+    labelKey: "hub_core",
     icon: Sparkles,
     primaryTo: "/",
     description: "Presença 3D, conversação e memória",
@@ -65,6 +67,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "comms",
     label: "Comunicação",
+    labelKey: "hub_comms",
     icon: Network,
     primaryTo: "/agentes",
     description: "Canais omnichannel e atendimento",
@@ -76,6 +79,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "agenda",
     label: "Agenda & Tempo",
+    labelKey: "hub_agenda",
     icon: Calendar,
     primaryTo: "/agenda",
     description: "Calendário executivo, Cal.diy e prazos",
@@ -87,6 +91,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "mail",
     label: "E-mails & Fila",
+    labelKey: "hub_mail",
     icon: Mail,
     primaryTo: "/inbox",
     description: "Caixa postal e aprovação de rascunhos",
@@ -98,6 +103,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "workspace",
     label: "Workspace & Notas",
+    labelKey: "hub_workspace",
     icon: FileText,
     primaryTo: "/documentos",
     description: "Acervo RAG, Stirling-PDF e AppFlowy",
@@ -106,6 +112,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "research",
     label: "Pesquisa & Saber",
+    labelKey: "hub_research",
     icon: Telescope,
     primaryTo: "/research",
     description: "Deep Research, acervo e aprendizagem",
@@ -118,6 +125,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "studio",
     label: "Estúdio Criativo",
+    labelKey: "hub_studio",
     icon: Wand2,
     primaryTo: "/montage",
     description: "Vídeos OpenMontage, CapCut e GPU",
@@ -131,6 +139,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "engineering",
     label: "Vibe-Coding",
+    labelKey: "hub_engineering",
     icon: GitBranch,
     primaryTo: "/workflows",
     description: "Workflows, workforce e automação",
@@ -143,6 +152,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "automation",
     label: "Automação & Robô",
+    labelKey: "hub_automation",
     icon: Monitor,
     primaryTo: "/computer",
     description: "Computer Studio e bots agendados",
@@ -154,6 +164,7 @@ export const HUBS: HubDefinition[] = [
   {
     id: "governance",
     label: "Governança & Ops",
+    labelKey: "hub_governance",
     icon: ShieldCheck,
     primaryTo: "/policies",
     description: "Policy Studio, integrações e telemetria",
@@ -194,7 +205,7 @@ export function AppShell() {
             </span>
           </div>
           <div className="hud-label hidden md:block text-[10px] text-muted-foreground mt-0.5">
-            Inteligência Pessoal Autônoma
+            {t("shell_subtitle")}
           </div>
         </div>
 
@@ -203,11 +214,11 @@ export function AppShell() {
           onClick={() => window.dispatchEvent(new CustomEvent("open-command-palette"))}
           className="hidden md:flex items-center justify-between mb-3 rounded-md border border-border/80 bg-secondary/50 px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground transition-all cursor-pointer"
           data-testid="btn-open-command-palette"
-          title="Abrir Command Palette (Ctrl+K)"
+          title={t("shell_commands_title")}
         >
           <span className="flex items-center gap-2">
             <Search className="h-3.5 w-3.5" />
-            <span>Comandos...</span>
+            <span>{t("shell_commands_btn")}</span>
           </span>
           <kbd className="pointer-events-none rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground">
             Ctrl K
@@ -218,6 +229,7 @@ export function AppShell() {
           {HUBS.map((hub) => {
             const Icon = hub.icon;
             const isCurrent = hub.id === activeHub.id;
+            const hubLabel = hub.labelKey ? t(hub.labelKey) : hub.label;
             return (
               <Link
                 key={hub.id}
@@ -233,7 +245,7 @@ export function AppShell() {
                 <Icon
                   className={`h-4 w-4 shrink-0 ${isCurrent ? "text-primary" : "text-muted-foreground"}`}
                 />
-                <span className="hidden md:inline truncate">{hub.label}</span>
+                <span className="hidden md:inline truncate">{hubLabel}</span>
               </Link>
             );
           })}
@@ -276,7 +288,7 @@ export function AppShell() {
         {activeHub.subRoutes.length > 1 && (
           <header className="flex shrink-0 items-center gap-1 border-b border-border bg-background/95 backdrop-blur px-4 py-2 overflow-x-auto">
             <span className="text-xs font-semibold text-muted-foreground mr-2 shrink-0 hidden sm:inline">
-              {activeHub.label}:
+              {activeHub.labelKey ? t(activeHub.labelKey) : activeHub.label}:
             </span>
             <div className="flex items-center gap-1">
               {activeHub.subRoutes.map((sub) => {

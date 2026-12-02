@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
@@ -16,24 +17,22 @@ import {
   loadSessionFocus,
   saveSessionFocus,
   useBridgeStatus,
-  type ApprovalRow,
-  type AuditRow,
-  type ExecutionRow,
   type SessionFocus,
 } from "@/lib/bridge";
 import { useI18n, type TKey } from "@/lib/i18n";
+import { EnsureQueryClient } from "@/lib/query-safe";
 
 export const Route = createFileRoute("/visao-geral")({
   head: () => ({
     meta: [
-      { title: "Visão geral — Jarvis" },
+      { title: "Visão geral — Kayla" },
       {
         name: "description",
         content:
-          "Estado operacional do Jarvis: saúde, versão, aprovações pendentes, execuções e auditoria.",
+          "Estado operacional da Kayla: saúde, versão, aprovações pendentes, execuções e auditoria.",
       },
-      { property: "og:title", content: "Visão geral — Jarvis" },
-      { property: "og:description", content: "Painel operacional do Jarvis." },
+      { property: "og:title", content: "Visão geral — Kayla" },
+      { property: "og:description", content: "Painel operacional da Kayla." },
     ],
   }),
   component: OverviewPage,
@@ -81,28 +80,63 @@ const normFocus = (f: Partial<SessionFocus> | null | undefined): SessionFocus =>
 });
 
 function OverviewPage() {
+  return (
+    <EnsureQueryClient>
+      <OverviewPageInner />
+    </EnsureQueryClient>
+  );
+}
+
+function OverviewPageInner() {
   const { t } = useI18n();
   const online = useBridgeStatus();
-  const [loading, setLoading] = useState(true);
-  const [health, setHealth] = useState<Health | null>(null);
-  const [diag, setDiag] = useState<{
-    versao?: {
-      app?: string | null;
-      commit?: string | null;
-      buildTime?: string | null;
-      banco?: number | null;
-      node?: string | null;
-      uptimeSegundos?: number;
-    };
-  } | null>(null);
-  const [approvals, setApprovals] = useState<ApprovalRow[] | null>(null);
-  const [execs, setExecs] = useState<ExecutionRow[] | null>(null);
-  const [audit, setAudit] = useState<AuditRow[] | null>(null);
-  const [at, setAt] = useState<string>("");
+  const queryClient = useQueryClient();
+
+  const overviewQuery = useQuery({
+    queryKey: ["overview", "snapshot", online],
+    queryFn: async () => {
+      const [h, d, a, e, au, sf] = await Promise.all([
+        online ? api<Health>("/api/health").catch(() => null) : Promise.resolve(null),
+        loadDiagnostics(),
+        listApprovals(),
+        listExecutions(),
+        loadAudit(),
+        loadSessionFocus().catch(() => null),
+      ]);
+      return {
+        health: h,
+        diag: d as {
+          versao?: {
+            app?: string | null;
+            commit?: string | null;
+            buildTime?: string | null;
+            banco?: number | null;
+            node?: string | null;
+            uptimeSegundos?: number;
+          };
+        } | null,
+        approvals: a,
+        execs: e,
+        audit: au,
+        focus: sf === null ? null : normFocus(sf),
+        at: new Date().toISOString(),
+      };
+    },
+    staleTime: 15_000,
+  });
+
+  const loading = overviewQuery.isLoading || overviewQuery.isFetching;
+  const health = overviewQuery.data?.health ?? null;
+  const diag = overviewQuery.data?.diag ?? null;
+  const approvals = overviewQuery.data?.approvals ?? null;
+  const execs = overviewQuery.data?.execs ?? null;
+  const audit = overviewQuery.data?.audit ?? null;
+  const at = overviewQuery.data?.at ?? "";
 
   // Foco da sessão: objetivo/resumo/decisões EXPLÍCITOS (editáveis, por dono, persistidos no
   // backend). `null` = offline/indisponível — nunca um objetivo de demonstração.
-  const [focus, setFocus] = useState<SessionFocus | null>(null);
+  const [focusOverride, setFocusOverride] = useState<SessionFocus | null | undefined>(undefined);
+  const focus = focusOverride !== undefined ? focusOverride : (overviewQuery.data?.focus ?? null);
   const [draft, setDraft] = useState<{ objective: string; summary: string; decisions: string[] }>({
     objective: "",
     summary: "",
@@ -115,33 +149,18 @@ function OverviewPage() {
   // O rascunho é carregado uma única vez: "Atualizar" não apaga o que o administrador está a digitar.
   const draftLoaded = useRef(false);
 
-  const load = async () => {
-    setLoading(true);
-    const [h, d, a, e, au, sf] = await Promise.all([
-      online ? api<Health>("/api/health").catch(() => null) : Promise.resolve(null),
-      loadDiagnostics(),
-      listApprovals(),
-      listExecutions(),
-      loadAudit(),
-      loadSessionFocus().catch(() => null),
-    ]);
-    setHealth(h);
-    setDiag(d);
-    setApprovals(a);
-    setExecs(e);
-    setAudit(au);
-    const f = sf === null ? null : normFocus(sf);
-    setFocus(f);
+  useEffect(() => {
+    const f = overviewQuery.data?.focus;
     if (f && !draftLoaded.current) {
       draftLoaded.current = true;
       setDraft({ objective: f.objective, summary: f.summary, decisions: [...f.decisions] });
     }
-    setAt(new Date().toISOString());
-    setLoading(false);
+  }, [overviewQuery.data?.focus]);
+
+  const load = async () => {
+    setFocusOverride(undefined);
+    await overviewQuery.refetch();
   };
-  useEffect(() => {
-    load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */
-  }, [online]);
 
   const edit = (patch: Partial<typeof draft>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -161,13 +180,14 @@ function OverviewPage() {
     setFocusErr(null);
     try {
       const next = normFocus(await saveSessionFocus(draft));
-      setFocus(next);
+      setFocusOverride(next);
       setDraft({
         objective: next.objective,
         summary: next.summary,
         decisions: [...next.decisions],
       });
       setSavedAt(new Date().toISOString());
+      queryClient.setQueryData(["cockpit", "session-focus"], next);
     } catch {
       setFocusErr(t("ov_focus_err"));
     } finally {

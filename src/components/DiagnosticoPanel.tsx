@@ -14,7 +14,7 @@ import { useI18n, type Lang } from "@/lib/i18n";
 
 const TX: Record<Lang, Record<string, string>> = {
   pt: {
-    demo: "Disponível apenas com o Jarvis local conectado (sessão administrativa).",
+    demo: "Disponível apenas com a Kayla local conectada (sessão administrativa).",
     refresh: "Atualizar",
     generated: "Gerado em",
     health_ok: "Serviço operacional",
@@ -41,7 +41,7 @@ const TX: Record<Lang, Record<string, string>> = {
     notas: "Notas",
   },
   en: {
-    demo: "Available only with local Jarvis connected (admin session).",
+    demo: "Available only with local Kayla connected (admin session).",
     refresh: "Refresh",
     generated: "Generated at",
     health_ok: "Service operational",
@@ -68,7 +68,7 @@ const TX: Record<Lang, Record<string, string>> = {
     notas: "Notes",
   },
   es: {
-    demo: "Disponible solo con Jarvis local conectado (sesión administrativa).",
+    demo: "Disponible solo con Kayla local conectada (sesión administrativa).",
     refresh: "Actualizar",
     generated: "Generado en",
     health_ok: "Servicio operativo",

@@ -93,10 +93,15 @@ describe("CommandPalette Component (Ctrl+K / Cmd+K)", () => {
       expect(screen.getByTestId("command-palette-dialog")).toBeInTheDocument();
     });
 
-    // Verifica que itens iniciais aparecem
-    expect(screen.getByText("Conversa & Chat")).toBeInTheDocument();
-    expect(screen.getByText("Documentos RAG")).toBeInTheDocument();
+    // Verifica que itens iniciais aparecem (derivados de AppShell HUBS)
+    expect(screen.getByText("Conversa 3D")).toBeInTheDocument();
+    expect(screen.getByText("Documentos & PDF")).toBeInTheDocument();
     expect(screen.getByText("Sincronizar Vetores RAG Pendentes")).toBeInTheDocument();
+    expect(screen.getByText("Kayla Command")).toBeInTheDocument();
+
+    // Verifica que todas as 27 rotas de HUBS estão indexadas
+    const routeItems = document.querySelectorAll("[data-route-path]");
+    expect(routeItems.length).toBe(27);
 
     // Digita filtro para ação de sincronização RAG
     const input = screen.getByTestId("input-command-palette");
@@ -104,7 +109,7 @@ describe("CommandPalette Component (Ctrl+K / Cmd+K)", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Sincronizar Vetores RAG Pendentes")).toBeInTheDocument();
-      expect(screen.queryByText("Conversa & Chat")).not.toBeInTheDocument();
+      expect(screen.queryByText("Conversa 3D")).not.toBeInTheDocument();
       expect(screen.queryByText("Configurações")).not.toBeInTheDocument();
     });
   });
