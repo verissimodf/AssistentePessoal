@@ -955,19 +955,29 @@ async function executeTaskRender(task, params, projectDir, adminId) {
         if (mptStatus?.state === 1 || mptStatus?.state === "completed") {
           task.status = "ready";
           task.progress = 100;
-          const videoFile = Array.isArray(mptStatus.videos) ? mptStatus.videos[0] : mptStatus.video_url;
-          task.output_path = videoFile ? client._toPublicUrl(videoFile, "download", serviceUrl) : outputPath;
+          const videoFile = Array.isArray(mptStatus.videos)
+            ? mptStatus.videos[0]
+            : mptStatus.video_url;
+          task.output_path = videoFile
+            ? client._toPublicUrl(videoFile, "download", serviceUrl)
+            : outputPath;
           completed = true;
-          audit(adminId, "mpt_render_finished", "studio_video_job", task.id, { mptTaskId, videoFile });
+          audit(adminId, "mpt_render_finished", "studio_video_job", task.id, {
+            mptTaskId,
+            videoFile,
+          });
           break;
         } else if (mptStatus?.state === -1 || mptStatus?.state === "failed") {
-          throw new Error(mptStatus.error || mptStatus.failed_stage || "Renderização falhou no MoneyPrinterTurbo");
+          throw new Error(
+            mptStatus.error || mptStatus.failed_stage || "Renderização falhou no MoneyPrinterTurbo",
+          );
         } else {
           // Atualiza progresso proporcional
           const remoteProgress = Number(mptStatus?.progress);
-          task.progress = Number.isFinite(remoteProgress) && remoteProgress > 0
-            ? Math.min(Math.max(30, remoteProgress), 95)
-            : Math.min(30 + Math.floor(attempt * 0.5), 90);
+          task.progress =
+            Number.isFinite(remoteProgress) && remoteProgress > 0
+              ? Math.min(Math.max(30, remoteProgress), 95)
+              : Math.min(30 + Math.floor(attempt * 0.5), 90);
         }
       } catch (pollErr) {
         // Erros transitórios de rede no polling não abortam imediatamente

@@ -114,10 +114,7 @@ export function alignTimelineToSpeech(timeline, transcript, options = {}) {
       out_seconds: Math.max(in_seconds + 0.5, out_seconds),
       speechReference: {
         text: segments
-          .slice(
-            segments.indexOf(startSeg),
-            segments.indexOf(endSeg) + 1,
-          )
+          .slice(segments.indexOf(startSeg), segments.indexOf(endSeg) + 1)
           .map((s) => s.text)
           .join(" "),
         startSegment: startSeg.id,

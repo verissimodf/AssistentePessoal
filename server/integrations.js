@@ -155,7 +155,7 @@ export function deactivateIntegration(adminId, id) {
 }
 
 /** Teste de conectividade/saúde por adaptador (sem segredos na resposta). */
-export function checkIntegration(adminId, id) {
+export async function checkIntegration(adminId, id) {
   const r = db.prepare("SELECT * FROM if_integrations WHERE id = ?").get(String(id));
   if (!r || !owns(adminId, "if_integration", id)) return { error: "not_found" };
   const v = integrationView(r);
@@ -163,7 +163,7 @@ export function checkIntegration(adminId, id) {
   let health = { ...v.health, checked_at: at, ok: false };
   if (v.kind === "calendar") {
     const provider = getCalendarProvider(r.adapter);
-    const res = provider?.healthCheck?.(v) || { ok: false, error: "if_unknown_adapter" };
+    const res = (await provider?.healthCheck?.(v)) || { ok: false, error: "if_unknown_adapter" };
     health = { ...health, ...res };
   } else if (v.kind === "webhook") {
     const producers = db

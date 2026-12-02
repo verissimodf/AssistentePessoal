@@ -8,8 +8,16 @@ vi.mock("@/lib/bridge", async (importOriginal) => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (config: any) => config,
-  Link: ({ children, to, className }: any) => (
+  createFileRoute: () => (config: unknown) => config,
+  Link: ({
+    children,
+    to,
+    className,
+  }: {
+    children?: React.ReactNode;
+    to: string;
+    className?: string;
+  }) => (
     <a href={to} className={className}>
       {children}
     </a>

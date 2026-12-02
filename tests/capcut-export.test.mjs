@@ -6,10 +6,7 @@ import { mkdtempSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  generateCapCutDraft,
-  exportCapCutDraftToDisk,
-} from "../server/media/capcut-export.js";
+import { generateCapCutDraft, exportCapCutDraftToDisk } from "../server/media/capcut-export.js";
 
 const sampleTimeline = {
   pipelineId: "clip-factory",

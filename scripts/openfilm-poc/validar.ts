@@ -22,7 +22,10 @@ export interface ValidationResult {
 
 const EPS = 0.002;
 
-export async function validateProject(root: string, ffprobe = "ffprobe"): Promise<ValidationResult> {
+export async function validateProject(
+  root: string,
+  ffprobe = "ffprobe",
+): Promise<ValidationResult> {
   const checks: string[] = [];
   let failed = false;
   const check = (name: string, ok: boolean, detail = "") => {
@@ -41,7 +44,12 @@ export async function validateProject(root: string, ffprobe = "ffprobe"): Promis
     // helper: arquivo citado em src= deve existir DENTRO da raiz, sem symlink nem traversal
     const safeAsset = async (src: string): Promise<string | null> => {
       const [rel] = src.split("#");
-      if (!rel || isAbsolute(rel) || rel.split("/").includes("..") || !/^[\w][\w.\-/]*$/.test(rel)) {
+      if (
+        !rel ||
+        isAbsolute(rel) ||
+        rel.split("/").includes("..") ||
+        !/^[\w][\w.\-/]*$/.test(rel)
+      ) {
         return null;
       }
       const target = join(rootReal!, rel);
@@ -63,15 +71,27 @@ export async function validateProject(root: string, ffprobe = "ffprobe"): Promis
     check("film.html sem erros estritos (SPEC §1)", errs.length === 0, errs.join("; ") || "ok");
 
     // 2) Formato canônico do builder
-    const sceneLine = /^ {2}<iframe id="scene-(\d{2})" src="scenes\/seg-\1\.html#t=0,(\d+(?:\.\d{1,3})?)" at="(\d+(?:\.\d{1,3})?)"( overrides="[^"]*")?><\/iframe>$/;
-    const audioLine = /^ {2}<audio id="vo-(\d{2})" src="assets\/vo\/\1\.wav" at="(\d+(?:\.\d{1,3})?)"( overrides="[^"]*")?><\/audio>$/;
-    const bedLine = /^ {2}<audio id="bed-(\d+)" src="assets\/[\w.\-]+#t=(\d+(?:\.\d{1,3})?),(\d+(?:\.\d{1,3})?)" at="(\d+(?:\.\d{1,3})?)" volume="(0(?:\.\d{1,3})?|1(?:\.0{1,3})?)"><\/audio>$/;
+    const sceneLine =
+      /^ {2}<iframe id="scene-(\d{2})" src="scenes\/seg-\1\.html#t=0,(\d+(?:\.\d{1,3})?)" at="(\d+(?:\.\d{1,3})?)"( overrides="[^"]*")?><\/iframe>$/;
+    const audioLine =
+      /^ {2}<audio id="vo-(\d{2})" src="assets\/vo\/\1\.wav" at="(\d+(?:\.\d{1,3})?)"( overrides="[^"]*")?><\/audio>$/;
+    const bedLine =
+      /^ {2}<audio id="bed-(\d+)" src="assets\/[\w.-]+#t=(\d+(?:\.\d{1,3})?),(\d+(?:\.\d{1,3})?)" at="(\d+(?:\.\d{1,3})?)" volume="(0(?:\.\d{1,3})?|1(?:\.0{1,3})?)"><\/audio>$/;
     const scenesRaw = [...html.matchAll(/ {2}<iframe .*<\/iframe>/g)].map((m) => m[0]);
-    check("cenas no formato canônico do builder", scenesRaw.length > 0 && scenesRaw.every((l) => sceneLine.test(l)));
+    check(
+      "cenas no formato canônico do builder",
+      scenesRaw.length > 0 && scenesRaw.every((l) => sceneLine.test(l)),
+    );
     const audiosRaw = [...html.matchAll(/ {2}<audio id="vo-.*<\/audio>/g)].map((m) => m[0]);
-    check("narração no formato canônico do builder", audiosRaw.length > 0 && audiosRaw.every((l) => audioLine.test(l)));
+    check(
+      "narração no formato canônico do builder",
+      audiosRaw.length > 0 && audiosRaw.every((l) => audioLine.test(l)),
+    );
     const bedsRaw = [...html.matchAll(/ {2}<audio id="bed-.*<\/audio>/g)].map((m) => m[0]);
-    check("bed (se houver) no formato canônico do builder", bedsRaw.every((l) => bedLine.test(l)));
+    check(
+      "bed (se houver) no formato canônico do builder",
+      bedsRaw.every((l) => bedLine.test(l)),
+    );
 
     check(
       "viewport do palco (meta SPEC)",
@@ -89,7 +109,11 @@ export async function validateProject(root: string, ffprobe = "ffprobe"): Promis
 
     for (const s of scenes) {
       const pagePath = await safeAsset(s.page);
-      check(`cena ${s.nn}: arquivo existe dentro da raiz (sem traversal/symlink)`, pagePath !== null, s.page);
+      check(
+        `cena ${s.nn}: arquivo existe dentro da raiz (sem traversal/symlink)`,
+        pagePath !== null,
+        s.page,
+      );
       if (!pagePath) continue;
       const src = await readFile(pagePath, "utf8");
       check(`cena ${s.nn}: tem window.film.frame(t)`, /frame\(t\)/.test(src));
@@ -114,23 +138,35 @@ export async function validateProject(root: string, ffprobe = "ffprobe"): Promis
       );
       // `at` do áudio == `at` da cena
       const audioAt = Number(
-        (audioLine.exec(audiosRaw.find((l) => audioLine.test(l) && l.includes(`id="vo-${s.nn}"`)) ?? "") ?? [])[2]
-          ?? NaN,
+        (audioLine.exec(
+          audiosRaw.find((l) => audioLine.test(l) && l.includes(`id="vo-${s.nn}"`)) ?? "",
+        ) ?? [])[2] ?? NaN,
       );
-      check(`cena ${s.nn}: at do áudio == at da cena`, Math.abs(audioAt - s.at) < EPS, `áudio=${audioAt} cena=${s.at}`);
+      check(
+        `cena ${s.nn}: at do áudio == at da cena`,
+        Math.abs(audioAt - s.at) < EPS,
+        `áudio=${audioAt} cena=${s.at}`,
+      );
       // VTT: parse real
       const vttRaw = await readFile(wavPath.replace(/\.wav$/, ".vtt"), "utf8").catch(() => null);
       check(`VTT ${s.nn}: existe ao lado do WAV`, vttRaw !== null);
       if (vttRaw !== null) {
         const parsed = parseVtt(vttRaw);
-        check(`VTT ${s.nn}: parseia com timestamps válidos (HH:MM:SS.mmm)`, parsed.errors.length === 0, parsed.errors.join("; ") || "ok");
+        check(
+          `VTT ${s.nn}: parseia com timestamps válidos (HH:MM:SS.mmm)`,
+          parsed.errors.length === 0,
+          parsed.errors.join("; ") || "ok",
+        );
         check(`VTT ${s.nn}: primeiro cue começa em 0`, parsed.cues[0]?.startSec === 0);
         check(
           `VTT ${s.nn}: último cue termina na duração real do áudio`,
           Math.abs((parsed.cues.at(-1)?.endSec ?? -1) - probe.durationSec) < EPS,
           `fim=${parsed.cues.at(-1)?.endSec} real=${probe.durationSec}`,
         );
-        check(`VTT ${s.nn}: NOTE de proveniência (timing estimado) presente`, parsed.notes.length > 0);
+        check(
+          `VTT ${s.nn}: NOTE de proveniência (timing estimado) presente`,
+          parsed.notes.length > 0,
+        );
         // tags por palavra: se existirem, devem ser estritamente crescentes (aqui não devem existir)
         const tags = [...vttRaw.matchAll(/<(\d{2,}:\d{2}:\d{2}\.\d{3})>/g)].map((x) => x[1]!);
         let mono = true;
@@ -159,7 +195,10 @@ export async function validateProject(root: string, ffprobe = "ffprobe"): Promis
         let windowsOk = true;
         for (const line of bedsRaw) {
           const [, , inT, outT] = bedLine.exec(line) ?? [];
-          if (!inT || !outT) { windowsOk = false; continue; }
+          if (!inT || !outT) {
+            windowsOk = false;
+            continue;
+          }
           if (!(Number(outT) > Number(inT))) windowsOk = false;
           if (Number(outT) > probe.durationSec + EPS) windowsOk = false; // fora da duração real
         }
@@ -190,7 +229,10 @@ export async function validateProject(root: string, ffprobe = "ffprobe"): Promis
 // CLI: node validar.ts <pasta-do-filme> (só executa quando este arquivo é o entrypoint)
 const argv1 = process.argv[1] ?? "";
 const out = process.argv[2];
-if (argv1.endsWith("validar.ts") && !out) { console.error("uso: node validar.ts <pasta-do-filme>"); process.exit(2); }
+if (argv1.endsWith("validar.ts") && !out) {
+  console.error("uso: node validar.ts <pasta-do-filme>");
+  process.exit(2);
+}
 if (argv1.endsWith("validar.ts") && out) {
   const res = await validateProject(resolve(out));
   console.log(res.checks.join("\n"));

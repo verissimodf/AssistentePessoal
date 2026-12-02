@@ -77,9 +77,7 @@ export function AgendaPage() {
   // Novo Agendamento Modal State
   const [newModalOpen, setNewModalOpen] = useState<boolean>(false);
   const [newTitle, setNewTitle] = useState<string>("");
-  const [newDate, setNewDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
-  );
+  const [newDate, setNewDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [newStartTime, setNewStartTime] = useState<string>("09:00");
   const [newEndTime, setNewEndTime] = useState<string>("10:00");
   const [creating, setCreating] = useState<boolean>(false);
@@ -165,9 +163,7 @@ export function AgendaPage() {
   }, [year, month]);
 
   const monthName = useMemo(() => {
-    return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(
-      currentDate,
-    );
+    return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(currentDate);
   }, [currentDate]);
 
   // Events filtered for selected day
@@ -179,20 +175,14 @@ export function AgendaPage() {
     return events.filter((ev) => {
       const evDate = new Date(ev.starts_at_utc);
       return (
-        evDate.getFullYear() === selY &&
-        evDate.getMonth() === selM &&
-        evDate.getDate() === selD
+        evDate.getFullYear() === selY && evDate.getMonth() === selM && evDate.getDate() === selD
       );
     });
   }, [events, selectedDay]);
 
   const isToday = (day: number) => {
     const now = new Date();
-    return (
-      now.getFullYear() === year &&
-      now.getMonth() === month &&
-      now.getDate() === day
-    );
+    return now.getFullYear() === year && now.getMonth() === month && now.getDate() === day;
   };
 
   const isSelected = (day: number) => {
@@ -206,11 +196,7 @@ export function AgendaPage() {
   const hasEventsOnDay = (day: number) => {
     return events.some((ev) => {
       const d = new Date(ev.starts_at_utc);
-      return (
-        d.getFullYear() === year &&
-        d.getMonth() === month &&
-        d.getDate() === day
-      );
+      return d.getFullYear() === year && d.getMonth() === month && d.getDate() === day;
     });
   };
 
@@ -218,7 +204,7 @@ export function AgendaPage() {
     <div className="space-y-4 p-4 md:p-6">
       <PageHeader
         title="Agenda & Calendário Executivo"
-        description="Gestão de tempo inteligente com Kayla, sincronização com Cal.diy e detecção preventiva de conflitos."
+        sub="Gestão de tempo inteligente com Kayla, sincronização com Cal.diy e detecção preventiva de conflitos."
       />
 
       {/* Integration & Quick Action Bar */}
@@ -246,12 +232,7 @@ export function AgendaPage() {
             {syncing ? "Sincronizando…" : "Sincronizar"}
           </Button>
 
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 text-xs"
-            onClick={handleExportIcs}
-          >
+          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={handleExportIcs}>
             <Download className="mr-1.5 h-3.5 w-3.5" />
             Exportar ICS
           </Button>
@@ -261,7 +242,7 @@ export function AgendaPage() {
           size="sm"
           className="h-8 text-xs font-semibold"
           onClick={() => {
-            setNewDate(selectedDay.toISOString().split("T")[0]);
+            setNewDate(selectedDay.toISOString().slice(0, 10));
             setNewModalOpen(true);
           }}
         >
@@ -276,11 +257,15 @@ export function AgendaPage() {
           <div className="flex items-center gap-2 font-semibold text-amber-500">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
-              {conflicts.length} {conflicts.length === 1 ? "Conflito de Horário Detectado" : "Conflitos de Horários Detectados"}
+              {conflicts.length}{" "}
+              {conflicts.length === 1
+                ? "Conflito de Horário Detectado"
+                : "Conflitos de Horários Detectados"}
             </span>
           </div>
           <p className="text-muted-foreground">
-            Kayla detectou sobreposição de reuniões nos seus compromissos. Recomenda-se ajustar o início ou término para evitar atrasos executivos.
+            Kayla detectou sobreposição de reuniões nos seus compromissos. Recomenda-se ajustar o
+            início ou término para evitar atrasos executivos.
           </p>
           <div className="space-y-1.5 pt-1">
             {conflicts.map((c) => (
@@ -293,7 +278,12 @@ export function AgendaPage() {
                   <strong>{c.eventB?.title || "Evento 2"}</strong>
                 </span>
                 <span className="text-muted-foreground">
-                  {c.eventA?.starts_at_utc ? new Date(c.eventA.starts_at_utc).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""}
+                  {c.eventA?.starts_at_utc
+                    ? new Date(c.eventA.starts_at_utc).toLocaleTimeString("pt-BR", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : ""}
                 </span>
               </div>
             ))}
@@ -309,9 +299,7 @@ export function AgendaPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <CalendarIcon className="h-4 w-4 text-primary" />
-              <h2 className="text-sm font-semibold capitalize text-foreground">
-                {monthName}
-              </h2>
+              <h2 className="text-sm font-semibold capitalize text-foreground">{monthName}</h2>
             </div>
             <div className="flex items-center gap-1">
               <Button
@@ -422,8 +410,7 @@ export function AgendaPage() {
               </p>
             </div>
             <Badge variant="outline" className="text-[10px]">
-              {selectedDayEvents.length}{" "}
-              {selectedDayEvents.length === 1 ? "evento" : "eventos"}
+              {selectedDayEvents.length} {selectedDayEvents.length === 1 ? "evento" : "eventos"}
             </Badge>
           </div>
 
@@ -440,7 +427,7 @@ export function AgendaPage() {
                 variant="outline"
                 className="h-7 text-xs"
                 onClick={() => {
-                  setNewDate(selectedDay.toISOString().split("T")[0]);
+                  setNewDate(selectedDay.toISOString().slice(0, 10));
                   setNewModalOpen(true);
                 }}
               >
@@ -461,13 +448,8 @@ export function AgendaPage() {
                     className="flex flex-col gap-1 rounded-md border border-border/50 bg-background/60 p-2.5 transition-colors hover:border-primary/40"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-semibold text-foreground">
-                        {ev.title}
-                      </span>
-                      <Badge
-                        variant="secondary"
-                        className="text-[10px] text-primary shrink-0"
-                      >
+                      <span className="text-xs font-semibold text-foreground">{ev.title}</span>
+                      <Badge variant="secondary" className="text-[10px] text-primary shrink-0">
                         {timeStr}
                       </Badge>
                     </div>

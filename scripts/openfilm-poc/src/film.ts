@@ -31,8 +31,23 @@ export interface FilmPlan {
 }
 
 const CLIP_ATTRS = new Set([
-  "id", "class", "title", "lang", "dir", "src", "at", "speed", "volume", "muted",
-  "hidden", "locked", "disabled", "size", "overrides", "style", "alt",
+  "id",
+  "class",
+  "title",
+  "lang",
+  "dir",
+  "src",
+  "at",
+  "speed",
+  "volume",
+  "muted",
+  "hidden",
+  "locked",
+  "disabled",
+  "size",
+  "overrides",
+  "style",
+  "alt",
 ]);
 
 const f3 = (n: number) => String(round3(n));
@@ -46,11 +61,19 @@ export function extractOverrides(existingHtml: string): Map<string, string> {
   while ((m = re.exec(existingHtml))) {
     const attrs = m[2]!;
     const id = /\bid="([^"]+)"/.exec(attrs)?.[1] ?? /\bid='([^']+)'/.exec(attrs)?.[1];
-    const ov = /\boverrides="([^"]*)"/.exec(attrs)?.[1]
-      ?? /\boverrides='([^']*)'/.exec(attrs)?.[1];
+    const ov = /\boverrides="([^"]*)"/.exec(attrs)?.[1] ?? /\boverrides='([^']*)'/.exec(attrs)?.[1];
     if (id && ov !== undefined) {
-      const entities: Record<string, string> = { "&amp;": "&", "&quot;": '"', "&#39;": "'", "&lt;": "<", "&gt;": ">" };
-      map.set(id, ov.replace(/&(?:amp|quot|#39|lt|gt);/g, (entity) => entities[entity]!));
+      const entities: Record<string, string> = {
+        "&amp;": "&",
+        "&quot;": '"',
+        "&#39;": "'",
+        "&lt;": "<",
+        "&gt;": ">",
+      };
+      map.set(
+        id,
+        ov.replace(/&(?:amp|quot|#39|lt|gt);/g, (entity) => entities[entity]!),
+      );
     }
   }
   return map;
@@ -58,7 +81,11 @@ export function extractOverrides(existingHtml: string): Map<string, string> {
 
 /** Escapa o VALOR de um atributo para reemissão em aspas duplas. */
 function escapeAttrValue(v: string): string {
-  return v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return v
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function attrsHtml(id: string, overrides: Map<string, string>, rest: string): string {
@@ -92,9 +119,7 @@ export function computeBedWindows(plan: FilmPlan): BedWindow[] {
     const to = Math.min(bounds[i + 1]!, plan.bed.durationSec); // limite à duração real
     if (round3(to) <= round3(from)) continue; // in >= out: janela omitida
     const mid = (from + bounds[i + 1]!) / 2;
-    const under = plan.scenes.some(
-      (s) => mid >= s.at - 0.35 && mid <= s.at + s.durationSec + 0.35,
-    );
+    const under = plan.scenes.some((s) => mid >= s.at - 0.35 && mid <= s.at + s.durationSec + 0.35);
     windows.push({ from, to, underSpeech: under });
   }
   return windows;
@@ -102,18 +127,22 @@ export function computeBedWindows(plan: FilmPlan): BedWindow[] {
 
 export function buildFilmHtml(plan: FilmPlan, existingHtml?: string): string {
   const overrides = existingHtml ? extractOverrides(existingHtml) : new Map();
-  const sceneClips = plan.scenes.map((s) => {
-    if (!(NUM3.test(f3(s.at)) && NUM3.test(f3(s.durationSec)))) {
-      throw new Error(`cena ${s.id}: tempo fora do formato de 3 decimais`);
-    }
-    return `  <iframe ${attrsHtml(s.id, overrides, `src="${s.page}#t=0,${f3(s.durationSec)}" at="${f3(s.at)}"`)}></iframe>`;
-  }).join("\n");
+  const sceneClips = plan.scenes
+    .map((s) => {
+      if (!(NUM3.test(f3(s.at)) && NUM3.test(f3(s.durationSec)))) {
+        throw new Error(`cena ${s.id}: tempo fora do formato de 3 decimais`);
+      }
+      return `  <iframe ${attrsHtml(s.id, overrides, `src="${s.page}#t=0,${f3(s.durationSec)}" at="${f3(s.at)}"`)}></iframe>`;
+    })
+    .join("\n");
 
-  const narrationClips = plan.narration.map((a) => {
-    const scene = plan.scenes.find((s) => s.id === a.id.replace(/^vo-/, "scene-"));
-    const at = scene ? scene.at : 0;
-    return `  <audio ${attrsHtml(a.id, overrides, `src="${a.file}" at="${f3(at)}"`)}></audio>`;
-  }).join("\n");
+  const narrationClips = plan.narration
+    .map((a) => {
+      const scene = plan.scenes.find((s) => s.id === a.id.replace(/^vo-/, "scene-"));
+      const at = scene ? scene.at : 0;
+      return `  <audio ${attrsHtml(a.id, overrides, `src="${a.file}" at="${f3(at)}"`)}></audio>`;
+    })
+    .join("\n");
 
   let bedClips = "";
   if (plan.bed) {
@@ -123,12 +152,17 @@ export function buildFilmHtml(plan: FilmPlan, existingHtml?: string): string {
     if (windows.length === 0) {
       throw new Error("bed sem nenhuma janela válida (duração real não cobre a timeline)");
     }
-    bedClips = windows.map((w, i) =>
-      `  <audio id="bed-${i}" src="${plan.bed!.file}#t=${f3(w.from)},${f3(w.to)}" at="${f3(w.from)}" volume="${w.underSpeech ? vUnder : vIn}"></audio>`
-    ).join("\n");
+    bedClips = windows
+      .map(
+        (w, i) =>
+          `  <audio id="bed-${i}" src="${plan.bed!.file}#t=${f3(w.from)},${f3(w.to)}" at="${f3(w.from)}" volume="${w.underSpeech ? vUnder : vIn}"></audio>`,
+      )
+      .join("\n");
   }
 
-  const tracks = [sceneClips, narrationClips, bedClips].filter(Boolean).join("\n</section>\n<section>\n");
+  const tracks = [sceneClips, narrationClips, bedClips]
+    .filter(Boolean)
+    .join("\n</section>\n<section>\n");
 
   return `<!doctype html>
 <html>

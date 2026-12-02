@@ -12,7 +12,15 @@ vi.mock("@/lib/bridge", () => ({
 }));
 
 vi.mock("@/components/AppShell", () => ({
-  PageHeader: ({ title, description, children }: { title: string; description: string; children?: React.ReactNode }) => (
+  PageHeader: ({
+    title,
+    description,
+    children,
+  }: {
+    title: string;
+    description: string;
+    children?: React.ReactNode;
+  }) => (
     <div>
       <h1>{title}</h1>
       <p>{description}</p>

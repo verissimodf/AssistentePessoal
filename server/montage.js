@@ -23,10 +23,7 @@ import {
   detectSpeechPauses,
   generateWordCues,
 } from "./media/speech-sync.js";
-import {
-  generateCapCutDraft,
-  exportCapCutDraftToDisk,
-} from "./media/capcut-export.js";
+import { generateCapCutDraft, exportCapCutDraftToDisk } from "./media/capcut-export.js";
 
 export {
   PLATFORM_SAFE_AREAS,
@@ -701,7 +698,16 @@ async function executeMontageRender(job, props, jobDir, adminId) {
           db.prepare(
             `INSERT INTO studio_assets (id, job_id, kind, name, mime, bytes, width, height, sha256, created_at)
              VALUES (?, ?, 'video', ?, 'video/mp4', ?, ?, ?, ?, ?)`,
-          ).run(assetId, job.id, `${job.title}.mp4`, stat.size, props.width || 1920, props.height || 1080, hash, now());
+          ).run(
+            assetId,
+            job.id,
+            `${job.title}.mp4`,
+            stat.size,
+            props.width || 1920,
+            props.height || 1080,
+            hash,
+            now(),
+          );
           assignNew("studio_asset", assetId, adminId);
           job.asset_id = assetId;
         }
@@ -751,4 +757,3 @@ export async function exportMontageToCapCut({ timeline, pipelineId, title, outpu
 
   return result;
 }
-

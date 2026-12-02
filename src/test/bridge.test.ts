@@ -4,6 +4,7 @@ import {
   bridgeUrl,
   loadSettings,
   ping,
+  resetPingCache,
   resolveBridge,
   sanitizeOfflineSettings,
   saveSettings,
@@ -67,8 +68,9 @@ describe("bridgeUrl override", () => {
 describe("offline settings never persist secrets", () => {
   beforeEach(async () => {
     localStorage.clear();
+    resetPingCache();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-    await ping(); // fixa o estado offline do módulo antes de cada cenário
+    await ping(true); // fixa o estado offline do módulo antes de cada cenário
   });
 
   afterEach(() => {
@@ -217,9 +219,79 @@ describe("offline settings never persist secrets", () => {
       }),
     );
 
+    resetPingCache();
     const loaded = await loadSettings();
     expect(loaded.general.agentName).toBe("Online");
     expect(loaded.providers["openai"]).toEqual({ apiKey: "sk-online", model: "gpt" });
     expect(localStorage.getItem("jarvis.demo.settings")).toBeNull();
+  });
+});
+
+describe("ping() TTL cache and in-flight coalescing", () => {
+  beforeEach(() => {
+    resetPingCache();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    resetPingCache();
+  });
+
+  it("coalesces concurrent calls into a single /api/health fetch", async () => {
+    let resolveFetch!: (res: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const p1 = ping();
+    const p2 = ping();
+    const p3 = ping();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveFetch(
+      new Response(JSON.stringify({ ok: true, setupRequired: false }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    const results = await Promise.all([p1, p2, p3]);
+    expect(results).toEqual([true, true, true]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("caches result within TTL, expires after TTL, and bypasses cache on ping(true)", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ ok: true, setupRequired: false }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await ping()).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Within TTL (8000ms) -> 0 new fetches
+    vi.advanceTimersByTime(4_000);
+    expect(await ping()).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Explicit force=true bypasses TTL cache immediately
+    expect(await ping(true)).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // After TTL expires (>= 8000ms) -> performs a fresh fetch
+    vi.advanceTimersByTime(8_500);
+    expect(await ping()).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

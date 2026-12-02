@@ -161,7 +161,7 @@ function SettingsPage() {
 
   const inputCls = "rounded-md border border-input bg-secondary px-2 py-2 text-sm";
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("settings_title")} sub={t("local_only")}>
         <Button onClick={save}>{t("save")}</Button>
       </PageHeader>
@@ -370,17 +370,17 @@ function SettingsPage() {
                   </Field>
                 ))}
                 <div className="flex items-center justify-between pt-1">
-                  {((c.fields as readonly string[]).includes("appPassword") || c.id === "cloudflare") && (
-                    <ConnectionTest account={c.id} />
-                  )}
-                  {(v.hasKey || v.user || v.enabled) && (
+                  {((c.fields as readonly string[]).includes("appPassword") ||
+                    c.id === "cloudflare") && <ConnectionTest account={c.id} />}
+                  {(v.hasKey || v["user"] || v.enabled) && (
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
                       className="h-7 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                       onClick={async () => {
-                        if (!confirm(`Remover as credenciais e desvincular a conta "${c.name}"?`)) return;
+                        if (!confirm(`Remover as credenciais e desvincular a conta "${c.name}"?`))
+                          return;
                         try {
                           await api(`/api/mail/${c.id}`, { method: "DELETE" });
                           setNested("comms", c.id, "enabled", false);
@@ -388,7 +388,9 @@ function SettingsPage() {
                           setNested("comms", c.id, "hasKey", false);
                           toast.success(`Conta ${c.name} desvinculada.`);
                         } catch (err: unknown) {
-                          toast.error(`Falha ao desvincular: ${String((err as Error)?.message || err)}`);
+                          toast.error(
+                            `Falha ao desvincular: ${String((err as Error)?.message || err)}`,
+                          );
                         }
                       }}
                     >

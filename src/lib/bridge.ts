@@ -38,16 +38,41 @@ let online: boolean | null = null;
 const listeners = new Set<(v: boolean) => void>();
 
 let setupRequired = false;
-export async function ping(): Promise<boolean> {
-  try {
-    const r = await fetch(`${bridgeUrl()}/api/health`, { signal: AbortSignal.timeout(1500) });
-    online = r.ok;
-    if (r.ok) setupRequired = !!(await r.json()).setupRequired;
-  } catch {
-    online = false;
+const PING_TTL_MS = 8_000;
+let lastPingAt = 0;
+let pingInFlight: Promise<boolean> | null = null;
+
+export function resetPingCache(): void {
+  lastPingAt = 0;
+  pingInFlight = null;
+  online = null;
+}
+
+export async function ping(force = false): Promise<boolean> {
+  if (!force && online !== null && Date.now() - lastPingAt < PING_TTL_MS) {
+    return online;
   }
-  listeners.forEach((l) => l(online!));
-  return online;
+  if (!force && pingInFlight) {
+    return pingInFlight;
+  }
+  const req = (async (): Promise<boolean> => {
+    try {
+      const r = await fetch(`${bridgeUrl()}/api/health`, { signal: AbortSignal.timeout(1500) });
+      online = r.ok;
+      if (r.ok) setupRequired = !!(await r.json()).setupRequired;
+    } catch {
+      online = false;
+    } finally {
+      lastPingAt = Date.now();
+    }
+    listeners.forEach((l) => l(online!));
+    return online;
+  })();
+  pingInFlight = req;
+  void req.finally(() => {
+    if (pingInFlight === req) pingInFlight = null;
+  });
+  return req;
 }
 
 // ---------- authentication (local service) ----------
@@ -64,8 +89,8 @@ const setAuth = (s: AuthState) => {
 };
 export const currentAdmin = () => me;
 
-export async function refreshAuth(): Promise<AuthState> {
-  if (!(await ping())) {
+export async function refreshAuth(force = false): Promise<AuthState> {
+  if (!(await ping(force))) {
     csrf = null;
     me = null;
     setAuth("demo");
@@ -163,7 +188,11 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   ) {
     body = JSON.stringify(body);
   }
-  const r = await fetch(`${bridgeUrl()}${path}`, { ...init, body, credentials: "include", headers: h });
+  const reqInit: RequestInit = { ...init, credentials: "include", headers: h };
+  if (body !== undefined) {
+    reqInit.body = body;
+  }
+  const r = await fetch(`${bridgeUrl()}${path}`, reqInit);
   if (r.status === 401) {
     csrf = null;
     me = null;
@@ -1207,6 +1236,7 @@ export type KhCitation = {
   mode: string;
   score: number;
   at: string;
+  snippet?: string;
 };
 
 export type KhSearchItem = {

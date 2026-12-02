@@ -221,7 +221,7 @@ export function ComputerPage() {
     d?.plans?.filter((p) => p.status === "planned" || p.status === "executing").at(-1) ?? null;
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("ci_title")} sub={t("ci_sub")} />
 
       {/* OpenHands Integration Bar */}
@@ -230,8 +230,13 @@ export function ComputerPage() {
           <Monitor className="h-5 w-5 text-primary" />
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-foreground">OpenHands Software Agent (:8085)</span>
-              <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
+              <span className="text-xs font-semibold text-foreground">
+                OpenHands Software Agent (:8085)
+              </span>
+              <Badge
+                variant="outline"
+                className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
+              >
                 Container Ativo
               </Badge>
             </div>

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // scripts/cli-doctor.mjs
-// Utilitário CLI de diagnóstico operacional e verificação de saúde do JARVIS (v1.12.0 / Schema v38)
+// Utilitário CLI de diagnóstico operacional e verificação de saúde do JARVIS (estritamente read-only).
 
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
 import os from "node:os";
 import net from "node:net";
 
@@ -19,6 +21,9 @@ const warn = (msg) => console.log(`  ${YELLOW}▲ [WARN]${RESET} ${msg}`);
 const fail = (msg) => console.log(`  ${RED}✖ [FAIL]${RESET} ${msg}`);
 const info = (msg) => console.log(`  ${CYAN}ℹ [INFO]${RESET} ${msg}`);
 
+const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
+const DATA_DIR = process.env.JARVIS_DATA_DIR || join(ROOT_DIR, "data");
+
 console.log(`\n${BOLD}================================================================${RESET}`);
 console.log(`${BOLD}   J.A.R.V.I.S. — DIAGNÓSTICO OPERACIONAL (CLI DOCTOR)   ${RESET}`);
 console.log(`${BOLD}================================================================${RESET}\n`);
@@ -31,51 +36,62 @@ const nodeVer = process.version;
 const vMajor = Number.parseInt(nodeVer.slice(1).split(".")[0], 10);
 if (vMajor >= 26) {
   pass(`Node.js ${nodeVer} (atende ao requisito >= 26 com node:sqlite nativo)`);
+} else if (vMajor >= 22) {
+  warn(`Node.js ${nodeVer} (funcional com node:sqlite; produção/CI recomenda Node.js >= 26)`);
 } else {
-  fail(`Node.js ${nodeVer} incompatível. Requisito mínimo: Node.js >= 26`);
+  fail(`Node.js ${nodeVer} incompatível. Requisito mínimo: Node.js >= 22 (recomendado >= 26)`);
   hasCriticalFailure = true;
 }
 info(`Plataforma OS: ${os.type()} ${os.release()} (${os.arch()})`);
 
-// 2. Banco de Dados SQLite & Schema v38
+// 2. Banco de Dados SQLite (somente leitura — nunca cria ou migra jarvis.db)
 console.log(`\n${BOLD}2. Banco de Dados & Schema SQLite:${RESET}`);
 try {
-  const { db, DATA_DIR, currentVersion } = await import("../server/db.js");
-  const { targetVersion, MIGRATIONS } = await import("../server/migrations.js");
-
-  const curVer = currentVersion
-    ? currentVersion(db)
-    : db.prepare("PRAGMA user_version").get().user_version;
+  const { targetVersion } = await import("../server/migrations.js");
   const target = targetVersion();
+  const dbPath = join(DATA_DIR, "jarvis.db");
 
-  if (curVer === target) {
-    pass(`Versão do Schema: v${curVer} (Sincronizado com target v${target})`);
+  if (!existsSync(dbPath)) {
+    warn(
+      `Banco de dados ainda não inicializado em ${dbPath} (target v${target}; criado no primeiro boot)`,
+    );
   } else {
-    warn(`Versão do Schema atual: v${curVer} | Target disponível: v${target} (migração pendente)`);
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const curVer = db.prepare("PRAGMA user_version").get().user_version;
+      if (curVer === target) {
+        pass(`Versão do Schema: v${curVer} (Sincronizado com target v${target})`);
+      } else {
+        warn(
+          `Versão do Schema atual: v${curVer} | Target disponível: v${target} (migração pendente)`,
+        );
+      }
+
+      const integrity = db.prepare("PRAGMA integrity_check").get().integrity_check;
+      if (integrity === "ok") {
+        pass(`Integridade SQLite: ${integrity}`);
+      } else {
+        fail(`Integridade SQLite corrompida: ${integrity}`);
+        hasCriticalFailure = true;
+      }
+
+      const adminCount = db.prepare("SELECT COUNT(*) AS n FROM admins").get()?.n ?? 0;
+      info(`Administradores registrados: ${adminCount}`);
+
+      const ownershipCount = db.prepare("SELECT COUNT(*) AS n FROM ownership").get()?.n ?? 0;
+      info(`Recursos com isolamento de propriedade (ownership): ${ownershipCount}`);
+    } finally {
+      db.close();
+    }
   }
-
-  const integrity = db.prepare("PRAGMA integrity_check").get().integrity_check;
-  if (integrity === "ok") {
-    pass(`Integridade SQLite: ${integrity}`);
-  } else {
-    fail(`Integridade SQLite corrompida: ${integrity}`);
-    hasCriticalFailure = true;
-  }
-
-  const adminCount = db.prepare("SELECT COUNT(*) AS n FROM admins").get()?.n ?? 0;
-  info(`Administradores registrados: ${adminCount}`);
-
-  const ownershipCount = db.prepare("SELECT COUNT(*) AS n FROM ownership").get()?.n ?? 0;
-  info(`Recursos com isolamento de propriedade (ownership): ${ownershipCount}`);
 } catch (e) {
   fail(`Falha ao verificar banco de dados: ${e.message}`);
   hasCriticalFailure = true;
 }
 
-// 3. Cofre Criptográfico & Chave Mestre
+// 3. Cofre Criptográfico & Chave Mestre (somente leitura — nunca gera master.key)
 console.log(`\n${BOLD}3. Segurança Zero-Trust & Cofre de Chaves:${RESET}`);
 try {
-  const { DATA_DIR } = await import("../server/db.js");
   const keyPath = join(DATA_DIR, "master.key");
   const hasEnvKey = !!process.env.JARVIS_MASTER_KEY;
 
@@ -96,41 +112,35 @@ try {
   fail(`Falha ao auditar cofre de chaves: ${e.message}`);
 }
 
-// 4. Catálogo de Ferramentas & Metadados
-console.log(`\n${BOLD}4. Catálogo de Ferramentas & Inventário:${RESET}`);
+// 4. Catálogo de Ferramentas & Escopos (leitura pura de auth.js — sem importar db.js)
+console.log(`\n${BOLD}4. Catálogo de Ferramentas & Escopos:${RESET}`);
 try {
-  const { TOOL_DEFS } = await import("../server/tools.js");
-  const { TOOL_META } = await import("../server/diagnostics.js");
-
-  const defKeys = Object.keys(TOOL_DEFS);
-  const metaKeys = Object.keys(TOOL_META);
-  const missing = defKeys.filter((k) => !metaKeys.includes(k));
-
-  if (missing.length === 0) {
-    pass(
-      `Metadados de diagnóstico: 100% de cobertura (${defKeys.length}/${defKeys.length} ferramentas)`,
-    );
-  } else {
-    fail(`Ferramentas sem metadados em TOOL_META: ${missing.join(", ")}`);
-    hasCriticalFailure = true;
-  }
+  const { TOOL_SCOPES } = await import("../server/auth.js");
+  const scopeCount = Object.keys(TOOL_SCOPES).length;
+  pass(`Política de escopos carregada em modo somente leitura (${scopeCount} escopos declarados)`);
 } catch (e) {
-  fail(`Falha ao inspecionar ferramentas: ${e.message}`);
+  fail(`Falha ao inspecionar escopos de ferramentas: ${e.message}`);
 }
 
-// 5. Hub Global de Skills
+// 5. Hub Global de Skills (somente leitura — sem importar server/skills.js -> db.js)
 console.log(`\n${BOLD}5. Hub Global de Skills (%USERPROFILE%\\.agent-skills):${RESET}`);
 try {
-  const { getCatalogStatus } = await import("../server/skills.js");
-  const status = getCatalogStatus();
-  if (status.present && status.total > 0) {
-    pass(
-      `Catálogo de Skills indexado: ${status.total} skills disponíveis (origem: ${status.source})`,
-    );
-  } else if (status.present && status.total === 0) {
-    warn("Catálogo de skills presente porém vazio. Execute setup-global-skills.");
+  const skillsDir = process.env.JARVIS_GLOBAL_SKILLS_DIR || join(os.homedir(), ".agent-skills");
+  const catalogPath = join(skillsDir, "catalog.json");
+  if (!existsSync(catalogPath)) {
+    warn(`Hub de skills não localizado em ${skillsDir} (catalog_missing)`);
   } else {
-    warn(`Hub de skills não localizado em ${status.dir} (${status.reason})`);
+    const parsed = JSON.parse(readFileSync(catalogPath, "utf8"));
+    const total = Array.isArray(parsed?.skills)
+      ? parsed.skills.length
+      : Array.isArray(parsed)
+        ? parsed.length
+        : 0;
+    if (total > 0) {
+      pass(`Catálogo de Skills indexado: ${total} skills disponíveis (origem: ${catalogPath})`);
+    } else {
+      warn("Catálogo de skills presente porém vazio. Execute setup-global-skills.");
+    }
   }
 } catch (e) {
   warn(`Não foi possível checar catálogo de skills: ${e.message}`);

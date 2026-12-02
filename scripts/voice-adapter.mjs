@@ -138,9 +138,10 @@ server.maxHeadersCount = 32;
 server.headersTimeout = 10_000;
 server.requestTimeout = 30_000;
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`voice-adapter em 127.0.0.1:${PORT} -> motor ${VOICE_ENGINE} (voz padrão ${DEFAULT_SPEAKER})`);
+  console.log(
+    `voice-adapter em 127.0.0.1:${PORT} -> motor ${VOICE_ENGINE} (voz padrão ${DEFAULT_SPEAKER})`,
+  );
 });
 
 // Exported for test cleanup and deterministic startup checks.
 export { server };
-

@@ -435,7 +435,7 @@ export function IntegrationsPage() {
   const rejected = (events ?? []).filter((e) => e.status === "rejected" || e.status === "error");
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("if_title")} sub={t("if_sub")} />
       <Tabs value={tab} onValueChange={setTab} className="space-y-6">
         <TabsList className="border border-border bg-secondary/60 p-1">

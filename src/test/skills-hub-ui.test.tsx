@@ -2,7 +2,7 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getOriginBadge, AgentsPage } from "@/routes/agentes";
-import { listSkills, getSkillDetail, type SkillSummary } from "@/lib/bridge";
+import { listSkills, getSkillDetail, resetPingCache, type SkillSummary } from "@/lib/bridge";
 
 describe("Skills Hub — Origin Badges", () => {
   it("determina distintamente badges de origem para ecossistemas suportados", () => {
@@ -72,7 +72,10 @@ describe("Skills Hub — Origin Badges", () => {
 });
 
 describe("Skills Hub — Client Bridge", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    resetPingCache();
+    vi.restoreAllMocks();
+  });
 
   it("listSkills e getSkillDetail retornam null em modo offline sem lançar erro", async () => {
     vi.stubGlobal(
@@ -87,7 +90,10 @@ describe("Skills Hub — Client Bridge", () => {
 });
 
 describe("AgentsPage — MCP Connection Assistant", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    resetPingCache();
+    vi.restoreAllMocks();
+  });
 
   it("renderiza o card de conexão MCP e permite copiar o snippet de configuração", async () => {
     // Mock navigator.clipboard
@@ -122,7 +128,11 @@ describe("AgentsPage — MCP Connection Assistant", () => {
 });
 
 describe("AgentsPage — Multi-Provider Router & Telemetry (v1.6.0)", () => {
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => resetPingCache());
+  afterEach(() => {
+    resetPingCache();
+    vi.restoreAllMocks();
+  });
 
   it("renderiza o card do router com perfis de roteamento ativos e métricas operacionais", async () => {
     vi.stubGlobal(

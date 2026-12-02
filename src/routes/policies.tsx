@@ -34,7 +34,8 @@ export const Route = createFileRoute("/policies")({
       { property: "og:title", content: "Policy Studio & Governança D9 — Kayla" },
       {
         property: "og:description",
-        content: "Políticas versionadas e matriz de autonomia D9 com simulador de decisão da Kayla.",
+        content:
+          "Políticas versionadas e matriz de autonomia D9 com simulador de decisão da Kayla.",
       },
     ],
   }),
@@ -46,18 +47,53 @@ const POL_EFFECTS: PolicyEffect[] = ["allow", "deny", "require_approval"];
 const POL_OPS: PolicyOp[] = ["eq", "ne", "in", "not_in", "exists"];
 
 const CRITICAL_TOOLS = [
-  { tool: "run_command", label: "Execução no Host (Shell)", scope: "host:run", desc: "Comandos bash/sh e manipulação de arquivos no host." },
-  { tool: "send_email", label: "Envio de E-mail Externo", scope: "comms:send", desc: "Disparo direto de e-mails via Mailflare/SMTP." },
-  { tool: "crawl_web", label: "Scraping Web (Crawl4AI)", scope: "web", desc: "Coleta autônoma e scraping em páginas web externas." },
-  { tool: "delegate_agent", label: "Delegação a Especialistas", scope: "workforce:run", desc: "Delegação de submissões e criação de subagentes filhos." },
-  { tool: "moneyprinter_generate", label: "Renderização de Vídeo", scope: "host:run", desc: "Geração de mídia e renderização com ffmpeg no container." },
+  {
+    tool: "run_command",
+    label: "Execução no Host (Shell)",
+    scope: "host:run",
+    desc: "Comandos bash/sh e manipulação de arquivos no host.",
+  },
+  {
+    tool: "send_email",
+    label: "Envio de E-mail Externo",
+    scope: "comms:send",
+    desc: "Disparo direto de e-mails via Mailflare/SMTP.",
+  },
+  {
+    tool: "crawl_web",
+    label: "Scraping Web (Crawl4AI)",
+    scope: "web",
+    desc: "Coleta autônoma e scraping em páginas web externas.",
+  },
+  {
+    tool: "delegate_agent",
+    label: "Delegação a Especialistas",
+    scope: "workforce:run",
+    desc: "Delegação de submissões e criação de subagentes filhos.",
+  },
+  {
+    tool: "moneyprinter_generate",
+    label: "Renderização de Vídeo",
+    scope: "host:run",
+    desc: "Geração de mídia e renderização com ffmpeg no container.",
+  },
 ];
 
 const SIM_PRESETS = [
-  { label: "Executar Shell no Host", target: "run_command", tool: "run_command", scope: "host:run" },
+  {
+    label: "Executar Shell no Host",
+    target: "run_command",
+    tool: "run_command",
+    scope: "host:run",
+  },
   { label: "Enviar E-mail Externo", target: "send_email", tool: "send_email", scope: "comms:send" },
   { label: "Scraping Web Crawl4AI", target: "crawl_web", tool: "crawl_web", scope: "web" },
-  { label: "Delegação a Especialista", target: "delegate_agent", tool: "delegate_agent", scope: "workforce:run" },
+  {
+    label: "Delegação a Especialista",
+    target: "delegate_agent",
+    tool: "delegate_agent",
+    scope: "workforce:run",
+  },
 ];
 
 type CondDraft = { field: string; op: PolicyOp; value: string };
@@ -266,7 +302,7 @@ export function PoliciesPage() {
   };
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("pol_title")} sub={t("pol_sub")} />
       <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
         <div className="space-y-6">
@@ -276,7 +312,8 @@ export function PoliciesPage() {
               <div>
                 <div className="hud-label">Matriz de Autonomia & Supervisão D9</div>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Regule em tempo real as permissões de ferramentas críticas sem precisar escrever regras manuais.
+                  Regule em tempo real as permissões de ferramentas críticas sem precisar escrever
+                  regras manuais.
                 </p>
               </div>
               <Badge variant="outline" className="text-[10px] border-primary/30 text-primary">
@@ -292,7 +329,10 @@ export function PoliciesPage() {
                 const currentEffect = activePol?.effect ?? "require_approval";
 
                 return (
-                  <div key={item.tool} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 gap-2">
+                  <div
+                    key={item.tool}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3 gap-2"
+                  >
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold">{item.label}</span>

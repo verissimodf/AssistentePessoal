@@ -289,7 +289,7 @@ function indexSourceFts(sourceId, documentId, ownerId) {
 }
 
 /** Processa a ingestão de uma fonte: cria/recicla o documento, indexa FTS e atualiza estados. */
-export async function processIngest(sourceId, { embedFn } = {}) {
+export async function processIngest(sourceId, { embedFn, fetchFn } = {}) {
   const src = db.prepare("SELECT * FROM kh_sources WHERE id = ?").get(sourceId);
   if (!src) return null;
   const job = db
@@ -323,10 +323,11 @@ export async function processIngest(sourceId, { embedFn } = {}) {
       const name = src.title;
       if (src.type === "url") {
         checkpoint("downloading");
-        const { safeFetchUrl } = await import("./kh-fetch.js");
-        const fetched = await safeFetchUrl(src.origin);
-        buffer = fetched.buffer;
-        mime = fetched.mime;
+        const { safeFetchUrl, normalizeFetchedPayload } = await import("./kh-fetch.js");
+        const fetched = await (fetchFn ? fetchFn(src.origin) : safeFetchUrl(src.origin));
+        const normalized = normalizeFetchedPayload(fetched.buffer, fetched.mime);
+        buffer = normalized.buffer;
+        mime = normalized.mime;
       } else {
         // Fontes de texto: conteúdo completo está em kh_source_content (1:1 com a fonte).
         const row = db
@@ -428,7 +429,10 @@ export async function createSource(
     buffer = null,
     mime = "",
     url = "",
+    tags = undefined,
+    provenanceExtra = undefined,
     embedFn = undefined,
+    fetchFn = undefined,
   } = {},
 ) {
   if (!adminId) throw new Error("kh_owner_required");
@@ -475,6 +479,15 @@ export async function createSource(
     const max = isBinary ? 10_000_000 : KH_LIMITS.max_text_bytes;
     if (buf.length > max) throw new Error("kh_too_large");
   }
+  const normalizedTags = Array.isArray(tags)
+    ? [...new Set(tags.map((tag) => clean(tag, 60).trim()).filter(Boolean))].slice(0, 20)
+    : undefined;
+  const provenanceObj = {
+    created_by: adminId,
+    created_via: type,
+    ...(provenanceExtra && typeof provenanceExtra === "object" ? provenanceExtra : {}),
+    ...(normalizedTags !== undefined ? { tags: normalizedTags } : {}),
+  };
   const id = uid();
   const ts = now();
   tx(() => {
@@ -494,7 +507,7 @@ export async function createSource(
       hash,
       buf ? buf.length : 0,
       m || (type === "url" ? "text/html" : "text/plain"),
-      JSON.stringify({ created_by: adminId, created_via: type }),
+      JSON.stringify(provenanceObj),
       ts,
       ts,
     );
@@ -514,9 +527,10 @@ export async function createSource(
     ).run(uid(), id, hash || "", buf ? buf.length : 0, ts);
   });
   audit("kh.source_created", { admin: adminId, ids: [id], type });
-  const out = await processIngest(id, embedFn ? { embedFn } : {}).catch(() =>
-    getKhSource(adminId, id),
-  );
+  const ingestOpts = {};
+  if (embedFn) ingestOpts.embedFn = embedFn;
+  if (fetchFn) ingestOpts.fetchFn = fetchFn;
+  const out = await processIngest(id, ingestOpts).catch(() => getKhSource(adminId, id));
   return { duplicate: false, source: out || getKhSource(adminId, id) };
 }
 
@@ -633,29 +647,33 @@ export async function khSearch(
   // Perna 1: FTS5 (BM25) — só docs no escopo KH autorizado.
   let ftsHits = new Map();
   let ftsRan = false;
-  try {
-    const fts = db
-      .prepare(
-        `SELECT ci.document_id, ci.source_id, ci.id AS row_id, bm25(kh_fts) AS rank, snippet(kh_fts, 0, '«', '»', '…', 24) AS snip
-         FROM kh_fts JOIN kh_chunk_index ci ON ci.id = kh_fts.rowid
-         WHERE kh_fts MATCH ? ORDER BY rank LIMIT ?`,
-      )
-      .all(q, lim * 3);
-    ftsRan = true;
-    for (const f of fts) {
-      const s = scoped.get(f.document_id);
-      if (!s) continue; // fora do escopo KH autorizado — descarta
-      const key = `${f.document_id}:${f.row_id}`;
-      ftsHits.set(key, {
-        doc: f.document_id,
-        source: s,
-        rowId: f.row_id,
-        bm25: -Number(f.rank || 0),
-        snip: f.snip,
-      });
+  const ftsQuery = sanitizeFts5Query(q);
+  if (ftsQuery) {
+    try {
+      const fts = db
+        .prepare(
+          `SELECT ci.document_id, ci.source_id, ci.id AS row_id, ci.chunk_id, bm25(kh_fts) AS rank, snippet(kh_fts, 0, '«', '»', '…', 24) AS snip
+           FROM kh_fts JOIN kh_chunk_index ci ON ci.id = kh_fts.rowid
+           WHERE kh_fts MATCH ? ORDER BY rank LIMIT ?`,
+        )
+        .all(ftsQuery, lim * 3);
+      ftsRan = true;
+      for (const f of fts) {
+        const s = scoped.get(f.document_id);
+        if (!s) continue; // fora do escopo KH autorizado — descarta
+        const key = `${f.document_id}:${f.chunk_id}`;
+        ftsHits.set(key, {
+          doc: f.document_id,
+          source: s,
+          rowId: f.row_id,
+          chunkId: f.chunk_id,
+          bm25: -Number(f.rank || 0),
+          snip: f.snip,
+        });
+      }
+    } catch {
+      ftsHits = new Map(); // MATCH inválido etc. — degrada para o pipeline RAG
     }
-  } catch {
-    ftsHits = new Map(); // MATCH inválido etc. — degrada para o pipeline RAG
   }
 
   // Perna 2: pipeline existente (semântico+lexical, ownership-safe).
@@ -678,12 +696,13 @@ export async function khSearch(
     const ragScore = r ? r.score : 0;
     const src = f?.source || r?.source;
     const docId = f?.doc || r?.document_id;
+    const chunkId = r?.chunk_id || f?.chunkId || `fts:${f?.rowId}`;
     merged.push({
       source_id: src.id,
       source_title: src.title,
       notebook_id: src.notebook_id,
       document_id: docId,
-      chunk_id: r?.chunk_id || `fts:${f?.rowId}`,
+      chunk_id: chunkId,
       chunk_index: r?.chunk_index ?? null,
       score: 0.5 * ftsScore + 0.5 * ragScore,
       fts_score: ftsScore,
@@ -694,7 +713,7 @@ export async function khSearch(
         source_id: src.id,
         source_title: src.title,
         document_id: docId,
-        chunk_id: r?.chunk_id || null,
+        chunk_id: r?.chunk_id || f?.chunkId || null,
         chunk_index: r?.chunk_index ?? null,
         mode: f && r ? "hybrid_fts_rag" : f ? "fts5" : r?.search_mode || "rag",
         score: 0.5 * ftsScore + 0.5 * ragScore,
@@ -788,6 +807,18 @@ export async function khTransform(
   };
 }
 
+/** Sanitiza uma consulta livre para FTS5 MATCH, neutralizando operadores (-, :, ", ?, *, booleanos). */
+export function sanitizeFts5Query(raw) {
+  const tokens = String(raw || "")
+    .normalize("NFC")
+    .match(/[\p{L}\p{N}_]+/gu);
+  if (!tokens || tokens.length === 0) return "";
+  return tokens
+    .slice(0, 32)
+    .map((t) => `"${t.replace(/"/g, '""')}"`)
+    .join(" ");
+}
+
 /** Nota: fonte do tipo 'text' marcada com proveniência de nota (escrita explícita, kh:write). */
 export function createNote(adminId, { notebookId, title, content, tags = [] } = {}) {
   return createSource(adminId, {
@@ -797,6 +828,8 @@ export function createNote(adminId, { notebookId, title, content, tags = [] } = 
     description: "nota criada via Workforce/painel",
     content,
     mime: "text/markdown",
+    tags: Array.isArray(tags) ? tags : [],
+    provenanceExtra: { created_via: "note" },
   });
 }
 
