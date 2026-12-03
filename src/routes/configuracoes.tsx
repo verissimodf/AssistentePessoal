@@ -79,25 +79,32 @@ function SettingsPage() {
       [section]: { ...s[section], [id]: { ...(s[section]?.[id] || {}), [key]: value } },
     });
   const save = async () => {
-    localStorage.setItem("jarvis.bridge", bridge);
-    await saveSettings(s);
-    setLang(s.general.language as Lang);
-    toast.success(t("saved"));
+    try {
+      localStorage.setItem("jarvis.bridge", bridge);
+      await saveSettings(s);
+      setLang(s.general.language as Lang);
+      toast.success(t("saved"));
+    } catch (e) {
+      toast.error(String((e as Error).message || "Falha ao salvar configurações"));
+    }
   };
   const testProvider = async (id: string) => {
     if (!(await ping())) {
       toast.info(t("demo_hint"));
       return;
     }
-    await saveSettings(s);
+    const loadingId = toast.loading(`Testando provedor ${id}...`);
     try {
+      await saveSettings(s);
       const r = await api<{ ok: boolean; detail: string }>(`/api/providers/${id}/test`, {
         method: "POST",
       });
+      toast.dismiss(loadingId);
       if (r.ok) toast.success(r.detail);
       else toast.error(r.detail);
     } catch (e) {
-      toast.error(String((e as Error).message));
+      toast.dismiss(loadingId);
+      toast.error(String((e as Error).message || "Falha ao testar provedor"));
     }
   };
   const claimAgentMailInbox = async () => {

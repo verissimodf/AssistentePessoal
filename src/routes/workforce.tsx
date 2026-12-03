@@ -266,9 +266,10 @@ export function WorkforcePage() {
   const applyTemplate = async (tpl: WorkforceTemplate) => {
     if (!(await gated())) return;
     try {
-      await createWorkforceAgent({ ...tpl, name: tpl.name });
+      const created = await createWorkforceAgent({ ...tpl, name: tpl.name });
       toast.success(t("saved"));
-      refreshAgents();
+      await refreshAgents();
+      if (created?.id) setRunDefId(created.id);
     } catch (e) {
       toast.error(String((e as Error).message));
     }
@@ -295,13 +296,24 @@ export function WorkforcePage() {
               onChange={(e) => setRunDefId(e.target.value)}
               aria-label={t("wf_agents")}
             >
-              <option value="">—</option>
+              <option value="">
+                {(defs ?? []).length === 0
+                  ? "Nenhum especialista criado — use um modelo abaixo ou crie à direita"
+                  : "Selecione um especialista..."}
+              </option>
               {(defs ?? []).map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
                 </option>
               ))}
             </select>
+            {defs !== null && defs.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                Para executar missões, clique em{" "}
+                <span className="font-medium text-foreground">Criar a partir do modelo</span> abaixo
+                ou preencha o formulário de especialista à direita.
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <span className="text-[11px] text-muted-foreground mr-1">Missões rápidas:</span>
               {PRESETS.map((p) => (

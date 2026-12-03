@@ -286,10 +286,18 @@ function BotsPage() {
             <Button
               className="flex-1"
               onClick={async () => {
-                if (!edit.name) return;
-                await store.save(edit);
-                setEdit(blank);
-                refresh();
+                if (!edit.name?.trim()) {
+                  toast.error("Informe um nome para o bot.");
+                  return;
+                }
+                try {
+                  await store.save({ ...edit, name: edit.name.trim() });
+                  toast.success(t("saved"));
+                  setEdit(blank);
+                  await refresh();
+                } catch (e) {
+                  toast.error(String((e as Error).message || "Falha ao salvar bot"));
+                }
               }}
             >
               {t("save")}

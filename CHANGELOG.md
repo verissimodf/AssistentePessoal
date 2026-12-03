@@ -2,6 +2,16 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [1.15.2] — 2026-12-03
+
+### Hotfix — Origens permitidas (`origin_not_allowed`), feedback de UI e ferramentas OpenFilm/OpenHands
+
+- **Correção `403 origin_not_allowed` em produção**: em `docker-compose.yml`, as origens canônicas (`https://jarvis.laytech.com.br`, `192.168.2.40:8090`, tailnet) voltam a ser sempre incluídas (com extensão opcional via `JARVIS_EXTRA_ALLOWED_ORIGINS`), impedindo que um `.env` local antigo sobrescreva e bloqueie requisições `POST`/`PUT`/`DELETE` (chat, teste de provedores, bots, workforce, integrações, policies). Em `server/index.js`, `originTrusted()` passa a normalizar espaços, aspas e barras finais.
+- **Feedback de erro/progresso em Configurações e Bots**: `save()` e `testProvider()` em `src/routes/configuracoes.tsx` e o botão Salvar em `src/routes/bots.tsx` agora tratam falhas de `saveSettings`/`store.save` dentro de `try/catch` com toasts claros de carregamento, sucesso e erro.
+- **Workforce**: seleciona automaticamente o especialista recém-criado a partir de modelo e exibe orientação clara quando não há especialistas criados.
+- **OpenHands local e ferramentas OpenFilm**: `src/lib/catalog.ts` alinha o padrão do OpenHands ao container Docker local (`http://openhands:8000`) e expõe `load_skill` e `openfilm_*` no catálogo de ferramentas atribuíveis a agentes.
+- **FinOps (`/custos`)**: migrado de cartões claros (`bg-white`) para os tokens escuros do HUD Kayla (`hud-panel`, `text-foreground`, `border-border`).
+
 ## [1.15.1] — 2026-12-03
 
 ### Hotfix — Defaults de produção no `docker-compose.yml` (`CNC_APP_PROD_01`)

@@ -109,7 +109,12 @@ export const AGENT_INTEGRATIONS = [
   { id: "odysseus", name: "Odysseus", kind: "http", command: "http://localhost:8000/v1" },
   { id: "openwebui", name: "OpenWebUI", kind: "http", command: "http://localhost:3000/api" },
   { id: "context7", name: "Context7 (MCP)", kind: "mcp", command: "http://127.0.0.1:8000/mcp" },
-  { id: "openhands", name: "OpenHands", kind: "http", command: "http://127.0.0.1:8085" },
+  {
+    id: "openhands",
+    name: "OpenHands (Docker local)",
+    kind: "http",
+    command: "http://openhands:8000",
+  },
   { id: "headroom", name: "Headroom (proxy)", kind: "http", command: "http://127.0.0.1:8787/v1" },
   { id: "crawl4ai", name: "crawl4ai", kind: "http", command: "http://192.168.2.29:11235" },
   // AgentMail (server/agentmail.js): e-mail API-first para agentes — webhook message.received
@@ -195,6 +200,11 @@ export const TOOLS = [
   "moneyprinter_status",
   "moneyprinter_download",
   "moneyprinter_preview",
+  "load_skill",
+  "openfilm_create_project",
+  "openfilm_list_projects",
+  "openfilm_get_exports",
+  "openfilm_render",
 ] as const;
 
 export const TEMPLATES = [

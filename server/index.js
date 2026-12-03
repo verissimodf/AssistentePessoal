@@ -481,7 +481,17 @@ async function readLimitedForm(req, url, max) {
     throw new AuthError(400, "invalid_form");
   }
 }
-const EXTRA_ORIGINS = (process.env.JARVIS_ALLOWED_ORIGINS || "").split(",").filter(Boolean);
+const normalizeOrigin = (s) =>
+  typeof s === "string"
+    ? s
+        .trim()
+        .replace(/^["']|["']$/g, "")
+        .replace(/\/+$/, "")
+    : "";
+const EXTRA_ORIGINS = (process.env.JARVIS_ALLOWED_ORIGINS || "")
+  .split(",")
+  .map(normalizeOrigin)
+  .filter(Boolean);
 // Preview hosts (Lovable) are a development convenience: any tenant of that origin could
 // reach a local service. In production they are refused unless explicitly opted in.
 const ALLOW_PREVIEW_ORIGINS =
@@ -490,11 +500,15 @@ const ALLOW_PREVIEW_ORIGINS =
 export const originTrusted = (
   o,
   { allowPreview = ALLOW_PREVIEW_ORIGINS, extra = EXTRA_ORIGINS } = {},
-) =>
-  !o ||
-  /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o) ||
-  (allowPreview && /^https:\/\/[a-z0-9-]+\.(lovable\.app|lovableproject\.com)$/.test(o)) ||
-  extra.includes(o);
+) => {
+  const norm = normalizeOrigin(o);
+  return (
+    !norm ||
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(norm) ||
+    (allowPreview && /^https:\/\/[a-z0-9-]+\.(lovable\.app|lovableproject\.com)$/.test(norm)) ||
+    extra.includes(norm)
+  );
+};
 const trusted = (o) => originTrusted(o);
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
