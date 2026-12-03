@@ -96,7 +96,9 @@ test("paleta maliciosa: </style> injection em cor é recusado", async () => {
 test("título malicioso: </style> e <script> no título são escapados na cena", async () => {
   const hostile = {
     ...roteiroOk,
-    segments: [{ title: "</style><script>alert(1)</script><img src=x onerror=alert(2)>", text: "x" }],
+    segments: [
+      { title: "</style><script>alert(1)</script><img src=x onerror=alert(2)>", text: "x" },
+    ],
   };
   await gen(hostile);
   const scene = readFileSync(join(out, "scenes/seg-01.html"), "utf8");

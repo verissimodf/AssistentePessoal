@@ -1,19 +1,24 @@
-// Phase 4 — Cloudflare/Mailflare transport adapter for J.A.R.V.I.S.
+// Phase 4 — Cloudflare/Mailflare transport adapter for Kayla.
 //
-// Implements the standard Jarvis transport contract (list/read/search/send/verify)
+// Implements the standard mail transport contract (list/read/search/send/verify)
 // backed by a Cloudflare Worker deployment of Mailflare (https://github.com/hieunc229/mailflare)
-// and Cloudflare Email Routing / Email Sending for the laytechc.com.br domain.
+// and Cloudflare Email Routing / Email Sending.
 //
 // Safety properties:
 //  - Provider HTTP client (`fetchClient`) is injectable so contract tests run 100% offline;
 //  - Credentials (Bearer token / CF_TOKEN / API key) are never logged, echoed or leaked in error messages;
 //  - Fail-closed: invalid or missing endpoints throw clean classified errors (EAUTH, ENOTFOUND, etc.);
-//  - Default address: contato@laytechc.com.br.
+//  - Portable defaults: configured via MAILFLARE_URL / JARVIS_MAILFLARE_URL and MAIL_FROM / JARVIS_MAIL_FROM.
 
-export const DEFAULT_MAILFLARE_URL = "https://mailflare.laytech-ia.workers.dev";
-export const DEFAULT_MAIL_FROM = "contato@laytech.com.br";
+export const DEFAULT_MAILFLARE_URL =
+  process.env.MAILFLARE_URL || process.env.JARVIS_MAILFLARE_URL || "";
+export const DEFAULT_MAIL_FROM =
+  process.env.MAIL_FROM || process.env.JARVIS_MAIL_FROM || "noreply@kayla.local";
 
-const sanitizeUrl = (url) => String(url || "").trim().replace(/\/+$/, "");
+const sanitizeUrl = (url) =>
+  String(url || "")
+    .trim()
+    .replace(/\/+$/, "");
 
 /** Normalise message from Mailflare API schema to Jarvis core envelope metadata. */
 export function mailflareRowToMeta(row = {}) {
@@ -21,7 +26,9 @@ export function mailflareRowToMeta(row = {}) {
     row.from ||
     row.fromAddr ||
     row.sender ||
-    (row.fromName ? `${row.fromName} <${row.fromAddress || row.fromAddr || ""}>` : row.fromAddress) ||
+    (row.fromName
+      ? `${row.fromName} <${row.fromAddress || row.fromAddr || ""}>`
+      : row.fromAddress) ||
     "";
   const date = row.createdAt || row.date || row.receivedAt;
   return {
@@ -46,6 +53,7 @@ export function createCloudflareMailTransport({
     const url = sanitizeUrl(
       account?.workerUrl ||
         account?.url ||
+        process.env.MAILFLARE_URL ||
         process.env.JARVIS_MAILFLARE_URL ||
         defaultUrl,
     );
@@ -58,15 +66,15 @@ export function createCloudflareMailTransport({
       account?.apiKey ||
       account?.token ||
       account?.appPassword ||
+      process.env.MAILFLARE_API_KEY ||
       process.env.JARVIS_MAILFLARE_API_KEY ||
       process.env.CF_TOKEN ||
       defaultToken;
     const from =
-      account?.user ||
-      process.env.JARVIS_MAIL_FROM ||
-      defaultFrom;
+      account?.user || process.env.MAIL_FROM || process.env.JARVIS_MAIL_FROM || defaultFrom;
     const mailboxId =
       account?.mailboxId ||
+      process.env.MAILFLARE_MAILBOX_ID ||
       process.env.JARVIS_MAILFLARE_MAILBOX_ID ||
       defaultMailboxId ||
       cachedMailboxId ||
@@ -143,7 +151,11 @@ export function createCloudflareMailTransport({
         account,
         `/api/v1/messages?limit=${encodeURIComponent(safeLimit)}&offset=${encodeURIComponent(safeOffset)}`,
       );
-      const rawList = Array.isArray(data?.messages) ? data.messages : Array.isArray(data) ? data : [];
+      const rawList = Array.isArray(data?.messages)
+        ? data.messages
+        : Array.isArray(data)
+          ? data
+          : [];
       const discoveredMbx = rawList.find((r) => r?.mailboxId)?.mailboxId;
       if (discoveredMbx && !cachedMailboxId) cachedMailboxId = String(discoveredMbx);
       const messages = rawList.map(mailflareRowToMeta);
@@ -188,7 +200,11 @@ export function createCloudflareMailTransport({
 
       const path = `/api/v1/messages?q=${q}&limit=${encodeURIComponent(safeLimit)}&offset=${encodeURIComponent(safeOffset)}`;
       const data = await callApi(account, path);
-      const rawList = Array.isArray(data?.messages) ? data.messages : Array.isArray(data) ? data : [];
+      const rawList = Array.isArray(data?.messages)
+        ? data.messages
+        : Array.isArray(data)
+          ? data
+          : [];
       const discoveredMbx = rawList.find((r) => r?.mailboxId)?.mailboxId;
       if (discoveredMbx && !cachedMailboxId) cachedMailboxId = String(discoveredMbx);
       const messages = rawList.map(mailflareRowToMeta);
@@ -238,7 +254,7 @@ export function createCloudflareMailTransport({
 }
 
 export function cloudflareTransportFromEnv(env = process.env) {
-  if (env.JARVIS_MAIL_TRANSPORT === "cloudflare" || env.JARVIS_MAILFLARE_URL) {
+  if (env.JARVIS_MAIL_TRANSPORT === "cloudflare" || env.MAILFLARE_URL || env.JARVIS_MAILFLARE_URL) {
     return createCloudflareMailTransport();
   }
   return null;

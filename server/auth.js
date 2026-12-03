@@ -99,6 +99,8 @@ export const TOOL_SCOPES = {
   send_email: "comms:send",
   read_email: "comms:read",
   read_calendar: "comms:read",
+  create_calendar_event: "integrations:write",
+  check_availability: "comms:read",
   document_search: "documents:read",
   // Declared in TOOL_DEFS and dispatched by callTool; without a scope here they were
   // unreachable ("Ferramenta desconhecida"). Network fetchers → "web"; delegation → "host:run".
@@ -202,6 +204,11 @@ export const TOOL_SCOPES = {
   money_dispatch_command: "media:generate",
   money_get_status: "media:read",
   money_list_artifacts: "media:read",
+  // OpenFilm: composição de vídeo em sandbox efêmero
+  openfilm_create_project: "media:generate",
+  openfilm_render: "media:generate",
+  openfilm_list_projects: "media:read",
+  openfilm_get_exports: "media:read",
 };
 
 /** Loopback sources (all local processes look identical here). */

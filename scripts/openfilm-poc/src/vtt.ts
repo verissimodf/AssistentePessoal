@@ -64,10 +64,7 @@ export function cueBody(cue: Cue): { text: string; usedWordTags: boolean } {
 }
 
 /** Serializa cues em WebVTT válido. `hasMeasuredAlignment=false` => nunca há tags por palavra. */
-export function toWebVTT(
-  cues: Cue[],
-  opts: { hasMeasuredAlignment?: boolean } = {},
-): string {
+export function toWebVTT(cues: Cue[], opts: { hasMeasuredAlignment?: boolean } = {}): string {
   const lines = ["WEBVTT", ""];
   if (!opts.hasMeasuredAlignment && cues.length) lines.push(NOTE_ESTIMATED, "");
   cues.forEach((cue, i) => {
@@ -99,8 +96,7 @@ export function parseVtt(vtt: string): { cues: ParsedCue[]; notes: string[]; err
     errors.push("cabecalho WEBVTT ausente");
     return { cues, notes, errors };
   }
-  const timeRe =
-    /^(\d{2,}):(\d{2}):(\d{2})\.(\d{3})\s*-->\s*(\d{2,}):(\d{2}):(\d{2})\.(\d{3})\s*$/;
+  const timeRe = /^(\d{2,}):(\d{2}):(\d{2})\.(\d{3})\s*-->\s*(\d{2,}):(\d{2}):(\d{2})\.(\d{3})\s*$/;
   const toSec = (h: string, m: string, s: string, ms: string) =>
     Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(ms) / 1000;
   let i = 1;
@@ -109,7 +105,10 @@ export function parseVtt(vtt: string): { cues: ParsedCue[]; notes: string[]; err
     if (line.startsWith("NOTE")) {
       let j = i + 1;
       const noteLines: string[] = [];
-      while (j < lines.length && lines[j].trim() !== "") noteLines.push(lines[j]), j++;
+      while (j < lines.length && lines[j].trim() !== "") {
+        noteLines.push(lines[j]);
+        j++;
+      }
       notes.push(noteLines.join(" ").trim());
       i = j + 1;
       continue;
@@ -129,7 +128,10 @@ export function parseVtt(vtt: string): { cues: ParsedCue[]; notes: string[]; err
     if (endSec <= startSec) errors.push(`cue ${cues.length + 1}: end <= start`);
     const body: string[] = [];
     i++;
-    while (i < lines.length && lines[i].trim() !== "") body.push(lines[i]!), i++;
+    while (i < lines.length && lines[i].trim() !== "") {
+      body.push(lines[i]!);
+      i++;
+    }
     cues.push({ startSec, endSec, text: body.join(" ") });
     i++;
   }

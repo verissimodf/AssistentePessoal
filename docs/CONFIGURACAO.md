@@ -1,6 +1,6 @@
 # Configuração
 
-Atualizado para **1.9.3** (esquema de origem 19). A configuração de aplicação é feita no painel e persistida
+Atualizado para **v1.15+ / Modernização Kayla** (runtime **Node 26**, esquema SQLite **v44**). A configuração de aplicação é feita no painel e persistida
 cifrada em `data/jarvis.db`; variáveis de ambiente cobrem infraestrutura e segurança.
 
 ## Proveniência dos valores
@@ -26,8 +26,13 @@ definida/não definida, sem valor. O servidor nunca devolve chaves, tokens ou se
 | `JARVIS_ALLOWED_ORIGINS`                        | origens permitidas, separadas por vírgula                                          |
 | `JARVIS_COOKIE_SECURE`                          | `1` para cookie `Secure` em HTTPS; se não definido, detecta `x-forwarded-proto=https` automaticamente |
 | `JARVIS_ALLOW_INSECURE_SIDECAR`                 | `1` permite enviar chaves de API para `http://` não-loopback (padrão: bloqueado)  |
-| `JARVIS_RATE_LIMIT_DEFAULT` / `_LLM`            | teto de requisições/minuto por credencial (padrão 600 e 120; `0` desliga a classe) |
+| `JARVIS_RATE_LIMIT_DEFAULT` / `_LLM` / `_PUBLIC`| teto de requisições/minuto por credencial/IP (padrão 600, 120 e 60)                |
 | `JARVIS_MAX_UPLOAD` / `JARVIS_MAX_DOCUMENT`     | limites de upload/documento                                                        |
+| `STIRLING_PDF_URL` / `VITE_STIRLING_PDF_URL`    | URL opcional do Stirling-PDF para ponte OCR automática de PDFs sem camada de texto |
+| `JARVIS_SEARXNG_URL` / `JARVIS_CRAWL4AI_URL`    | motores reais de Deep Research e coleta web verificados por `/api/research/engines/health` |
+| `MONTAGE_WORKER_URL` / `MEDIA_WORKER_URL`       | workers externos opcionais para render OpenMontage e OpenFilm (fail-closed se ausentes) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`                   | habilita OpenTelemetry OTLP somente quando explicitamente definido                 |
+| `JARVIS_MAILFLARE_URL` / `JARVIS_MAILFLARE_FROM`| configuração portátil do adaptador Mailflare (sem defaults hardcoded)              |
 | `JARVIS_MASTER_KEY`                             | chave mestra alternativa ao `data/master.key`                                      |
 | `JARVIS_SERVICE_TOKEN`                          | token de serviço para MCP/scripts (criado no painel)                               |
 | `JARVIS_GLOBAL_SKILLS_DIR`                      | hub de skills (padrão `$HOME/.agent-skills`)                                       |

@@ -29,6 +29,7 @@ import { searchDocuments } from "./documents.js";
 import { assignNew, owns, tx } from "./ownership.js";
 import { visibleMemorySql } from "./memory-retention.js";
 import { sendMessage, readCalendar, describeSend, sendFingerprint } from "./comms.js";
+import { listAllEvents, createCalendarEvent, checkAvailability } from "./calendar.js";
 import { safeFetch, assertPublicHost } from "./urlpolicy.js";
 import {
   createCrawl,
@@ -123,6 +124,25 @@ export const TOOL_DEFS = {
     params: { account: "string" },
   },
   read_calendar: { description: "List upcoming calendar events.", params: {} },
+  create_calendar_event: {
+    description:
+      "Create a calendar event in the user's agenda (cal_events) with automatic overlap conflict detection.",
+    params: {
+      title: "string",
+      starts_at_utc: "string",
+      ends_at_utc: "string",
+      timezone: "string",
+    },
+  },
+  check_availability: {
+    description:
+      "Check user's calendar availability between two ISO timestamps, returning busy slots and free windows.",
+    params: {
+      from: "string",
+      to: "string",
+      durationMinutes: "number",
+    },
+  },
   context7_docs: {
     description: "Fetch up-to-date library/framework documentation from Context7 (context7-mcp).",
     params: { library: "string", topic: "string" },
@@ -435,15 +455,6 @@ export const TOOL_DEFS = {
     params: { id: "string" },
   },
 };
-// OpenFilm: mapeamento tool→escopo. Registrado aqui (e não em auth.js) porque esta tarefa
-// delimita os arquivos editáveis; o choke point de callTool continua lendo TOOL_SCOPES[name]
-// normalmente (e tests/tool-scope-consistency exige uma entrada por tool definida).
-Object.assign(TOOL_SCOPES, {
-  openfilm_create_project: "media:generate",
-  openfilm_render: "media:generate",
-  openfilm_list_projects: "media:read",
-  openfilm_get_exports: "media:read",
-});
 // Alias exposed in the panel
 TOOL_DEFS.read_calendar.params = {};
 
@@ -1288,10 +1299,37 @@ export async function recall(query, limit = 6, ownerId) {
     const { embedding: _e, ...rest } = r;
     return { ...rest, score };
   });
-  return scored
+  const direct = scored
     .filter((r) => r.score > 0.2)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
+  // 1-hop GraphRAG expansion: surface owner memories linked via shared entities
+  if (direct.length < limit) {
+    try {
+      const { expandGraphContext } = await import("./knowledge-graph.js");
+      const graph = expandGraphContext(ownerId, {
+        query,
+        memoryIds: direct.map((m) => String(m.id)),
+        limit: limit - direct.length,
+      });
+      const seen = new Set(direct.map((m) => String(m.id)));
+      for (const gm of graph.relatedMemories || []) {
+        if (seen.has(String(gm.id)) || direct.length >= limit) continue;
+        seen.add(String(gm.id));
+        direct.push({
+          id: gm.id,
+          content: gm.content,
+          tags: gm.tags || "",
+          created_at: null,
+          score: 0.45,
+          via_graph: { relation: gm.relation, entity: gm.via_entity },
+        });
+      }
+    } catch {
+      /* graph expansion is strictly additive */
+    }
+  }
+  return direct;
 }
 
 /**
@@ -1775,8 +1813,55 @@ export async function callTool(name, input, ctx) {
       ctx.pending.push({ id, command: summary });
       return "Nada foi enviado. Envio enfileirado para aprovação do usuário no painel.";
     }
-    case "read_calendar":
-      return readCalendar(adminId);
+    case "read_calendar": {
+      if (!adminId) return "Agenda não configurada.";
+      const days = Math.min(Math.max(Number(input?.days) || 7, 1), 60);
+      const fromMs = Date.now() - 3600_000;
+      const toMs = Date.now() + days * 864e5;
+      const calEvents = listAllEvents(adminId, { limit: 200 }).filter((ev) => {
+        const t = Date.parse(ev.starts_at_utc);
+        return Number.isFinite(t) && t >= fromMs && t <= toMs;
+      });
+      if (calEvents.length > 0) {
+        return calEvents
+          .slice(0, 30)
+          .map((ev) => {
+            const start = new Date(ev.starts_at_utc).toLocaleString("pt-BR");
+            const end = ev.ends_at_utc
+              ? ` — ${new Date(ev.ends_at_utc).toLocaleString("pt-BR")}`
+              : "";
+            return `- ${start}${end}: ${ev.title}`;
+          })
+          .join("\n");
+      }
+      const legacy = getSettings(adminId).comms?.calendar;
+      if (legacy?.enabled && legacy.icsUrl) {
+        return readCalendar(adminId, days);
+      }
+      return "Sem eventos próximos.";
+    }
+    case "create_calendar_event": {
+      if (!adminId) return "Agenda não configurada.";
+      const title = String(input?.title || "").trim();
+      if (!title) return "Título do evento é obrigatório.";
+      const ev = createCalendarEvent(adminId, {
+        accountId: input?.accountId || input?.account_id || undefined,
+        title,
+        starts_at_utc: input?.starts_at_utc || input?.start || undefined,
+        ends_at_utc: input?.ends_at_utc || input?.end || undefined,
+        timezone: input?.timezone || "UTC",
+      });
+      return JSON.stringify(ev);
+    }
+    case "check_availability": {
+      if (!adminId) return "Agenda não configurada.";
+      const avail = checkAvailability(adminId, {
+        from: input?.from || undefined,
+        to: input?.to || undefined,
+        durationMinutes: input?.durationMinutes ?? input?.duration_minutes ?? 30,
+      });
+      return JSON.stringify(avail);
+    }
     case "document_search": {
       const r = await searchDocuments(adminId, input.query);
       // Evidência estruturada para meta.citations (trecho preservado no momento da resposta —

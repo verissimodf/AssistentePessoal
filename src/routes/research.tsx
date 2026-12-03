@@ -1,6 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { FileText, Globe, Library, Plus, Telescope, ExternalLink, Trash2, Copy, Download } from "lucide-react";
+import {
+  FileText,
+  Globe,
+  Library,
+  Plus,
+  Telescope,
+  ExternalLink,
+  Trash2,
+  Copy,
+  Download,
+} from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -12,11 +22,16 @@ import {
   deepenResearch,
   executeResearch,
   getResearch,
+  getResearchEnginesHealth,
   getResearchReport,
+  listKhNotebooks,
   listResearch,
   planResearch,
+  promoteResearchToNotebook,
   deleteResearch,
   ping,
+  type KhNotebook,
+  type ResearchEnginesHealth,
   type ResearchEvidence,
   type ResearchListItem,
   type ResearchProject,
@@ -97,6 +112,26 @@ export function ResearchPage() {
   const [detail, setDetail] = useState<ResearchProject | null>(null);
   const [deepenQ, setDeepenQ] = useState("");
   const [report, setReport] = useState<ResearchReport | null>(null);
+  const [engines, setEngines] = useState<ResearchEnginesHealth | null>(null);
+  const [notebooks, setNotebooks] = useState<KhNotebook[]>([]);
+  const [promoting, setPromoting] = useState(false);
+
+  useEffect(() => {
+    if (typeof getResearchEnginesHealth === "function") {
+      void Promise.resolve(getResearchEnginesHealth())
+        .then((h) => {
+          if (h) setEngines(h);
+        })
+        .catch(() => {});
+    }
+    if (typeof listKhNotebooks === "function") {
+      void Promise.resolve(listKhNotebooks(""))
+        .then((nbs) => {
+          if (nbs) setNotebooks(nbs);
+        })
+        .catch(() => {});
+    }
+  }, []);
 
   const statusLabels: Record<string, string> = Object.fromEntries(
     Object.entries(STATUS_KEYS).map(([k, key]) => [k, t(key)]),
@@ -204,7 +239,8 @@ export function ResearchPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("Deseja realmente excluir esta pesquisa e todos os seus artefatos?")) return;
+    if (!window.confirm("Deseja realmente excluir esta pesquisa e todos os seus artefatos?"))
+      return;
     try {
       await deleteResearch(id);
       toast.success("Pesquisa excluída com sucesso!");
@@ -242,38 +278,62 @@ export function ResearchPage() {
   const evBadge = (e: ResearchEvidence) => evidenceTypeBadge(e.type, evLabels);
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("rs_title")} sub={t("rs_sub")} />
 
-      {/* Motores Integrados Bar */}
+      {/* Motores Integrados Bar (saúde real via API) */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-3.5 backdrop-blur-sm">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <Globe className="h-4 w-4 text-primary" />
-            <span className="text-xs font-semibold text-foreground">Odysseus-SearXNG</span>
-            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
-              Porta 7080 Ativa
+            <span className="text-xs font-semibold text-foreground">SearXNG</span>
+            <Badge
+              variant="outline"
+              className={
+                engines?.searxng.ok
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
+                  : "border-muted-foreground/30 bg-muted/40 text-muted-foreground text-[10px]"
+              }
+            >
+              {engines?.searxng.ok
+                ? "Online"
+                : engines?.searxng.configured
+                  ? "Offline"
+                  : "Não configurado"}
             </Badge>
           </div>
           <span className="text-muted-foreground/40 hidden sm:inline">•</span>
           <div className="flex items-center gap-2">
             <Telescope className="h-4 w-4 text-primary" />
-            <span className="text-xs font-semibold text-foreground">Crawl4AI Engine</span>
-            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
-              Porta 11235 Ativa
+            <span className="text-xs font-semibold text-foreground">Crawl4AI</span>
+            <Badge
+              variant="outline"
+              className={
+                engines?.crawl4ai.ok
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
+                  : "border-muted-foreground/30 bg-muted/40 text-muted-foreground text-[10px]"
+              }
+            >
+              {engines?.crawl4ai.ok
+                ? "Online"
+                : engines?.crawl4ai.configured
+                  ? "Offline"
+                  : "Não configurado"}
             </Badge>
           </div>
         </div>
 
-        <a
-          href="https://odysseus.laytech.com.br"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-7 items-center rounded border border-primary/30 bg-primary/10 px-2.5 text-[11px] font-medium text-primary hover:bg-primary/20"
-        >
-          <ExternalLink className="mr-1 h-3 w-3" />
-          Abrir Odysseus / SearXNG
-        </a>
+        {engines?.searxng.url && safeHref(engines.searxng.url) && (
+          <a
+            href={safeHref(engines.searxng.url)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-7 items-center rounded border border-primary/30 bg-primary/10 px-2.5 text-[11px] font-medium text-primary hover:bg-primary/20"
+          >
+            <ExternalLink className="mr-1 h-3 w-3" />
+            Abrir SearXNG
+          </a>
+        )}
       </div>
 
       {openId && detail ? (
@@ -506,6 +566,35 @@ export function ResearchPage() {
                       <Download className="mr-1.5 h-3.5 w-3.5" />
                       Baixar (.md)
                     </Button>
+                    {notebooks[0] && (
+                      <Button
+                        size="sm"
+                        variant="default"
+                        disabled={promoting}
+                        onClick={async () => {
+                          const targetNb = notebooks[0];
+                          if (!targetNb) return;
+                          setPromoting(true);
+                          try {
+                            const res = await promoteResearchToNotebook(detail.id, targetNb.id);
+                            if (res?.ok) {
+                              toast.success(
+                                `Relatório promovido para o notebook "${targetNb.name}"!`,
+                              );
+                            } else {
+                              toast.error("Não foi possível promover a pesquisa.");
+                            }
+                          } catch {
+                            toast.error("Erro ao promover pesquisa para o Knowledge Hub.");
+                          } finally {
+                            setPromoting(false);
+                          }
+                        }}
+                      >
+                        <Library className="mr-1.5 h-3.5 w-3.5" />
+                        {promoting ? "Promovendo..." : "Promover para Conhecimento"}
+                      </Button>
+                    )}
                   </>
                 )}
               </div>

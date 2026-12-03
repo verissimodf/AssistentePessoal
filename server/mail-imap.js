@@ -40,17 +40,226 @@ export function envelopeToMeta(uid, envelope = {}, flags) {
   };
 }
 
+const MAX_MIME_DEPTH = 10;
+
+function normalizeCharset(cs) {
+  const c = String(cs || "utf-8")
+    .trim()
+    .toLowerCase()
+    .replace(/^["']|["']$/g, "");
+  if (!c || c === "utf8" || c === "utf-8" || c === "us-ascii" || c === "ascii") return "utf-8";
+  if (c === "latin1" || c === "latin-1" || c === "iso-8859-1" || c === "iso8859-1")
+    return "iso-8859-1";
+  if (c === "cp1252" || c === "windows-1252" || c === "win-1252") return "windows-1252";
+  return c;
+}
+
+function decodeCharset(bytes, charset = "utf-8") {
+  const norm = normalizeCharset(charset);
+  try {
+    return new TextDecoder(norm, { fatal: false }).decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  }
+}
+
+function decodeQuotedPrintable(input) {
+  const unfolded = String(input || "").replace(/=\r?\n/g, "");
+  const out = [];
+  for (let i = 0; i < unfolded.length; i++) {
+    if (
+      unfolded[i] === "=" &&
+      i + 2 < unfolded.length &&
+      /^[0-9A-Fa-f]{2}$/.test(unfolded.slice(i + 1, i + 3))
+    ) {
+      out.push(parseInt(unfolded.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      out.push(unfolded.charCodeAt(i) & 0xff);
+    }
+  }
+  return Uint8Array.from(out);
+}
+
+function decodeTransferEncoding(body, encoding = "7bit", isLatin1Binary = false) {
+  const enc = String(encoding || "7bit")
+    .trim()
+    .toLowerCase();
+  if (enc === "base64") {
+    const cleaned = String(body || "").replace(/\s+/g, "");
+    return Buffer.from(cleaned, "base64");
+  }
+  if (enc === "quoted-printable") {
+    return decodeQuotedPrintable(body);
+  }
+  return Buffer.from(String(body || ""), isLatin1Binary ? "latin1" : "utf8");
+}
+
+/** Decode RFC 2047 encoded-word header values (=?charset?Q|B?...?=). */
+export function decodeRfc2047(value) {
+  if (!value || !String(value).includes("=?")) return String(value ?? "");
+  // Collapse whitespace strictly between adjacent encoded words per RFC 2047 §6.2
+  const joined = String(value).replace(/\?=\s+=\?/g, "?==?");
+  return joined.replace(/=\?([^?]+)\?([QqBb])\?([^?]*)\?=/g, (_m, charset, enc, text) => {
+    try {
+      const bytes =
+        enc.toUpperCase() === "B"
+          ? Buffer.from(text, "base64")
+          : decodeQuotedPrintable(text.replace(/_/g, " "));
+      return decodeCharset(bytes, charset);
+    } catch {
+      return text;
+    }
+  });
+}
+
+function parseHeaders(headerBlock) {
+  const unfolded = String(headerBlock || "").replace(/\r?\n[ \t]+/g, " ");
+  const headers = {};
+  for (const line of unfolded.split(/\r?\n/)) {
+    const colon = line.indexOf(":");
+    if (colon <= 0) continue;
+    const key = line.slice(0, colon).trim().toLowerCase();
+    const val = decodeRfc2047(line.slice(colon + 1).trim());
+    headers[key] = headers[key] ? `${headers[key]}, ${val}` : val;
+  }
+  return headers;
+}
+
+function parseContentType(headerValue) {
+  if (!headerValue) return { mime: "text/plain", params: {} };
+  const parts = String(headerValue).split(";");
+  const mime = (parts[0] || "text/plain").trim().toLowerCase();
+  const params = {};
+  for (let i = 1; i < parts.length; i++) {
+    const eq = parts[i].indexOf("=");
+    if (eq <= 0) continue;
+    const k = parts[i].slice(0, eq).trim().toLowerCase();
+    let v = parts[i].slice(eq + 1).trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      v = v.slice(1, -1);
+    }
+    params[k] = v;
+  }
+  return { mime, params };
+}
+
+function stripHtmlForText(html) {
+  return String(html || "")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6])\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function splitMultipart(body, boundary) {
+  const delim = `--${boundary}`;
+  const rawParts = [];
+  const lines = String(body || "").split(/\r?\n/);
+  let current = null;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === `${delim}--`) {
+      if (current !== null) rawParts.push(current.join("\r\n"));
+      break;
+    }
+    if (trimmed === delim) {
+      if (current !== null) rawParts.push(current.join("\r\n"));
+      current = [];
+      continue;
+    }
+    if (current !== null) current.push(line);
+  }
+  return rawParts;
+}
+
+function parseMimeEntity(rawStr, isLatin1Binary, depth = 0) {
+  if (depth > MAX_MIME_DEPTH) return { headers: {}, text: "", html: "", parts: [] };
+  const split = rawStr.search(/\r?\n\r?\n/);
+  if (split === -1) {
+    return { headers: {}, text: rawStr, html: "", parts: [] };
+  }
+  const headerBlock = rawStr.slice(0, split);
+  const body = rawStr.slice(split).replace(/^\r?\n\r?\n/, "");
+  const headers = parseHeaders(headerBlock);
+  const { mime, params } = parseContentType(headers["content-type"]);
+  const cte = headers["content-transfer-encoding"] || "7bit";
+  const disp = String(headers["content-disposition"] || "").toLowerCase();
+
+  if (mime.startsWith("multipart/") && params.boundary) {
+    const rawParts = splitMultipart(body, params.boundary);
+    const parsedParts = rawParts.map((p) => parseMimeEntity(p, isLatin1Binary, depth + 1));
+    const texts = parsedParts.map((p) => p.text).filter(Boolean);
+    const htmls = parsedParts.map((p) => p.html).filter(Boolean);
+    if (mime === "multipart/alternative") {
+      return {
+        headers,
+        text: texts[0] || "",
+        html: htmls[0] || "",
+        parts: parsedParts,
+      };
+    }
+    return {
+      headers,
+      text: texts.join("\n\n"),
+      html: htmls.join("\n"),
+      parts: parsedParts,
+    };
+  }
+
+  if (disp.startsWith("attachment")) {
+    return { headers, text: "", html: "", parts: [] };
+  }
+
+  if (mime === "text/html") {
+    const bytes = decodeTransferEncoding(body, cte, isLatin1Binary);
+    const html = decodeCharset(bytes, params.charset || "utf-8");
+    return { headers, text: "", html, parts: [] };
+  }
+
+  if (mime.startsWith("text/")) {
+    const bytes = decodeTransferEncoding(body, cte, isLatin1Binary);
+    const text = decodeCharset(bytes, params.charset || "utf-8");
+    return { headers, text, html: "", parts: [] };
+  }
+
+  return { headers, text: "", html: "", parts: [] };
+}
+
 /**
- * Best-effort plain extraction from a raw RFC822 source: drop the header block. The core then
- * sanitises whatever remains (HTML or text), so no markup can reach the client. Full MIME part
- * selection/decoding is a refinement that needs the real server to validate.
+ * Genuine RFC 2045/2046 MIME parser: handles multipart/alternative, multipart/mixed,
+ * multipart/related, nested multiparts, base64, quoted-printable, and charset decoding.
+ */
+export function parseMimeMessage(source) {
+  if (!source) return { headers: {}, text: "", html: "", body: "", parts: [] };
+  const isBuf = Buffer.isBuffer(source);
+  const raw = isBuf ? source.toString("latin1") : String(source);
+  const parsed = parseMimeEntity(raw, isBuf, 0);
+  const body = parsed.text || (parsed.html ? stripHtmlForText(parsed.html) : "");
+  return { ...parsed, body };
+}
+
+/**
+ * Extract clean decoded text body from a raw RFC822/MIME message.
+ * Prefers text/plain in multipart/alternative, falling back to stripped text/html.
  */
 export function rawToBody(source) {
   if (!source) return "";
-  const raw = Buffer.isBuffer(source) ? source.toString("utf8") : String(source);
-  const split = raw.search(/\r?\n\r?\n/);
-  if (split === -1) return raw;
-  return raw.slice(split).replace(/^\r?\n\r?\n/, "");
+  const isBuf = Buffer.isBuffer(source);
+  const raw = isBuf ? source.toString("latin1") : String(source);
+  if (raw.search(/\r?\n\r?\n/) === -1) {
+    return isBuf ? source.toString("utf8") : raw;
+  }
+  return parseMimeMessage(source).body;
 }
 
 /** TLS hardening shared by IMAP and SMTP: verify the certificate chain, never silently downgrade. */

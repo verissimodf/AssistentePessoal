@@ -5,6 +5,7 @@
 //  - a revocable, scoped service token (Authorization: Bearer jst_…) for MCP/scripts.
 // CORS/Origin checks are kept as defense in depth, never as authentication.
 import { initTelemetry, shutdownTelemetry } from "./telemetry.js";
+import { registerKnowledgeGraphRoutes } from "./routes/knowledge-graph.js";
 import { createServer } from "node:http";
 import { Readable, Transform } from "node:stream";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
@@ -372,6 +373,7 @@ import {
   listConflicts,
   listAllEvents,
   createCalendarEvent,
+  checkAvailability,
   listAllConflicts,
   exportIcs,
 } from "./calendar.js";
@@ -1874,15 +1876,36 @@ route("POST", "/api/chat/stream", "chat", async ({ body, principal, req, res }) 
       async (args) => {
         const reflex = await evaluateReflex(me(principal), String(body.message || ""));
         if (reflex) write({ type: "reflex", reflex });
-        const progressCb = (e) =>
+        const progressCb = (e) => {
+          if (e.type === "tool_start") {
+            write({ type: "tool_start", tool: e.tool, args: e.args ?? {} });
+            return;
+          }
+          if (e.type === "tool_end") {
+            write({
+              type: "tool_end",
+              tool: e.tool,
+              args: e.args ?? {},
+              durationMs: e.durationMs ?? 0,
+              ok: Boolean(e.ok),
+            });
+            return;
+          }
           write({ type: "progress", step: e.step, tool: e.type === "tool" ? e.name : undefined });
+        };
+        const deltaCb = (text) => {
+          if (typeof text === "string" && text.length > 0) {
+            write({ type: "delta", text });
+          }
+        };
         const r = body?.options?.conselho
-          ? await runConselho({ ...args, principal, onProgress: progressCb })
+          ? await runConselho({ ...args, principal, onProgress: progressCb, onDelta: deltaCb })
           : await runAgent({
               ...args,
               autonomy: "confirm",
               principal,
               onProgress: progressCb,
+              onDelta: deltaCb,
             });
         return reflex ? { ...r, reflex } : r;
       },
@@ -2601,6 +2624,9 @@ route("POST", "/api/kh/ask", "kh:read", async ({ body, principal }) => {
   }
 });
 
+// ---------- Knowledge Graph & Relationship Matrix (Fase 2/3 — modular router) ----------
+registerKnowledgeGraphRoutes(route, { me, AuthError });
+
 // ---------- Workflow Studio (evolução Fase 3, docs/evolution/phase-3) ----------
 const wfError = (e) => {
   const msg = String(e?.message || "wf_error");
@@ -3217,11 +3243,16 @@ route("POST", "/api/if/integrations/:id/disable", "integrations:write", ({ param
   if (out.error) notFound();
   return out;
 });
-route("POST", "/api/if/integrations/:id/test", "integrations:write", ({ params, principal }) => {
-  const out = checkIntegration(me(principal), params.id);
-  if (out.error) notFound();
-  return out;
-});
+route(
+  "POST",
+  "/api/if/integrations/:id/test",
+  "integrations:write",
+  async ({ params, principal }) => {
+    const out = await checkIntegration(me(principal), params.id);
+    if (out.error) notFound();
+    return out;
+  },
+);
 // Produtor: o segredo volta UMA vez na criação; depois NUNCA (§13).
 route(
   "POST",
@@ -3323,6 +3354,13 @@ route("POST", "/api/calendar/events", "integrations:write", ({ body, principal }
 );
 route("GET", "/api/calendar/conflicts", "integrations:read", ({ principal }) =>
   listAllConflicts(me(principal)),
+);
+route("GET", "/api/calendar/availability", "integrations:read", ({ query, principal }) =>
+  checkAvailability(me(principal), {
+    from: query.get("from") || undefined,
+    to: query.get("to") || undefined,
+    durationMinutes: numParam(query.get("durationMinutes")),
+  }),
 );
 route("GET", "/api/calendar/ics", "integrations:read", ({ principal, res }) => {
   const icsData = exportIcs(me(principal));
@@ -4400,6 +4438,57 @@ export function createApp(opts = {}) {
 }
 
 // ---------- main ----------
+let activeServer = null;
+const activeIntervals = [];
+let shuttingDown = false;
+
+async function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[shutdown] ${signal} recebido — encerrando graciosamente...`);
+  const forceTimer = setTimeout(() => {
+    console.warn("[shutdown] Timeout atingido — forçando encerramento.");
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
+  for (const timer of activeIntervals) {
+    try {
+      clearInterval(timer);
+    } catch {
+      /* ignore */
+    }
+  }
+  activeIntervals.length = 0;
+
+  if (activeServer) {
+    await new Promise((resolveClose) => {
+      try {
+        activeServer.close(() => resolveClose());
+        activeServer.closeIdleConnections?.();
+      } catch {
+        resolveClose();
+      }
+    });
+    activeServer = null;
+  }
+
+  try {
+    await shutdownTelemetry();
+  } catch (e) {
+    console.warn(`[shutdown] Erro ao encerrar telemetria: ${e?.message || e}`);
+  }
+
+  try {
+    db.close();
+  } catch {
+    /* already closed or unavailable */
+  }
+
+  clearTimeout(forceTimer);
+  process.exit(0);
+}
+
 const isMain = !!process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMain && !process.env.JARVIS_NO_LISTEN) {
   (async () => {
@@ -4407,7 +4496,7 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
     const PORT = Number(process.env.JARVIS_PORT || 7777);
     const HOST = process.env.JARVIS_HOST || "127.0.0.1";
     const boot = auth.ensureBootstrap();
-    createApp().listen(PORT, HOST, () => {
+    activeServer = createApp().listen(PORT, HOST, () => {
       console.log(`\n  J.A.R.V.I.S. local ativo em http://${HOST}:${PORT}`);
       console.log(
         "  Painel: http://localhost:8080  (o painel detecta este serviço automaticamente)",
@@ -4429,7 +4518,13 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
         );
       }
     });
-    setInterval(() => auth.purgeAttempts(), 3600_000).unref();
+    const trackInterval = (fn, ms) => {
+      const handle = setInterval(fn, ms);
+      handle.unref();
+      activeIntervals.push(handle);
+      return handle;
+    };
+    trackInterval(() => auth.purgeAttempts(), 3600_000);
     // Retenção da auditoria: arquiva e remove as linhas mais antigas quando a tabela passa do
     // teto (JARVIS_AUDIT_MAX_ROWS, padrão 200k). Sem teto, rota pública poderia encher o disco.
     const auditRetention = () => {
@@ -4440,7 +4535,7 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
       }
     };
     auditRetention();
-    setInterval(auditRetention, 6 * 3600_000).unref();
+    trackInterval(auditRetention, 6 * 3600_000);
     startScheduler();
     recoverWorkforceRuns();
     recoverKhJobs();
@@ -4448,30 +4543,30 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
     // Coleta web: execuções órfãs viram partial/failed sem reexecutar efeito externo; a
     // retenção roda diariamente e remove artefatos isolados por proprietário.
     recoverCrawls();
-    setInterval(() => {
+    trackInterval(() => {
       try {
         cleanupCrawls();
       } catch {
         audit("crawl.cleanup_failed", { status: "failed" });
       }
-    }, 24 * 3600_000).unref();
+    }, 24 * 3600_000);
     // Tick do Workflow Studio: retoma runs de aprovações resolvidas e waits expirados;
     // tick da Computer Intelligence: ações verification_pending após resolução D9.
-    setInterval(() => tickWfRuns().catch(() => {}), 20_000).unref();
-    setInterval(() => tickCiSessions().catch(() => {}), 20_000).unref();
+    trackInterval(() => tickWfRuns().catch(() => {}), 20_000);
+    trackInterval(() => tickCiSessions().catch(() => {}), 20_000);
     registerCiWorkflowNodes(); // nós computer_* no Workflow Engine (Fase 5)
     // Fase 6: turnos multimodais órfãos de reinício falham explicitamente; sessões ociosas
     // além do teto são fechadas e turnos travados falham com código estável (mm_turn_timeout).
     recoverMmTurns();
-    setInterval(() => tickMmSessions().catch(() => {}), 60_000).unref();
+    trackInterval(() => tickMmSessions().catch(() => {}), 60_000);
     // Fase 7: inteligência proativa — sink de eventos do Workflow Engine, recuperação de
     // oportunidades em execução e tick durável (temporais/expirações/snoozes/reconciliação).
     registerWorkflowEventSink();
     recoverProactive();
-    setInterval(() => tickProactive().catch(() => {}), 30_000).unref();
+    trackInterval(() => tickProactive().catch(() => {}), 30_000);
     // Fase 8: encaminhamento assíncrono de eventos externos aceitos (ingress responde 202
     // após aceitação durável; o Proactive Engine processa no tick — nunca na fila HTTP).
-    setInterval(() => forwardIntegrationEvents(null).catch(() => {}), 15_000).unref();
+    trackInterval(() => forwardIntegrationEvents(null).catch(() => {}), 15_000);
     // P2: inbound messages run as the admin whose own settings hold the channel credentials.
     const activeAdmins = () =>
       db
@@ -4519,14 +4614,10 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
   })(); // fim do async IIFE do main
 }
 
-// Graceful shutdown — flush telemetry
-process.on("SIGTERM", async () => {
-  console.log("[shutdown] SIGTERM recebido — encerrando...");
-  await shutdownTelemetry();
-  process.exit(0);
+// Graceful shutdown — drain HTTP, clear timers, flush telemetry, close SQLite
+process.on("SIGTERM", () => {
+  void gracefulShutdown("SIGTERM");
 });
-process.on("SIGINT", async () => {
-  console.log("[shutdown] SIGINT recebido — encerrando...");
-  await shutdownTelemetry();
-  process.exit(0);
+process.on("SIGINT", () => {
+  void gracefulShutdown("SIGINT");
 });

@@ -23,13 +23,16 @@ beforeEach(async () => {
   await writeFile(join(audioDir, "02.wav"), makeWavPcm({ seconds: 0.8 }));
   out = join(work, "film");
   const roteiro = join(work, "roteiro.json");
-  await writeFile(roteiro, JSON.stringify({
-    title: "validador",
-    segments: [
-      { title: "Um", text: "fala um" },
-      { title: "Dois", text: "fala dois" },
-    ],
-  }));
+  await writeFile(
+    roteiro,
+    JSON.stringify({
+      title: "validador",
+      segments: [
+        { title: "Um", text: "fala um" },
+        { title: "Dois", text: "fala dois" },
+      ],
+    }),
+  );
   await run("node", [CLI, "--roteiro", roteiro, "--out", out, "--audio-dir", audioDir]);
 });
 
@@ -54,7 +57,13 @@ test("adulteração: duração da cena ≠ duração real do áudio -> FAIL", as
 
 test("adulteração: at do áudio ≠ at da cena -> FAIL", async () => {
   const html = await readFile(join(out, "film.html"), "utf8");
-  await writeFile(join(out, "film.html"), html.replace('<audio id="vo-02" src="assets/vo/02.wav" at="1.2">', '<audio id="vo-02" src="assets/vo/02.wav" at="0.5">'));
+  await writeFile(
+    join(out, "film.html"),
+    html.replace(
+      '<audio id="vo-02" src="assets/vo/02.wav" at="1.2">',
+      '<audio id="vo-02" src="assets/vo/02.wav" at="0.5">',
+    ),
+  );
   const res = await validateProject(out);
   assert.equal(res.pass, false);
   assert.match(res.checks.join("\n"), /at do áudio == at da cena/);
@@ -87,7 +96,10 @@ test("adulteração: VTT corrompido -> FAIL (parse real)", async () => {
 
 test("adulteração: formato não-canônico do builder -> FAIL", async () => {
   const html = await readFile(join(out, "film.html"), "utf8");
-  await writeFile(join(out, "film.html"), html.replace('<iframe id="scene-01" ', '<iframe data-x="1" id="scene-01" '));
+  await writeFile(
+    join(out, "film.html"),
+    html.replace('<iframe id="scene-01" ', '<iframe data-x="1" id="scene-01" '),
+  );
   const res = await validateProject(out);
   assert.equal(res.pass, false);
   assert.match(res.checks.join("\n"), /formato canônico|erros estritos/);

@@ -2,7 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  buildFilmHtml, validateFilmHtml, extractOverrides, computeBedWindows,
+  buildFilmHtml,
+  validateFilmHtml,
+  extractOverrides,
+  computeBedWindows,
 } from "../src/film.ts";
 
 const basePlan = {
@@ -55,7 +58,10 @@ test("overrides mantêm valor efetivo em dois rebuilds (2×)", () => {
 
 test("idempotência: gerar → saída como existingHtml → gerar de novo (2×), overrides idênticos em valor efetivo", () => {
   const withOverrides = (html) =>
-    html.replace('id="scene-01" ', 'id="scene-01" overrides=\'top: 1px; font: "a" &amp; "b"; left: 2px\' ');
+    html.replace(
+      'id="scene-01" ',
+      'id="scene-01" overrides=\'top: 1px; font: "a" &amp; "b"; left: 2px\' ',
+    );
   let html = withOverrides(buildFilmHtml(basePlan)); // 1ª geração
   const eff = () => {
     const m = extractOverrides(html);
@@ -98,7 +104,10 @@ test("bed que não cobre nada (duração ~0) é recusado", () => {
 test("at cumulativo e tempos com 3 decimais", () => {
   const html = buildFilmHtml(basePlan);
   assert.match(html, /<iframe id="scene-01" src="scenes\/seg-01\.html#t=0,2\.5" at="0"><\/iframe>/);
-  assert.match(html, /<iframe id="scene-02" src="scenes\/seg-02\.html#t=0,2\.5" at="2\.5"><\/iframe>/);
+  assert.match(
+    html,
+    /<iframe id="scene-02" src="scenes\/seg-02\.html#t=0,2\.5" at="2\.5"><\/iframe>/,
+  );
   assert.match(html, /<audio id="vo-02" src="assets\/vo\/02\.wav" at="2\.5"><\/audio>/);
 });
 
@@ -110,9 +119,15 @@ test("validação estrita: atributo desconhecido, at malformado, volume fora de 
 });
 
 test("validação estrita: #t com in>=out é erro; transition e <script> são erro", () => {
-  assert.match(validateFilmHtml('<audio id="x" src="a#t=5,5" at="0"></audio>').join(" "), /in >= out/);
-  assert.match(validateFilmHtml('<audio id="x" src="a#t=6,5" at="0"></audio>').join(" "), /in >= out/);
-  assert.ok(validateFilmHtml('<style>a { transition: all 1s; }</style>').length > 0);
+  assert.match(
+    validateFilmHtml('<audio id="x" src="a#t=5,5" at="0"></audio>').join(" "),
+    /in >= out/,
+  );
+  assert.match(
+    validateFilmHtml('<audio id="x" src="a#t=6,5" at="0"></audio>').join(" "),
+    /in >= out/,
+  );
+  assert.ok(validateFilmHtml("<style>a { transition: all 1s; }</style>").length > 0);
   assert.ok(validateFilmHtml("<script>x()</script>").length > 0);
 });
 

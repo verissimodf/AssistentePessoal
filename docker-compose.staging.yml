@@ -11,7 +11,7 @@ services:
         BUILD_VERSION: ${BUILD_VERSION:-staging-editorial}
         BUILD_COMMIT: ${BUILD_COMMIT:-unknown}
         BUILD_COMMIT_STATUS: "Não registrado (local)"
-        SCHEMA_VERSION: "34"
+        SCHEMA_VERSION: "42"
         BUILD_TIME: ${BUILD_TIME:-unknown}
     image: assistente-pessoal:staging-editorial
     container_name: assistente-pessoal-staging
@@ -36,7 +36,7 @@ services:
       - "127.0.0.1:7800:7790"
     volumes:
       - staging-data:/app/data
-      - /opt/laytech-ai/AssistentePessoal-staging/data/tutorials:/app/data/tutorials
+      - ${JARVIS_STAGING_DATA_DIR:-./data-staging}/tutorials:/app/data/tutorials
     networks:
       - staging-internal
       - media-internal
@@ -105,7 +105,7 @@ services:
       PORT: "8090"
       # --- OpenFilm (staging): mesmas variáveis de produção, paths de staging. ---------------
       FILMS_DIR: /films
-      FILMS_HOST_PATH: /opt/laytech-ai/AssistentePessoal-staging/data/films
+      FILMS_HOST_PATH: ${JARVIS_STAGING_DATA_DIR:-./data-staging}/films
       DOCKER_HOST: tcp://openfilm-socket-proxy:2375
       # Reusa a MESMA imagem fixada do sandbox (build via `--profile openfilm-build` no
       # docker-compose.yml de produção); staging não reconstrói o sandbox.
@@ -113,9 +113,9 @@ services:
       RENDER_TIMEOUT_MS: "1800000"
       MAX_OUTPUT_BYTES: "2147483648"
     volumes:
-      - /opt/laytech-ai/AssistentePessoal-staging/data/tutorials:/work
+      - ${JARVIS_STAGING_DATA_DIR:-./data-staging}/tutorials:/work
       # Projetos OpenFilm de staging (diretório próprio, nunca dados de produção).
-      - /opt/laytech-ai/AssistentePessoal-staging/data/films:/films:rw
+      - ${JARVIS_STAGING_DATA_DIR:-./data-staging}/films:/films:rw
     networks:
       - media-internal
       - openfilm-proxy
@@ -153,7 +153,7 @@ services:
       WHISPER_MODEL: /models/ggml-small.bin
       WHISPER_THREADS: "4"
     volumes:
-      - /opt/laytech-ai/AssistentePessoal/data/whisper-models:/models:ro
+      - ${JARVIS_HOST_DATA_DIR:-./data}/whisper-models:/models:ro
     networks:
       staging-internal:
         aliases: [stt]

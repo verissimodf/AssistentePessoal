@@ -69,7 +69,9 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
           return;
         }
 
-        renderer.setPixelRatio(Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio : 1));
+        renderer.setPixelRatio(
+          Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio : 1),
+        );
         el.appendChild(renderer.domElement);
 
         const scene = new THREE.Scene();
@@ -85,7 +87,8 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
         headGeo.scale(1.0, 1.25, 1.05);
 
         // Morph Targets canônicos para Lip-Sync e Expressão
-        const posAttr = headGeo.attributes.position;
+        const posAttr = headGeo.attributes["position"];
+        if (!posAttr) throw new Error("Missing position attribute on head geometry");
         const vertexCount = posAttr.count;
 
         // 0: jawOpen (abertura de mandíbula e lábios)
@@ -273,11 +276,12 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
           const targetSmile = isSpeaking ? Math.min(0.4, rawLvl * 0.6) : isListening ? 0.3 : 0.1;
           const targetPucker = isSpeaking ? Math.sin(elapsed * 14) * 0.25 * rawLvl : 0;
 
-          if (headMesh.morphTargetInfluences) {
+          const influences = headMesh.morphTargetInfluences;
+          if (influences) {
             // Suavização harmônica (damping) dos morph targets
-            headMesh.morphTargetInfluences[0] += (targetJaw - headMesh.morphTargetInfluences[0]) * 0.25;
-            headMesh.morphTargetInfluences[1] += (targetSmile - headMesh.morphTargetInfluences[1]) * 0.15;
-            headMesh.morphTargetInfluences[2] += (targetPucker - headMesh.morphTargetInfluences[2]) * 0.2;
+            influences[0] = (influences[0] ?? 0) + (targetJaw - (influences[0] ?? 0)) * 0.25;
+            influences[1] = (influences[1] ?? 0) + (targetSmile - (influences[1] ?? 0)) * 0.15;
+            influences[2] = (influences[2] ?? 0) + (targetPucker - (influences[2] ?? 0)) * 0.2;
 
             // --- Piscar de Olhos Periódico Natural ---
             if (!isBlinking && elapsed - lastBlinkTime > 3.2 + Math.sin(elapsed) * 1.2) {
@@ -289,10 +293,10 @@ export function Avatar3D({ state, level = 0, audioLevel }: Avatar3DProps) {
             if (isBlinking) {
               blinkProgress += delta * 7.5; // ~130ms de duração
               const blinkVal = Math.sin(blinkProgress * Math.PI);
-              headMesh.morphTargetInfluences[3] = Math.max(0, blinkVal);
+              influences[3] = Math.max(0, blinkVal);
               if (blinkProgress >= 1.0) {
                 isBlinking = false;
-                headMesh.morphTargetInfluences[3] = 0;
+                influences[3] = 0;
               }
             }
           }

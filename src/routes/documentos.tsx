@@ -371,7 +371,7 @@ export function DocumentsPage() {
   const pendingCount = pendingDocs.length;
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader
         title="Documentos"
         sub="Base de conhecimento privada e local. Suporte a PDF, DOCX, TXT, MD, CSV e JSON com RAG Semântico Híbrido."
@@ -406,403 +406,423 @@ export function DocumentsPage() {
 
         <TabsContent value="acervo" className="space-y-6">
           {/* Banner Auto-Healer RAG para Documentos Pendentes */}
-      {pendingCount > 0 && (
-        <div
-          className="hud-panel mb-6 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between border-amber-500/30 bg-amber-500/10"
-          data-testid="banner-reindex-pending"
-        >
-          <div className="flex items-center gap-3">
-            <Sparkles className="h-5 w-5 text-amber-400 shrink-0" />
-            <div>
-              <p className="text-sm font-medium text-amber-200">
-                {pendingCount} documento(s) em modo offline / busca lexical
-              </p>
-              <p className="text-xs text-amber-300/80">
-                Vetorize para habilitar o RAG Semântico Híbrido com alta precisão contextual.
-              </p>
-            </div>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2 border-amber-500/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30 hover:text-white"
-            onClick={handleReindexAll}
-            disabled={reindexingAll}
-            data-testid="btn-reindex-all"
-          >
-            {reindexingAll ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
-            <span>Sincronizar Todos os Vetores Pendentes ({pendingCount})</span>
-          </Button>
-        </div>
-      )}
-
-      {/* Painel de Upload e Criação */}
-      <div className="hud-panel mb-6 flex flex-col gap-4 p-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <div className="flex-1">
-            <Input
-              placeholder="Nome do arquivo (ex.: manual.txt, contrato.pdf)"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              data-testid="input-doc-name"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              id="file-upload"
-              data-testid="file-upload-input"
-              accept=".txt,.md,.csv,.json,.pdf,.docx,text/plain,text/markdown,text/csv,application/json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              className="text-xs file:mr-2 file:rounded-md file:border-0 file:bg-primary/20 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-primary hover:file:bg-primary/30"
-              onChange={(e) => handleFileUpload(e.target.files?.[0])}
-              disabled={loading}
-            />
-            <Button
-              onClick={handleManualSave}
-              disabled={loading || !name.trim() || !content.trim()}
-              data-testid="btn-save-manual"
+          {pendingCount > 0 && (
+            <div
+              className="hud-panel mb-6 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between border-amber-500/30 bg-amber-500/10"
+              data-testid="banner-reindex-pending"
             >
-              {loading ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Upload className="mr-2 h-4 w-4" />
-              )}
-              Salvar Manual
-            </Button>
-          </div>
-        </div>
-
-        <textarea
-          className="min-h-20 rounded-md border bg-background/50 p-2.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-          placeholder="Ou digite/cole o conteúdo em texto plano aqui..."
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          data-testid="textarea-content"
-        />
-
-        {msg && (
-          <div
-            className="flex items-center gap-2 rounded bg-emerald-500/10 p-2.5 text-xs text-emerald-400 border border-emerald-500/20"
-            data-testid="msg-success"
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{msg}</span>
-          </div>
-        )}
-
-        {error && (
-          <div
-            className="flex items-center gap-2 rounded bg-destructive/10 p-2.5 text-xs text-destructive border border-destructive/20"
-            data-testid="msg-error"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Listagem de Documentos */}
-      <div className="space-y-2.5">
-        {items.map((d) => (
-          <div
-            key={d.id}
-            data-testid={`doc-row-${d.id}`}
-            className="hud-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="flex items-start gap-3">
-              <button
-                className="mt-0.5 rounded p-1 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                onClick={() => viewDocumentContent(d.id)}
-                title="Visualizar texto extraído"
-                data-testid={`btn-view-${d.id}`}
-              >
-                <FileText className="h-5 w-5 text-primary" />
-              </button>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-foreground text-sm">{d.name}</span>
-                  <RagBadge {...(d.rag_status !== undefined ? { status: d.rag_status } : {})} />
-                  <span
-                    className="text-xs text-muted-foreground"
-                    data-testid={`chunk-count-${d.id}`}
-                  >
-                    {d.chunk_count !== undefined ? `${d.chunk_count} blocos` : "1 bloco"}
-                  </span>
+              <div className="flex items-center gap-3">
+                <Sparkles className="h-5 w-5 text-amber-400 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-amber-200">
+                    {pendingCount} documento(s) em modo offline / busca lexical
+                  </p>
+                  <p className="text-xs text-amber-300/80">
+                    Vetorize para habilitar o RAG Semântico Híbrido com alta precisão contextual.
+                  </p>
                 </div>
-                <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-                  <span>{formatBytes(d.size)}</span>
-                  {d.created_at && <span>• {new Date(d.created_at).toLocaleDateString()}</span>}
-                </div>
-                {d.search_result && (
-                  <div
-                    className="mt-2 max-w-2xl rounded border border-border/50 bg-muted/20 p-2 text-xs"
-                    data-testid={`rag-citation-${d.id}`}
-                  >
-                    <p className="line-clamp-3 text-muted-foreground">
-                      “{d.search_result.snippet}”
-                    </p>
-                    <p className="mt-1 text-[10px] text-muted-foreground/80">
-                      Fonte: {d.name}, bloco {d.search_result.chunk_index + 1} ·{" "}
-                      {d.search_result.search_mode} · relevância{" "}
-                      {(d.search_result.score * 100).toFixed(0)}%
-                      {d.search_result.fallback_reason
-                        ? ` · fallback: ${d.search_result.fallback_reason}`
-                        : ""}
-                    </p>
-                  </div>
-                )}
               </div>
-            </div>
-
-            <div className="flex items-center gap-2 self-end sm:self-center">
-              {(d.rag_status === "lexical_only" || d.rag_status === "lexical") && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 gap-1.5 text-xs text-amber-400 border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-300"
-                  onClick={() => handleReindex(d.id)}
-                  disabled={reindexingId === d.id}
-                  data-testid={`btn-reindex-${d.id}`}
-                  title="Gerar embeddings vetoriais para este documento"
-                >
-                  {reindexingId === d.id ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
-                  )}
-                  <span>Vetorizar RAG</span>
-                </Button>
-              )}
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 gap-1.5 text-xs"
-                onClick={() => inspectChunks(d)}
-                data-testid={`btn-chunks-${d.id}`}
-                title="Inspecionar blocos de RAG"
+                className="gap-2 border-amber-500/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30 hover:text-white"
+                onClick={handleReindexAll}
+                disabled={reindexingAll}
+                data-testid="btn-reindex-all"
               >
-                <Layers className="h-3.5 w-3.5" />
-                <span>Chunks</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                onClick={() => del(d.id)}
-                data-testid={`btn-del-${d.id}`}
-                title="Excluir documento"
-              >
-                <Trash2 className="h-4 w-4" />
+                {reindexingAll ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                <span>Sincronizar Todos os Vetores Pendentes ({pendingCount})</span>
               </Button>
             </div>
-          </div>
-        ))}
+          )}
 
-        {items.length === 0 && (
-          <div className="hud-panel p-8 text-center text-sm text-muted-foreground">
-            <FileCode className="mx-auto mb-2 h-8 w-8 opacity-40" />
-            <p>Nenhum documento cadastrado.</p>
-            <p className="mt-1 text-xs">
-              Envie arquivos PDF, DOCX, TXT, MD, CSV ou cole textos manuais para habilitar a busca
-              RAG híbrida.
-            </p>
-          </div>
-        )}
-      </div>
-    </TabsContent>
+          {/* Painel de Upload e Criação */}
+          <div className="hud-panel mb-6 flex flex-col gap-4 p-5">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+              <div className="flex-1">
+                <Input
+                  placeholder="Nome do arquivo (ex.: manual.txt, contrato.pdf)"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  data-testid="input-doc-name"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  id="file-upload"
+                  data-testid="file-upload-input"
+                  accept=".txt,.md,.csv,.json,.pdf,.docx,text/plain,text/markdown,text/csv,application/json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  className="text-xs file:mr-2 file:rounded-md file:border-0 file:bg-primary/20 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-primary hover:file:bg-primary/30"
+                  onChange={(e) => handleFileUpload(e.target.files?.[0])}
+                  disabled={loading}
+                />
+                <Button
+                  onClick={handleManualSave}
+                  disabled={loading || !name.trim() || !content.trim()}
+                  data-testid="btn-save-manual"
+                >
+                  {loading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="mr-2 h-4 w-4" />
+                  )}
+                  Salvar Manual
+                </Button>
+              </div>
+            </div>
 
-    <TabsContent value="stirling" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-4 backdrop-blur-sm">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-primary" />
-            <h3 className="font-semibold text-foreground">Stirling-PDF Studio</h3>
-            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
-              stirling.laytech.com.br
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Suíte soberana de processamento e manipulação de PDFs no host: OCR, fusão, compressão e conversão.
-          </p>
-        </div>
-        <a
-          href="https://stirling.laytech.com.br"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-9 items-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
-        >
-          <ExternalLink className="mr-1.5 h-4 w-4" />
-          Abrir Stirling-PDF Web
-        </a>
-      </div>
+            <textarea
+              className="min-h-20 rounded-md border bg-background/50 p-2.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              placeholder="Ou digite/cole o conteúdo em texto plano aqui..."
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              data-testid="textarea-content"
+            />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <a
-          href="https://stirling.laytech.com.br/merge-pdfs"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-primary font-medium text-xs">
-              <Combine className="h-4 w-4 transition-transform group-hover:scale-110" />
-              <span>Mesclar PDFs</span>
-            </div>
-            <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Junte múltiplos relatórios, contratos e anexos em um único arquivo PDF unificado.
-          </p>
-        </a>
-        <a
-          href="https://stirling.laytech.com.br/split-pdf"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-primary font-medium text-xs">
-              <Split className="h-4 w-4 transition-transform group-hover:scale-110" />
-              <span>Dividir PDF</span>
-            </div>
-            <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Extraia páginas selecionadas ou divida documentos por capítulos e seções.
-          </p>
-        </a>
-        <a
-          href="https://stirling.laytech.com.br/ocr-pdf"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-primary font-medium text-xs">
-              <ScanText className="h-4 w-4 transition-transform group-hover:scale-110" />
-              <span>OCR Inteligente</span>
-            </div>
-            <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Adicione camada de texto pesquisável a PDFs escaneados para indexação pelo RAG da Kayla.
-          </p>
-        </a>
-        <a
-          href="https://stirling.laytech.com.br/compress-pdf"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-primary font-medium text-xs">
-              <Minimize2 className="h-4 w-4 transition-transform group-hover:scale-110" />
-              <span>Comprimir PDF</span>
-            </div>
-            <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Otimize tamanho e resolução para envios por e-mail e armazenamento econômico.
-          </p>
-        </a>
-        <a
-          href="https://stirling.laytech.com.br/file-to-pdf"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-primary font-medium text-xs">
-              <FileCode className="h-4 w-4 transition-transform group-hover:scale-110" />
-              <span>Converter Documentos</span>
-            </div>
-            <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Converta arquivos Word, Imagens e HTML para PDF compatível com padrão A-1a/b.
-          </p>
-        </a>
-        <a
-          href="https://stirling.laytech.com.br/add-password"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-primary font-medium text-xs">
-              <Lock className="h-4 w-4 transition-transform group-hover:scale-110" />
-              <span>Segurança & Senhas</span>
-            </div>
-            <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Proteja com criptografia AES ou remova senhas de visualização autorizadas.
-          </p>
-        </a>
-      </div>
-    </TabsContent>
+            {msg && (
+              <div
+                className="flex items-center gap-2 rounded bg-emerald-500/10 p-2.5 text-xs text-emerald-400 border border-emerald-500/20"
+                data-testid="msg-success"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{msg}</span>
+              </div>
+            )}
 
-    <TabsContent value="appflowy" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-4 backdrop-blur-sm">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Kanban className="h-5 w-5 text-primary" />
-            <h3 className="font-semibold text-foreground">AppFlowy Collaborative Workspace</h3>
-            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]">
-              Proxy /app/
-            </Badge>
+            {error && (
+              <div
+                className="flex items-center gap-2 rounded bg-destructive/10 p-2.5 text-xs text-destructive border border-destructive/20"
+                data-testid="msg-error"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Workspace soberano para notas ricas, wikis de projetos e quadros Kanban sincronizados no host.
-          </p>
-        </div>
-        <a
-          href="/app/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-9 items-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
-        >
-          <ExternalLink className="mr-1.5 h-4 w-4" />
-          Abrir AppFlowy Web
-        </a>
-      </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="hud-panel p-4 space-y-2">
-          <div className="flex items-center gap-2 text-primary font-medium text-xs">
-            <FileText className="h-4 w-4" />
-            <span>Notas em Blocos</span>
+          {/* Listagem de Documentos */}
+          <div className="space-y-2.5">
+            {items.map((d) => (
+              <div
+                key={d.id}
+                data-testid={`doc-row-${d.id}`}
+                className="hud-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-3">
+                  <button
+                    className="mt-0.5 rounded p-1 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => viewDocumentContent(d.id)}
+                    title="Visualizar texto extraído"
+                    data-testid={`btn-view-${d.id}`}
+                  >
+                    <FileText className="h-5 w-5 text-primary" />
+                  </button>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-foreground text-sm">{d.name}</span>
+                      <RagBadge {...(d.rag_status !== undefined ? { status: d.rag_status } : {})} />
+                      <span
+                        className="text-xs text-muted-foreground"
+                        data-testid={`chunk-count-${d.id}`}
+                      >
+                        {d.chunk_count !== undefined ? `${d.chunk_count} blocos` : "1 bloco"}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
+                      <span>{formatBytes(d.size)}</span>
+                      {d.created_at && <span>• {new Date(d.created_at).toLocaleDateString()}</span>}
+                    </div>
+                    {d.search_result && (
+                      <div
+                        className="mt-2 max-w-2xl rounded border border-border/50 bg-muted/20 p-2 text-xs"
+                        data-testid={`rag-citation-${d.id}`}
+                      >
+                        <p className="line-clamp-3 text-muted-foreground">
+                          “{d.search_result.snippet}”
+                        </p>
+                        <p className="mt-1 text-[10px] text-muted-foreground/80">
+                          Fonte: {d.name}, bloco {d.search_result.chunk_index + 1} ·{" "}
+                          {d.search_result.search_mode} · relevância{" "}
+                          {(d.search_result.score * 100).toFixed(0)}%
+                          {d.search_result.fallback_reason
+                            ? ` · fallback: ${d.search_result.fallback_reason}`
+                            : ""}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-center">
+                  {(d.rag_status === "lexical_only" || d.rag_status === "lexical") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs text-amber-400 border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-300"
+                      onClick={() => handleReindex(d.id)}
+                      disabled={reindexingId === d.id}
+                      data-testid={`btn-reindex-${d.id}`}
+                      title="Gerar embeddings vetoriais para este documento"
+                    >
+                      {reindexingId === d.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      <span>Vetorizar RAG</span>
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 text-xs"
+                    onClick={() => inspectChunks(d)}
+                    data-testid={`btn-chunks-${d.id}`}
+                    title="Inspecionar blocos de RAG"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>Chunks</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                    onClick={() => del(d.id)}
+                    data-testid={`btn-del-${d.id}`}
+                    title="Excluir documento"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+
+            {items.length === 0 && (
+              <div className="hud-panel p-8 text-center text-sm text-muted-foreground">
+                <FileCode className="mx-auto mb-2 h-8 w-8 opacity-40" />
+                <p>Nenhum documento cadastrado.</p>
+                <p className="mt-1 text-xs">
+                  Envie arquivos PDF, DOCX, TXT, MD, CSV ou cole textos manuais para habilitar a
+                  busca RAG híbrida.
+                </p>
+              </div>
+            )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Editor fluido no padrão Notion para atas de reuniões, especificações técnicas e planos.
-          </p>
-        </div>
-        <div className="hud-panel p-4 space-y-2">
-          <div className="flex items-center gap-2 text-primary font-medium text-xs">
-            <Kanban className="h-4 w-4" />
-            <span>Quadros Kanban</span>
+        </TabsContent>
+
+        <TabsContent value="stirling" className="space-y-4">
+          {(() => {
+            const stirlingBase = String(
+              import.meta.env["VITE_STIRLING_PDF_URL"] || "/services/stirling",
+            ).replace(/\/+$/, "");
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-4 backdrop-blur-sm">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-5 w-5 text-primary" />
+                      <h3 className="font-semibold text-foreground">Stirling-PDF Studio</h3>
+                      <Badge
+                        variant="outline"
+                        className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
+                      >
+                        {stirlingBase}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Suíte soberana de processamento e manipulação de PDFs no host: OCR automático
+                      no RAG, fusão, compressão e conversão.
+                    </p>
+                  </div>
+                  <a
+                    href={stirlingBase}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 items-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+                  >
+                    <ExternalLink className="mr-1.5 h-4 w-4" />
+                    Abrir Stirling-PDF Web
+                  </a>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <a
+                    href={`${stirlingBase}/merge-pdfs`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <Combine className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Mesclar PDFs</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Junte múltiplos relatórios, contratos e anexos em um único arquivo PDF
+                      unificado.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/split-pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <Split className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Dividir PDF</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Extraia páginas selecionadas ou divida documentos por capítulos e seções.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/ocr-pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <ScanText className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>OCR Inteligente</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Adicione camada de texto pesquisável a PDFs escaneados para indexação pelo RAG
+                      da Kayla.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/compress-pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <Minimize2 className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Comprimir PDF</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Otimize tamanho e resolução para envios por e-mail e armazenamento econômico.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/file-to-pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <FileCode className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Converter Documentos</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Converta arquivos Word, Imagens e HTML para PDF compatível com padrão A-1a/b.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/add-password`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <Lock className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Segurança & Senhas</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Aplique proteção por senha ou remova restrições de PDFs sob controle local.
+                    </p>
+                  </a>
+                </div>
+              </>
+            );
+          })()}
+        </TabsContent>
+
+        <TabsContent value="appflowy" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-4 backdrop-blur-sm">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Kanban className="h-5 w-5 text-primary" />
+                <h3 className="font-semibold text-foreground">AppFlowy Collaborative Workspace</h3>
+                <Badge
+                  variant="outline"
+                  className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
+                >
+                  Proxy /app/
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Workspace soberano para notas ricas, wikis de projetos e quadros Kanban
+                sincronizados no host.
+              </p>
+            </div>
+            <a
+              href="/app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+            >
+              <ExternalLink className="mr-1.5 h-4 w-4" />
+              Abrir AppFlowy Web
+            </a>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Acompanhe o ciclo de vida de tarefas executivas e sprints de desenvolvimento.
-          </p>
-        </div>
-        <div className="hud-panel p-4 space-y-2">
-          <div className="flex items-center gap-2 text-primary font-medium text-xs">
-            <FileSpreadsheet className="h-4 w-4" />
-            <span>Tabelas & Metadados</span>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="hud-panel p-4 space-y-2">
+              <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                <FileText className="h-4 w-4" />
+                <span>Notas em Blocos</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Editor fluido no padrão Notion para atas de reuniões, especificações técnicas e
+                planos.
+              </p>
+            </div>
+            <div className="hud-panel p-4 space-y-2">
+              <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                <Kanban className="h-4 w-4" />
+                <span>Quadros Kanban</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Acompanhe o ciclo de vida de tarefas executivas e sprints de desenvolvimento.
+              </p>
+            </div>
+            <div className="hud-panel p-4 space-y-2">
+              <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                <FileSpreadsheet className="h-4 w-4" />
+                <span>Tabelas & Metadados</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Bancos de dados relacionais leves para inventário, clientes e entregas operacionais.
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Bancos de dados relacionais leves para inventário, clientes e entregas operacionais.
-          </p>
-        </div>
-      </div>
-    </TabsContent>
-  </Tabs>
+        </TabsContent>
+      </Tabs>
 
       {/* Modal / Dialog de Inspeção de Chunks */}
       <Dialog open={!!selectedDoc} onOpenChange={(open) => !open && setSelectedDoc(null)}>

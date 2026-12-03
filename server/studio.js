@@ -741,7 +741,9 @@ export function clearFailedStudioJobs(adminId) {
     .all(adminId);
   const ids = rows.map((r) => r.id);
   if (ids.length > 0) {
-    db.prepare("DELETE FROM studio_jobs WHERE owner_admin_id = ? AND status = 'failed'").run(adminId);
+    db.prepare("DELETE FROM studio_jobs WHERE owner_admin_id = ? AND status = 'failed'").run(
+      adminId,
+    );
     audit("studio.jobs_cleared", { admin: adminId, count: ids.length });
   }
   return { cleared: ids.length, ids };

@@ -42,7 +42,8 @@ test("unicode: acentos e emoji preservados e parseáveis", () => {
 });
 
 test("malicioso: <script>, -->, &, novas linhas e control chars são neutralizados", () => {
-  const hostile = '</c>\n00:00:05.000 --> 00:00:06.000\nINJETADO<script>alert(1)</script>&amp <-- x\r\n\r\nSEGUNDO CUE';
+  const hostile =
+    "</c>\n00:00:05.000 --> 00:00:06.000\nINJETADO<script>alert(1)</script>&amp <-- x\r\n\r\nSEGUNDO CUE";
   const vtt = toWebVTT([{ startSec: 0, endSec: 3, text: hostile }]);
   // quebras de linha viram espaço (não abre novo cue/linha de tempo)
   assert.equal(vtt.split("\n").filter((l) => l.includes("-->")).length, 1);

@@ -270,7 +270,13 @@ test("send: auto-discovers mailboxId when Mailflare requires it (400) and normal
         },
       };
     }
-    return { ok: false, status: 404, async json() { return {}; } };
+    return {
+      ok: false,
+      status: 404,
+      async json() {
+        return {};
+      },
+    };
   };
 
   const transport = createCloudflareMailTransport({ fetchClient: fakeFetch });

@@ -181,11 +181,10 @@ export function getProject(adminId, id) {
   if (!existsSync(join(dir, "film.html"))) throw new OpenFilmError(404, "not_found");
   return {
     id,
-    createdAt: db
-      .prepare(
-        "SELECT assigned_at FROM ownership WHERE resource_type = ? AND resource_id = ?",
-      )
-      .get(TYPE, id)?.assigned_at ?? null,
+    createdAt:
+      db
+        .prepare("SELECT assigned_at FROM ownership WHERE resource_type = ? AND resource_id = ?")
+        .get(TYPE, id)?.assigned_at ?? null,
     files: {
       film: "film.html",
       scenes: existsSync(join(dir, "scenes")) ? readdirSync(join(dir, "scenes")) : [],
@@ -232,14 +231,20 @@ export function listExports(adminId, id) {
 export function exportPath(adminId, id, file) {
   requireOwned(adminId, id);
   const name = String(file || "");
-  if (!name || name.includes("/") || name.includes("\\") || name.includes("..") ||
-      name !== name.trim())
+  if (
+    !name ||
+    name.includes("/") ||
+    name.includes("\\") ||
+    name.includes("..") ||
+    name !== name.trim()
+  )
     throw new OpenFilmError(400, "invalid_file_name");
   const ext = extname(name).toLowerCase();
   if (!EXPORT_EXT.has(ext)) throw new OpenFilmError(400, "file_type_not_allowed");
   const root = resolve(exportsDir(id));
   const full = resolve(root, name);
-  if (full !== root && !full.startsWith(root + sep)) throw new OpenFilmError(400, "invalid_file_name");
+  if (full !== root && !full.startsWith(root + sep))
+    throw new OpenFilmError(400, "invalid_file_name");
   if (!existsSync(full)) throw new OpenFilmError(404, "not_found");
   const st = statSync(full);
   if (!st.isFile()) throw new OpenFilmError(404, "not_found");

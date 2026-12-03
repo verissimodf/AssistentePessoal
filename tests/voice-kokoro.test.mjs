@@ -6,7 +6,7 @@ import { prepareKokoroRequest, AdapterRequestError } from "../scripts/voice-adap
 test("kokoro: prepara requisição válida com voz feminina pf_dora para pt-BR", async () => {
   const req = await prepareKokoroRequest(
     { text: "Olá, eu sou a Kayla.", lang: "pt-BR" },
-    { kokoroUrl: "http://127.0.0.1:8880" }
+    { kokoroUrl: "http://127.0.0.1:8880" },
   );
 
   assert.equal(req.url.pathname, "/v1/audio/speech");
@@ -22,14 +22,14 @@ test("kokoro: prepara requisição válida com voz feminina pf_dora para pt-BR",
 test("kokoro: seleciona voz af_heart para inglês e respeita override de voz", async () => {
   const reqEn = await prepareKokoroRequest(
     { text: "Hello, I am Kayla.", lang: "en-US" },
-    { kokoroUrl: "http://127.0.0.1:8880" }
+    { kokoroUrl: "http://127.0.0.1:8880" },
   );
   const bodyEn = JSON.parse(reqEn.init.body);
   assert.equal(bodyEn.voice, "af_heart");
 
   const reqCustom = await prepareKokoroRequest(
     { text: "Teste de voz customizada", lang: "pt", speaker: "custom_voice" },
-    { kokoroUrl: "http://127.0.0.1:8880" }
+    { kokoroUrl: "http://127.0.0.1:8880" },
   );
   const bodyCustom = JSON.parse(reqCustom.init.body);
   assert.equal(bodyCustom.voice, "custom_voice");
@@ -38,11 +38,11 @@ test("kokoro: seleciona voz af_heart para inglês e respeita override de voz", a
 test("kokoro: rejeita texto vazio ou requisição malformada", async () => {
   await assert.rejects(
     async () => prepareKokoroRequest({ text: "", lang: "pt" }),
-    (err) => err instanceof AdapterRequestError && err.code === "text_required"
+    (err) => err instanceof AdapterRequestError && err.code === "text_required",
   );
 
   await assert.rejects(
     async () => prepareKokoroRequest(null),
-    (err) => err instanceof AdapterRequestError && err.code === "invalid_request"
+    (err) => err instanceof AdapterRequestError && err.code === "invalid_request",
   );
 });

@@ -29,7 +29,7 @@ let isShuttingDown = false;
 // 1. Inicia o backend Node.js
 const serverProc = spawn("node", ["--no-warnings", "index.js"], {
   cwd: serverDir,
-  env: { ...process.env, PORT: apiPort },
+  env: { ...process.env, JARVIS_PORT: apiPort, PORT: apiPort },
   stdio: ["inherit", "pipe", "pipe"],
   shell: isWin,
 });

@@ -538,7 +538,7 @@ export function ProactivePage() {
   const oppWithRun = (opportunities ?? []).filter((o) => o.workflow_run_id);
 
   return (
-    <div className="h-screen overflow-y-auto p-6 md:p-10">
+    <div className="h-full overflow-y-auto p-6 md:p-10">
       <PageHeader title={t("pr_title")} sub={t("pr_sub")} />
       <Tabs value={tab} onValueChange={setTab} className="space-y-6">
         <TabsList className="border border-border bg-secondary/60 p-1">

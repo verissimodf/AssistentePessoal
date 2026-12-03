@@ -31,6 +31,8 @@ const FRESH_DIR_INDEPENDENT = new Set([
   "tutorials", // volume do media worker
   "studio", // volume do media worker
   "whisper-models", // volume do sidecar STT
+  "films", // volume do media worker (OpenFilm)
+  "computer-use", // volume do sidecar computer-use
 ]);
 function isFreshDataDir(dataDir, ignoreInitializerLock = false, ownCandidate = null) {
   let entries;
@@ -73,6 +75,19 @@ function syncDirectory(path) {
   }
 }
 
+/**
+ * Derives a 32-byte AES-256 key from `JARVIS_MASTER_KEY`:
+ * - `hex:<64-hex>` or raw `<64-hex>` decodes directly as 32 bytes (identical to `data/master.key`),
+ *   so moving a generated `master.key` into `JARVIS_MASTER_KEY` decrypts existing secrets seamlessly.
+ * - Any other non-empty passphrase falls back to SHA-256 for backward compatibility.
+ */
+function decodeConfiguredMasterKey(configured) {
+  const trimmed = String(configured).trim();
+  if (/^hex:[a-f0-9]{64}$/i.test(trimmed)) return Buffer.from(trimmed.slice(4), "hex");
+  if (/^[a-f0-9]{64}$/i.test(trimmed)) return Buffer.from(trimmed, "hex");
+  return createHash("sha256").update(configured).digest();
+}
+
 function masterKey({
   dataDir = defaultDataDir,
   createKey = false,
@@ -80,7 +95,7 @@ function masterKey({
   onCreated,
 } = {}) {
   const configured = process.env.JARVIS_MASTER_KEY;
-  if (configured) return createHash("sha256").update(configured).digest();
+  if (configured) return decodeConfiguredMasterKey(configured);
 
   const keyFile = join(dataDir, "master.key");
   waitForKeyInitializer(dataDir);

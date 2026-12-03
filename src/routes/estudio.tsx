@@ -232,11 +232,14 @@ function StudioPage() {
 
   // Revoga URLs acumuladas apenas na desmontagem do componente
   useEffect(() => {
+    const urlsSet = createdUrlsRef.current;
     return () => {
-      for (const url of createdUrlsRef.current) {
+      for (const url of urlsSet) {
         try {
           URL.revokeObjectURL(url);
-        } catch {}
+        } catch {
+          // ignore already-revoked object URLs
+        }
       }
     };
   }, []);
@@ -246,7 +249,9 @@ function StudioPage() {
       let downloadUrl = urls[asset.id];
       let needsRevoke = false;
       if (!downloadUrl) {
-        const r = await fetch(`${bridgeUrl()}/api/studio/assets/${asset.id}`, { credentials: "include" });
+        const r = await fetch(`${bridgeUrl()}/api/studio/assets/${asset.id}`, {
+          credentials: "include",
+        });
         if (!r.ok) throw new Error(`Falha no download (${r.status})`);
         const blob = await r.blob();
         downloadUrl = URL.createObjectURL(blob);
@@ -262,7 +267,9 @@ function StudioPage() {
         setTimeout(() => {
           try {
             URL.revokeObjectURL(downloadUrl);
-          } catch {}
+          } catch {
+            // ignore already-revoked object URLs
+          }
         }, 15_000);
       }
       toast.success("Download iniciado com sucesso!");
@@ -329,7 +336,9 @@ function StudioPage() {
 
   const clearFailedJobs = async () => {
     try {
-      const res = await api<{ cleared: number }>("/api/studio/jobs/clear-failed", { method: "POST" });
+      const res = await api<{ cleared: number }>("/api/studio/jobs/clear-failed", {
+        method: "POST",
+      });
       await load();
       toast.success(`${res.cleared} job(s) com falha foram limpos.`);
     } catch (e) {
@@ -349,7 +358,9 @@ function StudioPage() {
 
   const clearFailedVidJobs = async () => {
     try {
-      const res = await api<{ cleared: number }>("/api/studio/video/jobs/clear-failed", { method: "POST" });
+      const res = await api<{ cleared: number }>("/api/studio/video/jobs/clear-failed", {
+        method: "POST",
+      });
       await load();
       toast.success(`${res.cleared} job(s) de vídeo com falha foram limpos.`);
     } catch (e) {
@@ -1041,53 +1052,53 @@ function StudioPage() {
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
-                {editing === asset.id && (
-                  <div className="space-y-2 border-t border-border/60 p-2">
-                    <div className="flex flex-wrap items-end gap-2">
-                      <label className="text-xs text-muted-foreground">
-                        Início (s)
-                        <Input
-                          className="mt-1 w-20"
-                          type="number"
-                          min={0}
-                          step={0.1}
-                          value={editStart}
-                          onChange={(e) => setEditStart(e.target.value)}
-                        />
-                      </label>
-                      <label className="text-xs text-muted-foreground">
-                        Fim (s)
-                        <Input
-                          className="mt-1 w-20"
-                          type="number"
-                          min={0}
-                          step={0.1}
-                          value={editEnd}
-                          onChange={(e) => setEditEnd(e.target.value)}
-                        />
-                      </label>
-                      <Button size="sm" onClick={() => void trim(asset)} disabled={busy}>
-                        {busy ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : (
-                          <Scissors className="h-3 w-3" />
-                        )}
-                        Cortar
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
-                        Fechar
-                      </Button>
+                  {editing === asset.id && (
+                    <div className="space-y-2 border-t border-border/60 p-2">
+                      <div className="flex flex-wrap items-end gap-2">
+                        <label className="text-xs text-muted-foreground">
+                          Início (s)
+                          <Input
+                            className="mt-1 w-20"
+                            type="number"
+                            min={0}
+                            step={0.1}
+                            value={editStart}
+                            onChange={(e) => setEditStart(e.target.value)}
+                          />
+                        </label>
+                        <label className="text-xs text-muted-foreground">
+                          Fim (s)
+                          <Input
+                            className="mt-1 w-20"
+                            type="number"
+                            min={0}
+                            step={0.1}
+                            value={editEnd}
+                            onChange={(e) => setEditEnd(e.target.value)}
+                          />
+                        </label>
+                        <Button size="sm" onClick={() => void trim(asset)} disabled={busy}>
+                          {busy ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Scissors className="h-3 w-3" />
+                          )}
+                          Cortar
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
+                          Fechar
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        O corte vira um novo ativo; o clipe original continua disponível.
+                      </p>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      O corte vira um novo ativo; o clipe original continua disponível.
-                    </p>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -8,12 +8,28 @@ import { MailError, sanitizeEmailBody } from "./mail.js";
 
 const SCOPE = {
   google: {
-    read: ["openid", "email", "profile", "https://www.googleapis.com/auth/gmail.readonly"],
+    read: [
+      "openid",
+      "email",
+      "profile",
+      "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/calendar.readonly",
+    ],
     send: "https://www.googleapis.com/auth/gmail.send",
+    write: ["https://www.googleapis.com/auth/calendar.events"],
   },
   microsoft: {
-    read: ["openid", "profile", "email", "offline_access", "User.Read", "Mail.Read"],
+    read: [
+      "openid",
+      "profile",
+      "email",
+      "offline_access",
+      "User.Read",
+      "Mail.Read",
+      "Calendars.Read",
+    ],
     send: "Mail.Send",
+    write: ["Calendars.ReadWrite"],
   },
   // YouTube usa o mesmo provedor de identidade do Google, mas app/credenciais e escopos
   // próprios: o canal é o "destinatário", não a caixa de e-mail.
@@ -92,7 +108,10 @@ export function beginOAuth(
   const state = random();
   const verifier = random(48);
   const challenge = createHash("sha256").update(verifier).digest("base64url");
-  const scopes = [...SCOPE[provider].read, ...(includeSend ? [SCOPE[provider].send] : [])];
+  const scopes = [
+    ...SCOPE[provider].read,
+    ...(includeSend ? [SCOPE[provider].send, ...(SCOPE[provider].write || [])] : []),
+  ];
   const url = authorizeUrlFor(provider, cfg);
   const pkce = provider !== "instagram"; // Instagram Login não documenta PKCE
   url.search = new URLSearchParams({
@@ -225,7 +244,9 @@ export async function completeOAuth({
   if (!scopes.length)
     scopes.push(
       ...SCOPE[pending.provider].read,
-      ...(pending.include_send ? [SCOPE[pending.provider].send] : []),
+      ...(pending.include_send
+        ? [SCOPE[pending.provider].send, ...(SCOPE[pending.provider].write || [])]
+        : []),
     );
   const ts = at.toISOString();
   tx(() => {
