@@ -30,7 +30,7 @@ services:
     # Tag dirigida pela release (P0.3.1): um deploy exporta `IMAGE_TAG` (ex.: 1.0.0) para a nova
     # imagem NÃO sobrescrever a tag da versão em produção — que fica disponível como rollback.
     # Por omissão mantém a tag atual para não partir fluxos que correm `compose up --build` sem env.
-    image: assistente-pessoal:${IMAGE_TAG:-1.15.0}
+    image: assistente-pessoal:${IMAGE_TAG:-1.15.1}
     container_name: assistente-pessoal
     restart: always
     # Não-root vem da própria imagem (`USER 1000:1000`), não duplicado aqui.
@@ -59,7 +59,7 @@ services:
       JARVIS_TRUSTED_PROVIDER_IPS: ${JARVIS_TRUSTED_PROVIDER_IPS:-}
       JARVIS_PORT: "7777"
       PANEL_PORT: "8090"
-      JARVIS_BIND_IP: "${JARVIS_BIND_IP:-172.28.0.40}"
+      JARVIS_BIND_IP: "${JARVIS_BIND_IP:-192.168.2.40}"
       # `Secure` no cookie de sessão. Ative com JARVIS_COOKIE_SECURE=1 no .env quando o
       # acesso autenticado for todo HTTPS (template TLS do deploy). Sem a variável, o
       # cookie funciona no hop HTTP da LAN/tailnet, mas não vai marcado como Secure.
@@ -130,7 +130,7 @@ services:
         {"$$schema":"https://opencode.ai/config.json","provider":{"headroom":{"npm":"@ai-sdk/openai-compatible","name":"Headroom local","options":{"baseURL":"http://headroom:8787/v1","apiKey":"${HEADROOM_PROXY_TOKEN:-}"},"models":{"qwen2.5:7b":{"name":"Qwen 2.5 7B"}}}}}
       # Origens autorizadas (header Origin), sem curingas. Inclui tailnet (relé no host)
       # e o hostname HTTPS (ativado na Fase 7).
-      JARVIS_ALLOWED_ORIGINS: "${JARVIS_ALLOWED_ORIGINS:-http://localhost:8090,http://127.0.0.1:8090}"
+      JARVIS_ALLOWED_ORIGINS: "${JARVIS_ALLOWED_ORIGINS:-http://100.87.104.126:8090,http://app.tail43f1fb.ts.net:8090,https://jarvis.laytech.com.br,http://192.168.2.40:8090}"
       # AgentMail (server/agentmail.js): fallback operacional — a config canônica é o painel
       # (global_settings.integrations.agentmail, apiKey/secret criptografados). Interpolação do
       # .env local (nunca commitado); vazio = desativado no fallback, a integração segue fail-closed.
@@ -139,10 +139,10 @@ services:
       AGENTMAIL_INBOX_ID: ${AGENTMAIL_INBOX_ID:-}
       # Mailflare Cloudflare (Hub 2)
       JARVIS_MAIL_TRANSPORT: ${JARVIS_MAIL_TRANSPORT:-cloudflare}
-      JARVIS_MAILFLARE_URL: ${JARVIS_MAILFLARE_URL:-}
+      JARVIS_MAILFLARE_URL: ${JARVIS_MAILFLARE_URL:-https://mailflare.laytech-ia.workers.dev}
       JARVIS_MAILFLARE_API_KEY: ${JARVIS_MAILFLARE_API_KEY:-}
       JARVIS_MAILFLARE_MAILBOX_ID: ${JARVIS_MAILFLARE_MAILBOX_ID:-}
-      JARVIS_MAIL_FROM: ${JARVIS_MAIL_FROM:-}
+      JARVIS_MAIL_FROM: ${JARVIS_MAIL_FROM:-contato@laytech.com.br}
       CF_TOKEN: ${CF_TOKEN:-}
       JARVIS_SEARXNG_URL: ${JARVIS_SEARXNG_URL:-http://odysseus-searxng-1:8088}
       VOICE_ENGINE: ${VOICE_ENGINE:-kokoro}
@@ -155,13 +155,13 @@ services:
       MICROSOFT_OAUTH_TENANT: ${MICROSOFT_OAUTH_TENANT:-common}
     volumes:
       # Banco SQLite (+ WAL/SHM), master.key, vozes e backups — mesmo volume persistente.
-      - ${JARVIS_HOST_DATA_DIR:-./data}:/app/data
+      - ${JARVIS_HOST_DATA_DIR:-/opt/laytech-ai/AssistentePessoal/data}:/app/data
       # Socket privado; somente o serviço principal precisa iniciar chamadas do worker.
       - browser-worker-runtime:/run/jarvis-browser/worker:ro
       - browser-policy-runtime:/run/jarvis-browser/policy:ro
     networks:
       CNC_APP_PROD_01:
-        ipv4_address: ${JARVIS_BIND_IP:-172.28.0.40}
+        ipv4_address: ${JARVIS_BIND_IP:-192.168.2.40}
       media_internal:
       studio_internal:
 
@@ -177,7 +177,7 @@ services:
     devices:
       - "nvidia.com/gpu=all"
     volumes:
-      - ${JARVIS_MODELS_DIR:-./models}/studio:/models:ro
+      - ${JARVIS_MODELS_DIR:-/opt/laytech-ai/models}/studio:/models:ro
     environment:
       STUDIO_MODEL_FILE: ${STUDIO_MODEL_FILE:-/models/sd_xl_turbo_1.0_fp16.q8_0.gguf}
       STUDIO_MAX_VRAM: ${STUDIO_MAX_VRAM:-6}
@@ -227,7 +227,7 @@ services:
       FILMS_DIR: /films
       # Caminho no HOST do mesmo diretório — repassado ao container efêmero (snapshot ro +
       # diretório de saída separado rw), pois quem monta volumes é o daemon, não o worker.
-      FILMS_HOST_PATH: ${JARVIS_HOST_DATA_DIR:-./data}/films
+      FILMS_HOST_PATH: ${JARVIS_HOST_DATA_DIR:-/opt/laytech-ai/AssistentePessoal/data}/films
       # Orquestração via proxy restrito (service openfilm-socket-proxy) — NUNCA docker.sock direto.
       DOCKER_HOST: tcp://openfilm-socket-proxy:2375
       # Imagem do sandbox efêmero (build-only; ver service openfilm-sandbox). Fixada em tag exata.
@@ -236,11 +236,11 @@ services:
       RENDER_TIMEOUT_MS: "1800000"
       MAX_OUTPUT_BYTES: "2147483648"
     volumes:
-      - ${JARVIS_HOST_DATA_DIR:-./data}/tutorials:/work:rw
-      - ${JARVIS_HOST_DATA_DIR:-./data}/studio:/studio:rw
+      - ${JARVIS_HOST_DATA_DIR:-/opt/laytech-ai/AssistentePessoal/data}/tutorials:/work:rw
+      - ${JARVIS_HOST_DATA_DIR:-/opt/laytech-ai/AssistentePessoal/data}/studio:/studio:rw
       # Projetos OpenFilm (film.html, cenas, assets e saídas de render). Sem este volume o
       # render falha fechado (mesma política do STUDIO_DIR).
-      - ${JARVIS_HOST_DATA_DIR:-./data}/films:/films:rw
+      - ${JARVIS_HOST_DATA_DIR:-/opt/laytech-ai/AssistentePessoal/data}/films:/films:rw
     networks:
       - media_internal
       # Rede exclusiva com o proxy do socket Docker (internal, sem egress). O painel não a tem.
@@ -327,7 +327,7 @@ services:
       TRANSFORMERS_OFFLINE: "1"
       PORT: "8091"
     volumes:
-      - ${WANGP_INSTALL_DIR:-./models/wangp/WanGP}:/opt/WanGP:ro
+      - ${WANGP_INSTALL_DIR:-/opt/laytech-ai/models/wangp/WanGP}:/opt/WanGP:ro
       - wangp-work:/work:rw
       - wangp-ffmpeg:/opt/WanGP/ffmpeg_bins:rw
     networks:
@@ -375,7 +375,7 @@ services:
       WHISPER_THREADS: "4"
       CUDA_CACHE_PATH: /tmp/cuda-cache
     volumes:
-      - ${JARVIS_HOST_DATA_DIR:-./data}/whisper-models:/models:ro
+      - ${JARVIS_HOST_DATA_DIR:-/opt/laytech-ai/AssistentePessoal/data}/whisper-models:/models:ro
     networks:
       CNC_APP_PROD_01:
         aliases: [stt]
@@ -514,7 +514,7 @@ services:
       # Xauthority
       - ${XAUTHORITY:-/tmp/.Xauthority}:/tmp/.Xauthority:ro
       # Dados persistentes (screenshots, etc.)
-      - ${JARVIS_HOST_DATA_DIR:-./data}/computer-use:/app/data:rw
+      - ${JARVIS_HOST_DATA_DIR:-/opt/laytech-ai/AssistentePessoal/data}/computer-use:/app/data:rw
     networks:
       CNC_APP_PROD_01:
         aliases: [computer-use]

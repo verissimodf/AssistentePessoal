@@ -2,6 +2,13 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [1.15.1] — 2026-12-03
+
+### Hotfix — Defaults de produção no `docker-compose.yml` (`CNC_APP_PROD_01`)
+
+- **Rede `CNC_APP_PROD_01` (`192.168.2.0/24`)**: restaurado o IP padrão `JARVIS_BIND_IP` para `192.168.2.40` (mantendo a parametrização `${JARVIS_BIND_IP:-192.168.2.40}` via `.env`), corrigindo o erro `no configured subnet contains IP address 172.28.0.40` no deploy em produção.
+- **Origens e caminhos padrão de produção**: restaurados os valores default parametrizados de `JARVIS_ALLOWED_ORIGINS` (incluindo `https://jarvis.laytech.com.br` e tailnet), `JARVIS_MAILFLARE_URL`, `JARVIS_MAIL_FROM`, `JARVIS_HOST_DATA_DIR` (`/opt/laytech-ai/AssistentePessoal/data`, essencial como caminho absoluto em `FILMS_HOST_PATH`), `JARVIS_MODELS_DIR` (`/opt/laytech-ai/models`) e `WANGP_INSTALL_DIR`.
+
 ## [1.15.0] — 2026-12-03
 
 ### Feature — Modernização Kayla (Sprint 0 + Fases 1–3) e Deploy Automático no Host
