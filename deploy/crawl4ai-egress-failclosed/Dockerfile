@@ -13,7 +13,7 @@
 #     "import egress_broker; print(hasattr(egress_broker,'EgressNotReady'))"
 #
 # Rollback: continuar usando a imagem original (o Compose atual não é tocado por este arquivo).
-FROM unclecode/crawl4ai@sha256:bd36741e7bdd35ddc1a05d9183e1d6d8cefb61dd640d944a25d026b76e917690
+FROM unclecode/crawl4ai@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68
 
 USER root
 

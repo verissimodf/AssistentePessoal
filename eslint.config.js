@@ -40,6 +40,14 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // Novas regras estritas introduzidas em eslint-plugin-react-hooks@7 e @eslint/js@10 (#138/#141):
+      // mantidas como aviso enquanto a migração gradual para React Query / React Compiler avança.
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/refs": "warn",
+      "react-hooks/purity": "warn",
+      "react-hooks/immutability": "warn",
+      "preserve-caught-error": "warn",
+      "no-useless-assignment": "warn",
       "no-restricted-imports": [
         "error",
         {
