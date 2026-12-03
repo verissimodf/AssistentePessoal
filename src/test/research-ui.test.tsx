@@ -77,6 +77,13 @@ vi.mock("@/lib/bridge", () => ({
     ],
   })),
   ping: vi.fn(async () => true),
+  getResearchEnginesHealth: vi.fn(async () => ({
+    searxng: { configured: false, ok: false, url: "" },
+    crawl4ai: { configured: false, ok: false, url: "" },
+    stirlingPdf: { configured: false, ok: false, url: "" },
+  })),
+  listKhNotebooks: vi.fn(async () => []),
+  promoteResearchToNotebook: vi.fn(async () => ({ ok: true })),
 }));
 
 describe("researchStatusBadge", () => {

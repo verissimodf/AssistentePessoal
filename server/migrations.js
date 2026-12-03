@@ -3626,6 +3626,116 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       { table: "trg_ownership_immutable", type: "trigger" },
     ],
   },
+  {
+    version: 43,
+    name: "knowledge graph: kh_entities, FTS5 unificado (entities + documents), unicidade em kh_relationships e ownership kh_entity",
+    sql: (db) => {
+      const hasOwnership = tableExists(db, "ownership");
+      const hasRel = tableExists(db, "kh_relationships");
+      const hasDocs = tableExists(db, "documents") && tableExists(db, "document_chunks");
+      const ownershipCopy = hasOwnership
+        ? `INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin)
+           SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v43;`
+        : "";
+      const dedupeRel = hasRel
+        ? `DELETE FROM kh_relationships
+           WHERE rowid NOT IN (
+             SELECT MIN(rowid) FROM kh_relationships
+             GROUP BY owner_admin_id, from_type, from_id, relation, to_type, to_id
+           );
+           CREATE UNIQUE INDEX IF NOT EXISTS idx_kh_rel_unique
+             ON kh_relationships(owner_admin_id, from_type, from_id, relation, to_type, to_id);
+           CREATE INDEX IF NOT EXISTS idx_kh_rel_owner
+             ON kh_relationships(owner_admin_id, kind, created_at);`
+        : "";
+      const backfillDocsFts = hasDocs
+        ? `INSERT INTO documents_fts (document_id, chunk_id, owner_admin_id, title, text)
+           SELECT c.document_id, c.id, o.owner_admin_id, COALESCE(d.name, ''), c.content
+           FROM document_chunks c
+           JOIN documents d ON d.id = c.document_id
+           JOIN ownership o ON o.resource_type = 'document' AND o.resource_id = d.id;`
+        : "";
+      return `
+CREATE TABLE IF NOT EXISTS kh_entities (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  type TEXT NOT NULL CHECK (type IN ('person','org','concept','project','tool','event')),
+  name TEXT NOT NULL,
+  canonical_name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  embedding_json TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (owner_admin_id, type, canonical_name)
+);
+CREATE INDEX IF NOT EXISTS idx_kh_entities_owner ON kh_entities(owner_admin_id, type, canonical_name);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS kh_entities_fts USING fts5(
+  entity_id UNINDEXED,
+  owner_admin_id UNINDEXED,
+  type UNINDEXED,
+  name,
+  description
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
+  document_id UNINDEXED,
+  chunk_id UNINDEXED,
+  owner_admin_id UNINDEXED,
+  title,
+  text
+);
+${backfillDocsFts}
+${dedupeRel}
+
+${hasOwnership ? "DROP TRIGGER IF EXISTS trg_ownership_immutable;" : ""}
+${hasOwnership ? "DROP INDEX IF EXISTS idx_ownership_owner;" : ""}
+${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v43;" : ""}
+CREATE TABLE ownership (
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','kh_library','kh_notebook','kh_source','kh_entity','wf_definition','wf_run','wf_policy','research_project','learn_project','ci_session','ci_procedure','mm_session','pr_rule','if_integration','cal_account','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job','engineering_project','investigation','evidence','learning','decision','computer_use_session','crawl_run','crawl_artifact','openfilm_project')),
+  resource_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  assigned_at TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
+  PRIMARY KEY (resource_type, resource_id)
+);
+${ownershipCopy}
+${hasOwnership ? "DROP TABLE ownership_v43;" : ""}
+CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);
+CREATE TRIGGER trg_ownership_immutable BEFORE UPDATE ON ownership
+BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
+`;
+    },
+    expect: [
+      {
+        table: "kh_entities",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "type",
+          "name",
+          "canonical_name",
+          "description",
+          "embedding_json",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_kh_entities_owner", type: "index" },
+      { table: "kh_entities_fts", type: "table" },
+      { table: "documents_fts", type: "table" },
+      {
+        table: "ownership",
+        type: "table",
+        columns: ["resource_type", "resource_id", "owner_admin_id", "assigned_at", "origin"],
+        primaryKey: ["resource_type", "resource_id"],
+      },
+      { table: "idx_ownership_owner", type: "index" },
+      { table: "trg_ownership_immutable", type: "trigger" },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

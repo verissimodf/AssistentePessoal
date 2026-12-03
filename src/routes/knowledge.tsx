@@ -5,6 +5,7 @@ import {
   Brain,
   FileText,
   Globe,
+  Grid3X3,
   Network,
   Plus,
   Search,
@@ -14,6 +15,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/AppShell";
+import { KnowledgeGraphCanvas } from "@/components/knowledge/KnowledgeGraphCanvas";
+import { RelationshipMatrix } from "@/components/knowledge/RelationshipMatrix";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,14 +108,7 @@ export function KnowledgePage() {
   const [op, setOp] = useState<KhTransformOp>("summary");
   const [prompt, setPrompt] = useState("");
   const [transform, setTransform] = useState<KhTransformResult | null>(null);
-  const [activeTab, setActiveTab] = useState<"acervo" | "graph" | "rag_qa">("acervo");
-  const [selectedNode, setSelectedNode] = useState<{
-    id: string;
-    name: string;
-    type: "lib" | "notebook" | "source";
-    count?: number;
-    info?: string;
-  } | null>(null);
+  const [activeTab, setActiveTab] = useState<"acervo" | "graph" | "matrix" | "rag_qa">("acervo");
 
   const ingestLabels: Record<string, string> = {
     pending: t("kh_status_pending"),
@@ -335,6 +331,15 @@ export function KnowledgePage() {
         </Button>
         <Button
           size="sm"
+          variant={activeTab === "matrix" ? "default" : "outline"}
+          onClick={() => setActiveTab("matrix")}
+          className="gap-2 text-xs"
+        >
+          <Grid3X3 className="h-4 w-4" />
+          Matriz de Relacionamentos
+        </Button>
+        <Button
+          size="sm"
           variant={activeTab === "rag_qa" ? "default" : "outline"}
           onClick={() => setActiveTab("rag_qa")}
           className="gap-2 text-xs"
@@ -345,267 +350,19 @@ export function KnowledgePage() {
       </div>
 
       {activeTab === "graph" && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <div className="hud-panel p-4">
-              <div className="hud-label">Bibliotecas</div>
-              <div className="font-display text-2xl mt-1 text-primary">{(libs ?? []).length}</div>
-            </div>
-            <div className="hud-panel p-4">
-              <div className="hud-label">Notebooks Ativos</div>
-              <div className="font-display text-2xl mt-1 text-emerald-500">
-                {(notebooks ?? []).length}
-              </div>
-            </div>
-            <div className="hud-panel p-4">
-              <div className="hud-label">Fontes Carregadas</div>
-              <div className="font-display text-2xl mt-1 text-cyan-500">
-                {(sources ?? []).length}
-              </div>
-            </div>
-            <div className="hud-panel p-4">
-              <div className="hud-label">Arestas Semânticas</div>
-              <div className="font-display text-2xl mt-1 text-amber-500">
-                {(libs ?? []).length + (notebooks ?? []).length + (sources ?? []).length}
-              </div>
-            </div>
-          </div>
+        <KnowledgeGraphCanvas
+          libraryId={libId || null}
+          notebookId={nbId || null}
+          onNavigateAcervo={(node) => {
+            if (node.type === "library") setLibId(node.id);
+            if (node.type === "notebook") setNbId(node.id);
+            setActiveTab("acervo");
+          }}
+        />
+      )}
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-            <div className="hud-panel p-4 flex flex-col items-center justify-center min-h-[460px] bg-secondary/20 relative overflow-hidden">
-              <div className="absolute top-3 left-4 text-xs text-muted-foreground flex items-center gap-2">
-                <Network className="h-3.5 w-3.5 text-primary" />
-                <span>
-                  Visualizador Topológico do Acervo Kayla (Clique em um nó para inspecionar)
-                </span>
-              </div>
-              <svg viewBox="0 0 700 420" className="w-full max-w-[700px] h-auto select-none">
-                <circle
-                  cx="350"
-                  cy="210"
-                  r="110"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeDasharray="3 3"
-                  className="text-border/40"
-                />
-                <circle
-                  cx="350"
-                  cy="210"
-                  r="180"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeDasharray="4 4"
-                  className="text-border/30"
-                />
-
-                {(libs ?? []).map((l, i) => {
-                  const angle = (i * 2 * Math.PI) / Math.max(1, (libs ?? []).length);
-                  const lx = 350 + 110 * Math.cos(angle);
-                  const ly = 210 + 110 * Math.sin(angle);
-                  return (
-                    <g key={`edge-lib-${l.id}`}>
-                      <line
-                        x1="350"
-                        y1="210"
-                        x2={lx}
-                        y2={ly}
-                        stroke="currentColor"
-                        className="text-primary/30"
-                        strokeWidth="1.5"
-                      />
-                      {(notebooks ?? [])
-                        .filter((n) => n.library_id === l.id)
-                        .map((nb, j, arr) => {
-                          const nbAngle = angle - 0.4 + (j * 0.8) / Math.max(1, arr.length);
-                          const nbx = 350 + 180 * Math.cos(nbAngle);
-                          const nby = 210 + 180 * Math.sin(nbAngle);
-                          return (
-                            <line
-                              key={`edge-nb-${nb.id}`}
-                              x1={lx}
-                              y1={ly}
-                              x2={nbx}
-                              y2={nby}
-                              stroke="currentColor"
-                              className="text-emerald-500/40"
-                              strokeWidth="1.2"
-                            />
-                          );
-                        })}
-                    </g>
-                  );
-                })}
-
-                <g
-                  className="cursor-pointer"
-                  onClick={() =>
-                    setSelectedNode({
-                      id: "kayla-hub",
-                      name: "Kayla Core Hub",
-                      type: "lib",
-                      info: "Núcleo de integração e memória contínua do Assistente Pessoal.",
-                    })
-                  }
-                >
-                  <circle
-                    cx="350"
-                    cy="210"
-                    r="28"
-                    className="fill-primary/20 stroke-primary stroke-2"
-                  />
-                  <circle cx="350" cy="210" r="18" className="fill-primary" />
-                  <text
-                    x="350"
-                    y="214"
-                    textAnchor="middle"
-                    fill="white"
-                    fontSize="9"
-                    fontWeight="bold"
-                  >
-                    KAYLA
-                  </text>
-                  <text
-                    x="350"
-                    y="250"
-                    textAnchor="middle"
-                    className="fill-foreground text-[10px] font-semibold"
-                  >
-                    Memória RAG
-                  </text>
-                </g>
-
-                {(libs ?? []).map((l, i) => {
-                  const angle = (i * 2 * Math.PI) / Math.max(1, (libs ?? []).length);
-                  const lx = 350 + 110 * Math.cos(angle);
-                  const ly = 210 + 110 * Math.sin(angle);
-                  const isSel = selectedNode?.id === l.id;
-                  return (
-                    <g
-                      key={`node-lib-${l.id}`}
-                      className="cursor-pointer transition-transform hover:scale-110"
-                      onClick={() => {
-                        setLibId(l.id);
-                        setSelectedNode({
-                          id: l.id,
-                          name: l.name,
-                          type: "lib",
-                          info: l.description || "Biblioteca de conhecimento.",
-                        });
-                      }}
-                    >
-                      <circle
-                        cx={lx}
-                        cy={ly}
-                        r={isSel ? 20 : 16}
-                        className={
-                          isSel
-                            ? "fill-primary/40 stroke-primary stroke-2"
-                            : "fill-primary/15 stroke-primary/60 stroke-1"
-                        }
-                      />
-                      <circle cx={lx} cy={ly} r={isSel ? 12 : 9} className="fill-primary" />
-                      <text
-                        x={lx}
-                        y={ly + (ly > 210 ? 22 : -18)}
-                        textAnchor="middle"
-                        className="fill-foreground text-[9px] font-medium"
-                      >
-                        {l.name.slice(0, 16)}
-                      </text>
-                    </g>
-                  );
-                })}
-
-                {(notebooks ?? []).map((n, i) => {
-                  const libIndex = (libs ?? []).findIndex((l) => l.id === n.library_id);
-                  const baseAngle =
-                    libIndex >= 0
-                      ? (libIndex * 2 * Math.PI) / Math.max(1, (libs ?? []).length)
-                      : (i * 2 * Math.PI) / Math.max(1, (notebooks ?? []).length);
-                  const nbAngle = baseAngle - 0.3 + (i % 3) * 0.3;
-                  const nbx = 350 + 180 * Math.cos(nbAngle);
-                  const nby = 210 + 180 * Math.sin(nbAngle);
-                  const isSel = selectedNode?.id === n.id;
-                  return (
-                    <g
-                      key={`node-nb-${n.id}`}
-                      className="cursor-pointer transition-transform hover:scale-110"
-                      onClick={() => {
-                        setNbId(n.id);
-                        setSelectedNode({
-                          id: n.id,
-                          name: n.name,
-                          type: "notebook",
-                          count: n.source_count,
-                          info: n.description || "Notebook com fontes indexadas.",
-                        });
-                      }}
-                    >
-                      <circle
-                        cx={nbx}
-                        cy={nby}
-                        r={isSel ? 16 : 12}
-                        className={
-                          isSel
-                            ? "fill-emerald-500/40 stroke-emerald-500 stroke-2"
-                            : "fill-emerald-500/20 stroke-emerald-500/60 stroke-1"
-                        }
-                      />
-                      <circle cx={nbx} cy={nby} r={isSel ? 8 : 6} className="fill-emerald-500" />
-                      <text
-                        x={nbx}
-                        y={nby + (nby > 210 ? 18 : -14)}
-                        textAnchor="middle"
-                        className="fill-foreground text-[8px]"
-                      >
-                        {n.name.slice(0, 14)}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-
-            <aside className="hud-panel p-4 space-y-3">
-              <div className="hud-label">Inspetor de Topologia</div>
-              {selectedNode ? (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-xs font-mono capitalize">
-                      {selectedNode.type}
-                    </Badge>
-                    <span className="font-semibold text-sm">{selectedNode.name}</span>
-                  </div>
-                  {selectedNode.info && (
-                    <p className="text-xs text-muted-foreground">{selectedNode.info}</p>
-                  )}
-                  {selectedNode.count !== undefined && (
-                    <div className="text-xs text-muted-foreground">
-                      Fontes associadas:{" "}
-                      <span className="font-semibold text-foreground">{selectedNode.count}</span>
-                    </div>
-                  )}
-                  <div className="pt-2 border-t border-border">
-                    <Button
-                      size="sm"
-                      className="w-full gap-2 text-xs"
-                      onClick={() => setActiveTab("acervo")}
-                    >
-                      <BookOpen className="h-3.5 w-3.5" />
-                      Explorar no Acervo
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Selecione qualquer nó no grafo para visualizar conexões semânticas, tags,
-                  histórico de versões e abrir seu acervo correspondente.
-                </p>
-              )}
-            </aside>
-          </div>
-        </div>
+      {activeTab === "matrix" && (
+        <RelationshipMatrix libraryId={libId || null} notebookId={nbId || null} />
       )}
 
       {activeTab === "rag_qa" && (

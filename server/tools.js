@@ -1308,10 +1308,37 @@ export async function recall(query, limit = 6, ownerId) {
     const { embedding: _e, ...rest } = r;
     return { ...rest, score };
   });
-  return scored
+  const direct = scored
     .filter((r) => r.score > 0.2)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
+  // 1-hop GraphRAG expansion: surface owner memories linked via shared entities
+  if (direct.length < limit) {
+    try {
+      const { expandGraphContext } = await import("./knowledge-graph.js");
+      const graph = expandGraphContext(ownerId, {
+        query,
+        memoryIds: direct.map((m) => String(m.id)),
+        limit: limit - direct.length,
+      });
+      const seen = new Set(direct.map((m) => String(m.id)));
+      for (const gm of graph.relatedMemories || []) {
+        if (seen.has(String(gm.id)) || direct.length >= limit) continue;
+        seen.add(String(gm.id));
+        direct.push({
+          id: gm.id,
+          content: gm.content,
+          tags: gm.tags || "",
+          created_at: null,
+          score: 0.45,
+          via_graph: { relation: gm.relation, entity: gm.via_entity },
+        });
+      }
+    } catch {
+      /* graph expansion is strictly additive */
+    }
+  }
+  return direct;
 }
 
 /**

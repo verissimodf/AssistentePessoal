@@ -1587,6 +1587,67 @@ export async function importCrawlToDocuments(
   return { document: doc, pages: pages.length };
 }
 
+/** Importa cada página concluída de uma coleta como kh_source individual no Notebook (dedupe por URL). */
+export async function importCrawlToNotebook(adminId, runId, notebookId, { maxPages = 20 } = {}) {
+  const run = runRow(adminId, runId);
+  if (!run) throw new CrawlerError("crawl_not_found", "Coleta não encontrada.", { status: 404 });
+  if (!owns(adminId, "kh_notebook", notebookId)) {
+    throw new CrawlerError("notebook_not_found", "Notebook não encontrado.", { status: 404 });
+  }
+  const pages = db
+    .prepare(
+      "SELECT * FROM crawl_pages WHERE run_id = ? AND status = 'completed' ORDER BY created_at LIMIT ?",
+    )
+    .all(run.id, clampInt(maxPages, 1, 50, 20));
+  if (!pages.length) {
+    throw new CrawlerError("crawl_no_completed_pages", "Não há páginas concluídas para importar.", {
+      status: 409,
+    });
+  }
+  const { createSource } = await import("./knowledge.js");
+  const seenUrls = new Set();
+  const sources = [];
+  for (const p of pages) {
+    const canonicalUrl = String(p.url || "")
+      .trim()
+      .replace(/#.*$/, "");
+    if (canonicalUrl && seenUrls.has(canonicalUrl)) continue;
+    if (canonicalUrl) seenUrls.add(canonicalUrl);
+    const art = db
+      .prepare(
+        "SELECT * FROM crawl_artifacts WHERE run_id = ? AND kind = 'page_markdown' AND name LIKE ?",
+      )
+      .get(run.id, `page-%${(p.content_sha256 || "").slice(0, 12)}.md`);
+    let body = p.excerpt || "";
+    if (art) {
+      try {
+        const buf = readFileSync(safeArtifactPath(run.id, art.name));
+        if (sha256(buf) === art.sha256) body = buf.toString("utf8");
+      } catch {
+        /* fallback to excerpt */
+      }
+    }
+    const content = `# ${p.title || redactUrl(p.url)}\n\nFonte: ${p.url}\n\n${body}`;
+    const { source: src } = await createSource(adminId, {
+      notebookId,
+      type: "text",
+      title: String(p.title || redactUrl(p.url)).slice(0, 180),
+      description: `Coleta Crawl4AI (${run.seed_host})`,
+      content,
+      mime: "text/markdown",
+      tags: ["crawl", run.seed_host],
+      provenanceExtra: { crawl_run_id: run.id, source_url: p.url },
+    });
+    if (src) sources.push(src);
+  }
+  audit("crawl.imported_notebook", {
+    ids: [run.id, notebookId],
+    count: sources.length,
+    status: "completed",
+  });
+  return { ok: true, count: sources.length, sources };
+}
+
 /** Limpeza de execuções terminais antigas; artefatos e ownership saem junto. */
 export function cleanupCrawls({
   olderThanDays = CRAWL_LIMITS.artifactRetentionDays,

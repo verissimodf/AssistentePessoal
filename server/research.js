@@ -683,3 +683,102 @@ export function deleteResearch(adminId, projectId) {
   audit("research.deleted", { admin: adminId, ids: [projectId] });
   return true;
 }
+
+/** Promove relatório e alegações verificadas de uma pesquisa para um Notebook do Knowledge Hub com proveniência. */
+export async function promoteResearchToNotebook(adminId, projectId, notebookId) {
+  if (!adminId || !projectId || !notebookId) return { error: "invalid_params" };
+  if (!owns(adminId, "research_project", projectId)) return { error: "not_found" };
+  if (!owns(adminId, "kh_notebook", notebookId)) return { error: "notebook_not_found" };
+
+  const proj = projRow(db.prepare("SELECT * FROM research_projects WHERE id = ?").get(projectId));
+  if (!proj) return { error: "not_found" };
+  const report = db
+    .prepare("SELECT * FROM research_reports WHERE project_id = ? ORDER BY version DESC LIMIT 1")
+    .get(projectId);
+  const claims = db
+    .prepare("SELECT statement, status FROM research_claims WHERE project_id = ? LIMIT 40")
+    .all(projectId);
+  const evidence = db
+    .prepare("SELECT quote, source_id FROM research_evidence WHERE project_id = ? LIMIT 40")
+    .all(projectId);
+
+  const md = [
+    `# Pesquisa: ${proj.title}`,
+    "",
+    `> Pergunta original: ${proj.question}`,
+    `> Projeto ID: ${proj.id} · Status: ${proj.status}`,
+    "",
+    report?.markdown || "_Relatório ainda não gerado._",
+    "",
+    claims.length
+      ? `## Alegações Verificadas (${claims.length})\n` +
+        claims.map((c) => `- **[${c.status}]** ${c.statement}`).join("\n")
+      : "",
+    evidence.length
+      ? `\n## Citações Verbatim (${evidence.length})\n` +
+        evidence
+          .map((e) => `> "${String(e.quote || "").trim()}" (fonte: ${e.source_id})`)
+          .join("\n\n")
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const { createSource } = await import("./knowledge.js");
+  const { linkNodes } = await import("./knowledge-graph.js");
+  const { source } = await createSource(adminId, {
+    notebookId,
+    type: "text",
+    title: `Pesquisa: ${clean(proj.title, 160)}`,
+    description: `Relatório promovido de Deep Research (${proj.id})`,
+    content: md,
+    mime: "text/markdown",
+    tags: ["research", "deep-research"],
+    provenanceExtra: { promoted_from_research: proj.id, report_version: report?.version || 0 },
+  });
+  try {
+    linkNodes(adminId, {
+      fromType: "source",
+      fromId: source.id,
+      relation: "derived_from",
+      toType: "notebook",
+      toId: notebookId,
+      kind: "explicit",
+      confidence: 1.0,
+      provenance: { via: "research_promote", research_project_id: proj.id },
+    });
+  } catch {
+    /* non-fatal */
+  }
+  audit("research.promoted", { admin: adminId, ids: [proj.id, source.id] });
+  return { ok: true, source };
+}
+
+/** Saúde real dos motores de pesquisa/extração (substitui badges verdes hardcoded na UI). */
+export async function getResearchEnginesHealth({ fetchFn = fetch } = {}) {
+  const probe = async (url, path = "") => {
+    const cleanUrl = String(url || "")
+      .trim()
+      .replace(/\/+$/, "");
+    if (!cleanUrl) return { configured: false, ok: false, url: "" };
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 2500);
+    try {
+      const r = await fetchFn(`${cleanUrl}${path}`, { method: "GET", signal: ctrl.signal });
+      return { configured: true, ok: r.ok || r.status < 500, status: r.status, url: cleanUrl };
+    } catch {
+      return { configured: true, ok: false, status: 0, url: cleanUrl };
+    } finally {
+      clearTimeout(t);
+    }
+  };
+  const searxUrl = process.env.JARVIS_SEARXNG_URL || "";
+  const crawlUrl = process.env.JARVIS_CRAWL4AI_URL || process.env.CRAWL4AI_URL || "";
+  const stirlingUrl = process.env.STIRLING_PDF_URL || "";
+  const [searxng, crawl4ai, stirlingPdf] = await Promise.all([
+    probe(searxUrl, "/healthz"),
+    probe(crawlUrl, "/health"),
+    probe(stirlingUrl, "/api/v1/info/status"),
+  ]);
+  return { searxng, crawl4ai, stirlingPdf };
+}
