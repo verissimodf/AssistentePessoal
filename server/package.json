@@ -15,7 +15,7 @@
   "dependencies": {
     "imapflow": "^2.12.2",
     "nodemailer": "10.6.1",
-    "ioredis": "^5.4.1",
+    "ioredis": "^6.1.0",
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/sdk-node": "^0.301.2",
     "@opentelemetry/auto-instrumentations-node": "^0.83.1",
