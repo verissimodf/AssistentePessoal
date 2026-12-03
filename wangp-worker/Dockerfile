@@ -5,7 +5,7 @@
 #   - real: requer WanGP instalado em /opt/WanGP com as dependências Python do projeto
 #     (PyTorch + requirements) já resolvidas na imagem ou num virtualenv montado.
 #     O MVP foi validado em modo falso; a imagem real não foi construída neste host.
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
