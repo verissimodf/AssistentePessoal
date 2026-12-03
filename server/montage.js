@@ -564,6 +564,71 @@ export function generateMontageTimeline({
 
 const activeJobs = new Map();
 
+function hasMontageJobsTable() {
+  return !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='montage_jobs'")
+    .get();
+}
+
+function persistMontageJob(adminId, job) {
+  if (!adminId || !job?.id || !hasMontageJobsTable()) return;
+  const ts = now();
+  const payload = JSON.stringify({
+    pipelineName: job.pipelineName,
+    aspectRatio: job.aspectRatio,
+    duration: job.duration,
+    floorReport: job.floorReport || null,
+  });
+  db.prepare(
+    `INSERT INTO montage_jobs (id, owner_admin_id, pipeline_id, title, status, progress, payload_json, output_path, asset_id, error, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       status = excluded.status,
+       progress = excluded.progress,
+       output_path = excluded.output_path,
+       asset_id = excluded.asset_id,
+       error = excluded.error,
+       updated_at = excluded.updated_at`,
+  ).run(
+    job.id,
+    adminId,
+    job.pipelineId || "animated-explainer",
+    job.title || "",
+    job.status || "queued",
+    Number(job.progress || 0),
+    payload,
+    job.output_path || null,
+    job.asset_id || null,
+    job.error || null,
+    job.created_at || ts,
+    ts,
+  );
+}
+
+function rowToMontageJob(r) {
+  let meta = {};
+  try {
+    meta = r.payload_json ? JSON.parse(r.payload_json) : {};
+  } catch {
+    meta = {};
+  }
+  return {
+    id: r.id,
+    title: r.title,
+    pipelineId: r.pipeline_id,
+    pipelineName: meta.pipelineName || r.pipeline_id,
+    aspectRatio: meta.aspectRatio || "16:9",
+    duration: meta.duration || 0,
+    status: r.status,
+    progress: r.progress,
+    created_at: r.created_at,
+    output_path: r.output_path,
+    asset_id: r.asset_id,
+    error: r.error,
+    floorReport: meta.floorReport || null,
+  };
+}
+
 export function listMontagePipelines() {
   return Object.values(MONTAGE_PIPELINES);
 }
@@ -574,11 +639,30 @@ export function getMontagePipeline(id) {
 
 export function getMontageJob(adminId, jobId) {
   if (!owns(adminId, "studio_video_job", jobId)) return null;
-  return activeJobs.get(jobId) || null;
+  if (activeJobs.has(jobId)) return activeJobs.get(jobId);
+  if (!hasMontageJobsTable()) return null;
+  const row = db
+    .prepare("SELECT * FROM montage_jobs WHERE id = ? AND owner_admin_id = ?")
+    .get(jobId, adminId);
+  return row ? rowToMontageJob(row) : null;
 }
 
 export function listMontageJobs(adminId) {
-  return Array.from(activeJobs.values()).filter((j) => owns(adminId, "studio_video_job", j.id));
+  const byId = new Map();
+  if (hasMontageJobsTable()) {
+    const rows = db
+      .prepare(
+        "SELECT * FROM montage_jobs WHERE owner_admin_id = ? ORDER BY created_at DESC LIMIT 100",
+      )
+      .all(adminId);
+    for (const r of rows) {
+      if (owns(adminId, "studio_video_job", r.id)) byId.set(r.id, rowToMontageJob(r));
+    }
+  }
+  for (const j of activeJobs.values()) {
+    if (owns(adminId, "studio_video_job", j.id)) byId.set(j.id, j);
+  }
+  return Array.from(byId.values());
 }
 
 /**
@@ -636,6 +720,7 @@ export async function createMontageRenderJob({ timeline, pipelineId, title, admi
   };
 
   activeJobs.set(jobId, job);
+  persistMontageJob(adminId, job);
   audit(adminId, "montage_job_created", "studio_video_job", jobId, {
     title: job.title,
     pipeline: selectedPipeline.id,
@@ -648,6 +733,7 @@ export async function createMontageRenderJob({ timeline, pipelineId, title, admi
   executeMontageRender(job, remotionProps, jobDir, adminId).catch((err) => {
     job.status = "failed";
     job.error = err.message;
+    persistMontageJob(adminId, job);
   });
 
   return job;
@@ -657,6 +743,7 @@ async function executeMontageRender(job, props, jobDir, adminId) {
   try {
     job.status = "rendering";
     job.progress = 15;
+    persistMontageJob(adminId, job);
 
     const outputPath = join(jobDir, `montage-${job.id}.mp4`);
 
@@ -666,6 +753,7 @@ async function executeMontageRender(job, props, jobDir, adminId) {
       job.status = "ready";
       job.progress = 100;
       job.output_path = outputPath;
+      persistMontageJob(adminId, job);
       audit(adminId, "montage_job_rendered", "studio_video_job", job.id, { outputPath });
       return;
     }
@@ -673,6 +761,7 @@ async function executeMontageRender(job, props, jobDir, adminId) {
     const montageWorkerUrl = process.env.MONTAGE_WORKER_URL;
     if (montageWorkerUrl) {
       job.progress = 30;
+      persistMontageJob(adminId, job);
       const res = await fetch(`${montageWorkerUrl}/render`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -685,6 +774,7 @@ async function executeMontageRender(job, props, jobDir, adminId) {
       job.status = "ready";
       job.progress = 100;
       job.output_path = outputPath;
+      persistMontageJob(adminId, job);
 
       try {
         const stat = statSync(outputPath);

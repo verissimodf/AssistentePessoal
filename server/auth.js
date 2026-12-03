@@ -204,6 +204,11 @@ export const TOOL_SCOPES = {
   money_dispatch_command: "media:generate",
   money_get_status: "media:read",
   money_list_artifacts: "media:read",
+  // OpenFilm: composição de vídeo em sandbox efêmero
+  openfilm_create_project: "media:generate",
+  openfilm_render: "media:generate",
+  openfilm_list_projects: "media:read",
+  openfilm_get_exports: "media:read",
 };
 
 /** Loopback sources (all local processes look identical here). */

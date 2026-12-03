@@ -1,7 +1,6 @@
 # 🏛️ Arquitetura do Sistema e Fluxo de Dados
 
-Documento atualizado para a release **1.11.0** (esquema SQLite **28**). Descreve a topologia real,
-os componentes e os limites de confiança. Para configuração, ver `docs/CONFIGURACAO.md`.
+Documento atualizado para a linha **v1.15+ / Modernização Kayla** (runtime **Node 26**, esquema SQLite **v44** — inclui Cockpit HUD 3-painéis com streaming delta, Knowledge Graph & Matriz de Relacionamentos v43, persistência SQLite de jobs de Estúdio v44 e roteadores modulares `server/routes/*.js` + `src/lib/bridge/*.ts`). Descreve a topologia real, os componentes e os limites de confiança. Para configuração, ver `docs/CONFIGURACAO.md`.
 
 ---
 

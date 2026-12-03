@@ -1,5 +1,16 @@
 # Validação
 
+## Modernização Kayla — Sprint 0 + Fases 1, 2 e 3 (2026-12-02, schema v44)
+
+Consolidação integrada na branch `develop` (Git Flow a partir de `main @ bb4f400`):
+
+| Marco | Branch / Schema | Entregáveis Principais | Verificação |
+| --- | --- | --- | --- |
+| **Sprint 0 (P0)** | `feature/sprint0-estabilizacao-p0` (v42) | Vitest Node 26 + 20 erros `tsc`, Ownership 40/40, Secret Crypto, 3 bugs Calendar/OAuth + `read_calendar`, Knowledge Hub FTS5/415/tags, Graceful Shutdown, OTel opcional, `cli-doctor` read-only, Compose hardening, `ping()` cache, `stopSpeaking()`, `h-screen` nas 20 rotas | Backend 1.176/1.176 · Vitest 37/37 (222) · `tsc` 0 · `lint` 0 · Gate 5/5 unânime |
+| **Fase 1 (Cockpit HUD + Comms)** | `feature/fase1-cockpit-hud-comms` (v42) | Streaming NDJSON token-a-token, Cockpit 3-painéis (`react-resizable-panels`), `TelemetryBar`, `ToolCallCard`, `ContextDrawer` (TanStack Query), `CommandPalette` 27 rotas, marca **Kayla**, `i18n` lazy (`en`/`es`), sync bidirecional Google/Outlook/CalDAV + MIME multipart | Backend 1.189/1.189 · Vitest 38/38 (228) · `tsc` 0 · `lint` 0 · Gate 5/5 unânime |
+| **Fase 2 (Conhecimento & Grafo v43)** | `feature/fase2-knowledge-graph-v43` (**v43**) | `kh_entities` + FTS5 unificado (`kh_entities_fts`, `documents_fts`), `server/knowledge-graph.js`, GraphRAG 1-hop (`khSearch`/`recall`), `Float32Array` cache, ponte OCR Stirling-PDF, pipelines 1-clique (Research→Notebook, Crawl4AI→Notebook), `KnowledgeGraphCanvas` + `RelationshipMatrix` reais (0 SVG decorativo) | `fase2-knowledge-graph.test.mjs` + regressão 105/105 · Vitest 39/39 (230) · `tsc` 0 · `lint` 0 |
+| **Fase 3 (Estúdio & Modularização v44)** | `feature/fase3-studio-modularizacao` (**v44**) | Remoção de 4 arquivos Python mortos (2.281 LOC), migração v44 (`montage_jobs` + `moneyprinter_jobs` em SQLite), consolidação Estúdio, `openfilm_*` em `auth.js`, roteador modular `server/routes/knowledge-graph.js` + `src/lib/bridge/knowledge-graph.ts`, sincronização de `AGENTS.md` e `docs/` | `fase3-studio-persistence.test.mjs` + `migrations` + `http-auth` + `tool-scope-consistency` + Vitest + `tsc` + `lint` + `vite build` |
+
 ## Release 1.13.x — provas duráveis, cancelamento confiável e Node 26 (2026-11-29/30)
 
 Resultados da 1.13.0 publicada (merge `5bb852e`) no Node local (v22.22.2), salvo indicação diferente; a última linha registra a validação do hotfix 1.13.1 (publicado como tag `v1.13.1`).
