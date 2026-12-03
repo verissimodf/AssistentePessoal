@@ -3736,6 +3736,83 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       { table: "trg_ownership_immutable", type: "trigger" },
     ],
   },
+  {
+    version: 44,
+    name: "studio: persistência SQLite de jobs OpenMontage (montage_jobs) e MoneyPrinter (moneyprinter_jobs)",
+    sql: () => `
+CREATE TABLE IF NOT EXISTS montage_jobs (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  pipeline_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',
+  progress INTEGER NOT NULL DEFAULT 0,
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  output_path TEXT,
+  asset_id TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_montage_jobs_owner ON montage_jobs(owner_admin_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS moneyprinter_jobs (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  project_id TEXT NOT NULL,
+  command TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',
+  progress INTEGER NOT NULL DEFAULT 0,
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  output_json TEXT NOT NULL DEFAULT '{}',
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_moneyprinter_jobs_owner ON moneyprinter_jobs(owner_admin_id, created_at DESC);
+`,
+    expect: [
+      {
+        table: "montage_jobs",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "pipeline_id",
+          "title",
+          "status",
+          "progress",
+          "payload_json",
+          "output_path",
+          "asset_id",
+          "error",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_montage_jobs_owner", type: "index" },
+      {
+        table: "moneyprinter_jobs",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "project_id",
+          "command",
+          "status",
+          "progress",
+          "payload_json",
+          "output_json",
+          "error",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "idx_moneyprinter_jobs_owner", type: "index" },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

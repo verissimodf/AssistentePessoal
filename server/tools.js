@@ -455,15 +455,6 @@ export const TOOL_DEFS = {
     params: { id: "string" },
   },
 };
-// OpenFilm: mapeamento tool→escopo. Registrado aqui (e não em auth.js) porque esta tarefa
-// delimita os arquivos editáveis; o choke point de callTool continua lendo TOOL_SCOPES[name]
-// normalmente (e tests/tool-scope-consistency exige uma entrada por tool definida).
-Object.assign(TOOL_SCOPES, {
-  openfilm_create_project: "media:generate",
-  openfilm_render: "media:generate",
-  openfilm_list_projects: "media:read",
-  openfilm_get_exports: "media:read",
-});
 // Alias exposed in the panel
 TOOL_DEFS.read_calendar.params = {};
 

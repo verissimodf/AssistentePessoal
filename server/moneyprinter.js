@@ -657,6 +657,73 @@ export const ALLOWED_COMMANDS = new Set([
 
 const activeTasks = new Map();
 
+function hasMoneyPrinterJobsTable() {
+  return !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='moneyprinter_jobs'")
+    .get();
+}
+
+function persistMoneyPrinterJob(adminId, command, task) {
+  if (!adminId || !task?.id || !hasMoneyPrinterJobsTable()) return;
+  const ts = now();
+  const payload = JSON.stringify({
+    title: task.title,
+    aspectRatio: task.aspectRatio,
+  });
+  const output = JSON.stringify({
+    output_path: task.output_path || null,
+  });
+  db.prepare(
+    `INSERT INTO moneyprinter_jobs (id, owner_admin_id, project_id, command, status, progress, payload_json, output_json, error, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       status = excluded.status,
+       progress = excluded.progress,
+       output_json = excluded.output_json,
+       error = excluded.error,
+       updated_at = excluded.updated_at`,
+  ).run(
+    task.id,
+    adminId,
+    task.projectId || task.id,
+    command || "render_final",
+    task.status || "queued",
+    Number(task.progress || 0),
+    payload,
+    output,
+    task.error || null,
+    task.created_at || ts,
+    ts,
+  );
+}
+
+function readMoneyPrinterJob(adminId, taskId) {
+  if (!adminId || !taskId || !hasMoneyPrinterJobsTable()) return null;
+  const row = db
+    .prepare("SELECT * FROM moneyprinter_jobs WHERE id = ? AND owner_admin_id = ?")
+    .get(taskId, adminId);
+  if (!row) return null;
+  let meta = {};
+  let out = {};
+  try {
+    meta = row.payload_json ? JSON.parse(row.payload_json) : {};
+    out = row.output_json ? JSON.parse(row.output_json) : {};
+  } catch {
+    /* ignore */
+  }
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    title: meta.title || "Vídeo MoneyPrinter",
+    aspectRatio: meta.aspectRatio || "9:16",
+    status: row.status,
+    progress: row.progress,
+    output_path: out.output_path || null,
+    created_at: row.created_at,
+    error: row.error,
+  };
+}
+
 /**
  * Valida se um comando e seus parâmetros são estruturados e seguros.
  * Impede injeção de comandos arbitrários ou caminhos fora do diretório padrão.
@@ -814,12 +881,16 @@ export async function dispatchMoneyPrinterCommand({ command, params = {}, adminI
       };
 
       activeTasks.set(taskId, task);
+      persistMoneyPrinterJob(adminId, command, task);
       audit(adminId, "mpt_render_queued", "studio_video_job", taskId, { title: task.title });
 
-      executeTaskRender(task, params, projectDir, adminId).catch((err) => {
-        task.status = "failed";
-        task.error = err.message;
-      });
+      executeTaskRender(task, params, projectDir, adminId)
+        .then(() => persistMoneyPrinterJob(adminId, command, task))
+        .catch((err) => {
+          task.status = "failed";
+          task.error = err.message;
+          persistMoneyPrinterJob(adminId, command, task);
+        });
 
       return { ok: true, task };
     }
@@ -832,7 +903,7 @@ export async function dispatchMoneyPrinterCommand({ command, params = {}, adminI
       ) {
         return { ok: false, error: "task_not_found" };
       }
-      const t = activeTasks.get(taskId);
+      const t = activeTasks.get(taskId) || readMoneyPrinterJob(adminId, taskId);
       return { ok: true, task: t || null };
     }
 
@@ -844,7 +915,7 @@ export async function dispatchMoneyPrinterCommand({ command, params = {}, adminI
       ) {
         return { ok: false, error: "task_not_found" };
       }
-      const t = activeTasks.get(taskId);
+      const t = activeTasks.get(taskId) || readMoneyPrinterJob(adminId, taskId);
       if (t) {
         t.status = "cancelled";
         if (t.abortController) {
@@ -852,6 +923,7 @@ export async function dispatchMoneyPrinterCommand({ command, params = {}, adminI
             t.abortController.abort();
           } catch {}
         }
+        persistMoneyPrinterJob(adminId, "cancel", t);
         audit(adminId, "mpt_render_cancelled", "studio_video_job", taskId, {});
       }
       return { ok: true, taskId, status: "cancelled" };
