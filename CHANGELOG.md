@@ -2,6 +2,16 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [1.15.0] — 2026-12-03
+
+### Feature — Modernização Kayla (Sprint 0 + Fases 1–3) e Deploy Automático no Host
+
+- **Sprint 0 — Estabilização P0**: correção de 20 erros `tsc`, cobertura completa de `ownership` (40/40 tipos + `dropOwnership` em `deleteResearch`), compatibilidade de `JARVIS_MASTER_KEY` 64-hex e `FRESH_DIR_INDEPENDENT` (`films`, `computer-use`), unificação de `read_calendar` em `cal_events`, fusão FTS5+RAG no Knowledge Hub, URL HTML→Markdown (sem 415), tags em `createNote`, Graceful Shutdown, OTel opcional, `cli-doctor.mjs` somente-leitura, `boot.mjs` (`JARVIS_PORT`), cache/dedupe de `ping()` no `bridge.ts`, fix de `stopSpeaking()` e remoção do double-scroll (`h-screen`) em 20 rotas.
+- **Fase 1 — Cockpit HUD, Streaming & Comunicações**: streaming NDJSON token-a-token (`delta`/`tool_start`/`tool_end`), Cockpit HUD redimensionável de 3 painéis (`TelemetryBar`, `ToolCallCard`, `ContextDrawer` com 5 abas via TanStack Query, `Avatar3D` acoplável), `CommandPalette` indexando as 27 rotas, identidade visual unificada **Kayla**, `i18n` lazy-loaded (`src/lib/locales/{pt,en,es}.ts`), sincronização bidirecional Google/Outlook/CalDAV e suporte MIME multipart em `mail-imap.js` (mantendo D9 `confirm === "ENVIAR"`).
+- **Fase 2 — Knowledge Graph & Pesquisa (Schema v43)**: migração **v43** (`kh_entities`, `kh_entities_fts`, `documents_fts`, índice único em `kh_relationships`, `ownership` com 41 tipos), `server/knowledge-graph.js` + GraphRAG 1-hop em `khSearch` e `recall()`, cache vetorial `Float32Array` + ponte OCR Stirling-PDF em `documents.js`, pipelines 1-clique (`promoteResearchToNotebook`, `importCrawlToNotebook`, `getResearchEnginesHealth`), canvas interativo `KnowledgeGraphCanvas` e matriz `RelationshipMatrix`.
+- **Fase 3 — Estúdio SQLite & Modularização (Schema v44)**: migração **v44** (`montage_jobs` e `moneyprinter_jobs` persistidos em SQLite), remoção de 4 módulos Python órfãos (-2.281 LOC), escopos `openfilm_*` centralizados em `server/auth.js`, router modular `server/routes/knowledge-graph.js` e bridge `src/lib/bridge/knowledge-graph.ts`, documentação atualizada (`AGENTS.md`, `ARQUITETURA.md`, `CONFIGURACAO.md`, `VALIDACAO.md`).
+- **Deploy automático no host (`scripts/deploy-host.sh`)**: script idempotente que consulta a maior tag SemVer estável (`vX.Y.Z`, ignorando pre-releases e `archive/*`), protege concorrência com `flock`, executa backup verificado (`tar -tf`), build com `RELEASE_BUILD=1`, validação de saúde em `/api/health` (versão + commit) e rollback automático em caso de falha.
+
 ## [1.14.0] — 2026-12-01
 
 ### Feature — OpenFilm: motor de composição de vídeo em sandbox efêmero (fase 2)

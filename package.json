@@ -1,6 +1,6 @@
 {
   "name": "assistente-pessoal-jarvis-frontend",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "private": true,
   "sideEffects": false,
   "type": "module",
@@ -21,7 +21,8 @@
     "test": "vitest run",
     "eval:agents": "node scripts/evaluate-agent-flows.mjs",
     "test:watch": "vitest",
-    "update:release": "scripts/update-release.sh"
+    "update:release": "scripts/update-release.sh",
+    "deploy:host": "scripts/deploy-host.sh"
   },
   "overrides": {
     "rolldown": "1.2.1",

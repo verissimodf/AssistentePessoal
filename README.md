@@ -1,9 +1,9 @@
-# 🤖 AssistentePessoal (J.A.R.V.I.S.) — v1.14.0
+# 🤖 AssistentePessoal (J.A.R.V.I.S.) — v1.15.0
 
-[![Version](https://img.shields.io/badge/version-1.14.0-blue.svg?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/version-1.15.0-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![Test Suite](https://img.shields.io/badge/tests-1181%20backend%20%2B%20217%20frontend-success.svg?style=flat-square)](tests/)
-[![Schema](https://img.shields.io/badge/schema-42-informational.svg?style=flat-square)](server/migrations.js)
+[![Schema](https://img.shields.io/badge/schema-44-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
 
