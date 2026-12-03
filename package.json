@@ -11,6 +11,7 @@
     "boot": "node scripts/boot.mjs",
     "stop": "node scripts/stop-services.mjs",
     "doctor": "node scripts/cli-doctor.mjs",
+    "security:guard": "node scripts/security-deps-guard.mjs",
     "dev": "vite dev --port 8080",
     "build": "vite build",
     "build:dev": "vite build --mode development",
@@ -26,7 +27,7 @@
     "rolldown": "1.2.1",
     "vite": "8.3.5",
     "@vitest/mocker": "4.1.12",
-    "minimatch": "^11.0.5"
+    "minimatch": "11.0.8"
   },
   "dependencies": {
     "@eslint/config-array": "^0.23.5",
@@ -55,7 +56,7 @@
     "date-fns": "^4.1.0",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.575.0",
-    "minimatch": "^11.0.5",
+    "minimatch": "11.0.8",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
