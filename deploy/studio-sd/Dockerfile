@@ -1,7 +1,7 @@
 # Estúdio (stable-diffusion.cpp sd-server) com backend CUDA compilado na imagem.
 # `runtime/` (build Vulkan pré-compilado) NÃO é copiado: o binário CUDA é construído
 # aqui a partir do commit fixo, com o submódulo ggml.
-FROM nvidia/cuda:12.6.3-devel-ubuntu24.04 AS build
+FROM nvidia/cuda:13.5.0-devel-ubuntu24.04 AS build
 ARG SD_COMMIT=fc350be2ceeeb859bcc201ac435591ed7d46821d
 ARG CUDA_ARCH=86
 ENV DEBIAN_FRONTEND=noninteractive
@@ -20,7 +20,7 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_EXE_LINKER_FLAGS="-L/usr/local/cuda/lib64/stubs -Wl,-rpath-link,/usr/local/cuda/lib64/stubs" \
  && cmake --build build --config Release --target sd-server --target sd-cli -j4
 
-FROM nvidia/cuda:12.6.3-runtime-ubuntu24.04
+FROM nvidia/cuda:13.5.0-runtime-ubuntu24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
