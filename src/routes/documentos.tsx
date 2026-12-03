@@ -617,139 +617,149 @@ export function DocumentsPage() {
         </TabsContent>
 
         <TabsContent value="stirling" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-4 backdrop-blur-sm">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <FileText className="h-5 w-5 text-primary" />
-                <h3 className="font-semibold text-foreground">Stirling-PDF Studio</h3>
-                <Badge
-                  variant="outline"
-                  className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
-                >
-                  stirling.laytech.com.br
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Suíte soberana de processamento e manipulação de PDFs no host: OCR, fusão,
-                compressão e conversão.
-              </p>
-            </div>
-            <a
-              href="https://stirling.laytech.com.br"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-9 items-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
-            >
-              <ExternalLink className="mr-1.5 h-4 w-4" />
-              Abrir Stirling-PDF Web
-            </a>
-          </div>
+          {(() => {
+            const stirlingBase = String(
+              import.meta.env["VITE_STIRLING_PDF_URL"] || "/services/stirling",
+            ).replace(/\/+$/, "");
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-card/60 p-4 backdrop-blur-sm">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-5 w-5 text-primary" />
+                      <h3 className="font-semibold text-foreground">Stirling-PDF Studio</h3>
+                      <Badge
+                        variant="outline"
+                        className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-[10px]"
+                      >
+                        {stirlingBase}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Suíte soberana de processamento e manipulação de PDFs no host: OCR automático
+                      no RAG, fusão, compressão e conversão.
+                    </p>
+                  </div>
+                  <a
+                    href={stirlingBase}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 items-center rounded-md border border-primary/40 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+                  >
+                    <ExternalLink className="mr-1.5 h-4 w-4" />
+                    Abrir Stirling-PDF Web
+                  </a>
+                </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <a
-              href="https://stirling.laytech.com.br/merge-pdfs"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-primary font-medium text-xs">
-                  <Combine className="h-4 w-4 transition-transform group-hover:scale-110" />
-                  <span>Mesclar PDFs</span>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <a
+                    href={`${stirlingBase}/merge-pdfs`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <Combine className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Mesclar PDFs</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Junte múltiplos relatórios, contratos e anexos em um único arquivo PDF
+                      unificado.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/split-pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <Split className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Dividir PDF</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Extraia páginas selecionadas ou divida documentos por capítulos e seções.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/ocr-pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <ScanText className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>OCR Inteligente</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Adicione camada de texto pesquisável a PDFs escaneados para indexação pelo RAG
+                      da Kayla.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/compress-pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <Minimize2 className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Comprimir PDF</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Otimize tamanho e resolução para envios por e-mail e armazenamento econômico.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/file-to-pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <FileCode className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Converter Documentos</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Converta arquivos Word, Imagens e HTML para PDF compatível com padrão A-1a/b.
+                    </p>
+                  </a>
+                  <a
+                    href={`${stirlingBase}/add-password`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-primary font-medium text-xs">
+                        <Lock className="h-4 w-4 transition-transform group-hover:scale-110" />
+                        <span>Segurança & Senhas</span>
+                      </div>
+                      <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Aplique proteção por senha ou remova restrições de PDFs sob controle local.
+                    </p>
+                  </a>
                 </div>
-                <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Junte múltiplos relatórios, contratos e anexos em um único arquivo PDF unificado.
-              </p>
-            </a>
-            <a
-              href="https://stirling.laytech.com.br/split-pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-primary font-medium text-xs">
-                  <Split className="h-4 w-4 transition-transform group-hover:scale-110" />
-                  <span>Dividir PDF</span>
-                </div>
-                <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Extraia páginas selecionadas ou divida documentos por capítulos e seções.
-              </p>
-            </a>
-            <a
-              href="https://stirling.laytech.com.br/ocr-pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-primary font-medium text-xs">
-                  <ScanText className="h-4 w-4 transition-transform group-hover:scale-110" />
-                  <span>OCR Inteligente</span>
-                </div>
-                <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Adicione camada de texto pesquisável a PDFs escaneados para indexação pelo RAG da
-                Kayla.
-              </p>
-            </a>
-            <a
-              href="https://stirling.laytech.com.br/compress-pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-primary font-medium text-xs">
-                  <Minimize2 className="h-4 w-4 transition-transform group-hover:scale-110" />
-                  <span>Comprimir PDF</span>
-                </div>
-                <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Otimize tamanho e resolução para envios por e-mail e armazenamento econômico.
-              </p>
-            </a>
-            <a
-              href="https://stirling.laytech.com.br/file-to-pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-primary font-medium text-xs">
-                  <FileCode className="h-4 w-4 transition-transform group-hover:scale-110" />
-                  <span>Converter Documentos</span>
-                </div>
-                <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Converta arquivos Word, Imagens e HTML para PDF compatível com padrão A-1a/b.
-              </p>
-            </a>
-            <a
-              href="https://stirling.laytech.com.br/add-password"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hud-panel p-4 space-y-2 group block transition-all hover:border-primary/60 hover:bg-card/80 cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-primary font-medium text-xs">
-                  <Lock className="h-4 w-4 transition-transform group-hover:scale-110" />
-                  <span>Segurança & Senhas</span>
-                </div>
-                <ExternalLink className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Proteja com criptografia AES ou remova senhas de visualização autorizadas.
-              </p>
-            </a>
-          </div>
+              </>
+            );
+          })()}
         </TabsContent>
 
         <TabsContent value="appflowy" className="space-y-4">

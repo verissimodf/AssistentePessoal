@@ -394,10 +394,99 @@ export function validateDocument({ name, mime, buffer }) {
   return { text, ext };
 }
 
+/** Optional Stirling-PDF OCR bridge for scanned PDFs without a text layer. */
+export async function ocrPdfWithStirling(
+  buffer,
+  filename = "document.pdf",
+  { fetchFn = fetch } = {},
+) {
+  const baseUrl = String(process.env.STIRLING_PDF_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (!baseUrl) return null;
+  try {
+    const form = new FormData();
+    form.append("fileInput", new Blob([buffer], { type: "application/pdf" }), filename);
+    form.append("languages", "por");
+    form.append("ocrType", "skip-text");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30_000);
+    try {
+      const res = await fetchFn(`${baseUrl}/api/v1/misc/ocr-pdf`, {
+        method: "POST",
+        body: form,
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      const ocrBuf = Buffer.from(arr);
+      const extracted = extractPdfText(ocrBuf);
+      return extracted && extracted.trim() ? extracted : null;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
+const vectorCache = new Map(); // chunkId -> Float32Array
+function getCachedVector(chunkId, embeddingJson) {
+  if (!embeddingJson) return null;
+  if (vectorCache.has(chunkId)) return vectorCache.get(chunkId);
+  try {
+    const parsed = JSON.parse(embeddingJson);
+    if (!Array.isArray(parsed) || !parsed.length) return null;
+    const vec = Float32Array.from(parsed);
+    if (vectorCache.size > 20_000) vectorCache.clear();
+    vectorCache.set(chunkId, vec);
+    return vec;
+  } catch {
+    return null;
+  }
+}
+
+function hasDocumentsFts() {
+  return !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='documents_fts'")
+    .get();
+}
+
+function escapeDocsFtsQuery(raw) {
+  const tokens = String(raw || "")
+    .normalize("NFC")
+    .match(/[\p{L}\p{N}_]+/gu);
+  if (!tokens || !tokens.length) return "";
+  return tokens
+    .slice(0, 16)
+    .map((t) => `"${t.replace(/"/g, '""')}"*`)
+    .join(" OR ");
+}
+
 /** Store a document and index its chunks for hybrid RAG. Atomic row + chunks insert. */
-export async function saveDocument(ownerId, { name, mime, buffer }, { embedFn = embed } = {}) {
+export async function saveDocument(
+  ownerId,
+  { name, mime, buffer },
+  { embedFn = embed, ocrFn = null } = {},
+) {
   if (!ownerId) throw new DocError(403, "admin_session_required");
-  const { text, ext } = validateDocument({ name, mime, buffer });
+  let text;
+  let ext;
+  try {
+    ({ text, ext } = validateDocument({ name, mime, buffer }));
+  } catch (err) {
+    if (err instanceof DocError && err.code === "pdf_no_text_layer") {
+      const ocrText = ocrFn ? await ocrFn(buffer, name) : await ocrPdfWithStirling(buffer, name);
+      if (ocrText && String(ocrText).trim()) {
+        text = String(ocrText);
+        ext = "pdf";
+      } else {
+        throw err;
+      }
+    } else {
+      throw err;
+    }
+  }
   const id = uid();
   const path = join(dirFor(ownerId), `${id}.${ext}`);
   writeFileSync(path, buffer, { mode: 0o600 });
@@ -436,6 +525,7 @@ export async function saveDocument(ownerId, { name, mime, buffer }, { embedFn = 
   }
 
   const ragStatus = anyEmbedding ? "hybrid" : "lexical_only";
+  const ftsReady = hasDocumentsFts();
 
   try {
     tx(() => {
@@ -448,6 +538,11 @@ export async function saveDocument(ownerId, { name, mime, buffer }, { embedFn = 
       const insChunk = db.prepare(
         "INSERT INTO document_chunks (id, document_id, admin_id, chunk_index, content, token_estimate, embedding_json, embedding_model, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
       );
+      const insFts = ftsReady
+        ? db.prepare(
+            "INSERT INTO documents_fts (document_id, chunk_id, owner_admin_id, title, text) VALUES (?,?,?,?,?)",
+          )
+        : null;
       for (const c of chunkRows) {
         insChunk.run(
           c.id,
@@ -460,6 +555,7 @@ export async function saveDocument(ownerId, { name, mime, buffer }, { embedFn = 
           c.embedding_model,
           at,
         );
+        if (insFts) insFts.run(c.document_id, c.id, ownerId, name.trim(), c.content);
       }
     });
   } catch (e) {
@@ -510,7 +606,7 @@ export function listDocumentChunks(ownerId, documentId) {
 }
 
 // ============================================================================
-// Hybrid Semantic & Lexical RAG Search
+// Hybrid Semantic & Lexical RAG Search (FTS5 BM25 + Float32Array Cache + RRF)
 // ============================================================================
 
 export async function searchDocuments(
@@ -539,18 +635,52 @@ export async function searchDocuments(
     embeddingFailure = "embedding_error";
   }
 
-  // Retrieve chunks scoped strictly to the owner admin
-  const chunks = db
-    .prepare(
-      `
-    SELECT c.id, c.document_id, c.chunk_index, c.content, c.embedding_json, c.embedding_model, d.name AS document_name
-    FROM document_chunks c
-    JOIN documents d ON d.id = c.document_id
-    JOIN ownership o ON o.resource_type = 'document' AND o.resource_id = d.id AND o.owner_admin_id = ?
-    WHERE c.admin_id = ?
-  `,
-    )
-    .all(ownerId, ownerId);
+  // Stage 1: Fast FTS5 BM25 candidate retrieval (avoids full-table scan when lexical-only)
+  const ftsRankByChunk = new Map();
+  const ftsQuery = escapeDocsFtsQuery(qClean);
+  if (ftsQuery && hasDocumentsFts()) {
+    try {
+      const ftsRows = db
+        .prepare(
+          `SELECT f.chunk_id, bm25(documents_fts) AS rank
+           FROM documents_fts f
+           JOIN ownership o ON o.resource_type = 'document' AND o.resource_id = f.document_id AND o.owner_admin_id = ?
+           WHERE documents_fts MATCH ? AND f.owner_admin_id = ?
+           ORDER BY rank LIMIT ?`,
+        )
+        .all(ownerId, ftsQuery, ownerId, Math.max(40, limit * 6));
+      for (let i = 0; i < ftsRows.length; i++) {
+        ftsRankByChunk.set(ftsRows[i].chunk_id, i + 1);
+      }
+    } catch {
+      /* fallback gracefully */
+    }
+  }
+
+  // Stage 2: Retrieve owner chunks (narrowed to FTS5 candidates when no embedding is available and FTS matched)
+  let chunks;
+  if (!queryEmbedding && ftsRankByChunk.size > 0) {
+    const ids = [...ftsRankByChunk.keys()];
+    chunks = db
+      .prepare(
+        `SELECT c.id, c.document_id, c.chunk_index, c.content, c.embedding_json, c.embedding_model, d.name AS document_name
+         FROM document_chunks c
+         JOIN documents d ON d.id = c.document_id
+         JOIN ownership o ON o.resource_type = 'document' AND o.resource_id = d.id AND o.owner_admin_id = ?
+         WHERE c.admin_id = ? AND c.id IN (${ids.map(() => "?").join(",")})`,
+      )
+      .all(ownerId, ownerId, ...ids);
+  } else {
+    chunks = db
+      .prepare(
+        `SELECT c.id, c.document_id, c.chunk_index, c.content, c.embedding_json, c.embedding_model, d.name AS document_name
+         FROM document_chunks c
+         JOIN documents d ON d.id = c.document_id
+         JOIN ownership o ON o.resource_type = 'document' AND o.resource_id = d.id AND o.owner_admin_id = ?
+         WHERE c.admin_id = ?`,
+      )
+      .all(ownerId, ownerId);
+  }
 
   // Fallback to documents content_text if no chunks exist (e.g. legacy documents prior to v12)
   if (!chunks.length) {
@@ -587,22 +717,27 @@ export async function searchDocuments(
   }
 
   const scored = [];
+  const RRF_K = 60;
 
   for (const c of chunks) {
     const hay = `${c.document_name} ${c.content}`.toLowerCase();
     const termMatches = words.filter((w) => hay.includes(w)).length;
-    const lexicalScore = words.length ? termMatches / words.length : 0;
+    const overlapScore = words.length ? termMatches / words.length : 0;
+    const ftsRank = ftsRankByChunk.get(c.id) || null;
+    const ftsNorm = ftsRank ? Math.min(1, (RRF_K + 1) / (RRF_K + ftsRank)) : 0;
+    const lexicalScore =
+      overlapScore > 0
+        ? ftsRank
+          ? Math.min(1, overlapScore * 0.75 + ftsNorm * 0.25)
+          : overlapScore
+        : 0;
 
     let semanticScore = null;
     if (queryEmbedding && c.embedding_json) {
-      try {
-        const chunkEmb = JSON.parse(c.embedding_json);
-        if (Array.isArray(chunkEmb)) {
-          const sim = cosineFn(queryEmbedding, chunkEmb);
-          semanticScore = Math.max(0, sim);
-        }
-      } catch {
-        semanticScore = null;
+      const chunkVec = getCachedVector(c.id, c.embedding_json);
+      if (chunkVec) {
+        const sim = cosineFn(queryEmbedding, chunkVec);
+        semanticScore = Math.max(0, sim);
       }
     }
 
@@ -610,11 +745,10 @@ export async function searchDocuments(
     let mode = "lexical";
 
     if (semanticScore !== null) {
-      // Hybrid Formula: 70% Semantic + 30% Lexical
+      // Hybrid Formula: 70% Semantic + 30% Lexical (FTS5 BM25 + overlap)
       finalScore = 0.7 * semanticScore + 0.3 * lexicalScore;
       mode = lexicalScore > 0 ? "hybrid" : "semantic";
     } else {
-      // Graceful fallback to 100% Lexical
       finalScore = lexicalScore;
       mode = "lexical";
     }
@@ -648,7 +782,14 @@ export async function searchDocuments(
 export function deleteDocument(ownerId, id) {
   if (!ownerId || !owns(ownerId, "document", id)) return { ok: false };
   const row = db.prepare("SELECT path FROM documents WHERE id = ?").get(id);
+  const ftsReady = hasDocumentsFts();
   tx(() => {
+    const chunkIds = db
+      .prepare("SELECT id FROM document_chunks WHERE document_id = ?")
+      .all(id)
+      .map((r) => r.id);
+    for (const cid of chunkIds) vectorCache.delete(cid);
+    if (ftsReady) db.prepare("DELETE FROM documents_fts WHERE document_id = ?").run(id);
     db.prepare("DELETE FROM document_chunks WHERE document_id = ?").run(id);
     db.prepare("DELETE FROM documents WHERE id = ?").run(id);
     dropOwnership("document", id);

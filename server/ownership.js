@@ -21,6 +21,7 @@ export const TYPES = {
   kh_library: "kh_libraries",
   kh_notebook: "kh_notebooks",
   kh_source: "kh_sources",
+  kh_entity: "kh_entities",
   // Workflow Studio
   wf_definition: "wf_definitions",
   wf_run: "wf_runs",
@@ -79,6 +80,7 @@ const DATE_COL = {
   kh_library: "created_at",
   kh_notebook: "created_at",
   kh_source: "created_at",
+  kh_entity: "created_at",
   wf_definition: "created_at",
   wf_run: "created_at",
   wf_policy: "created_at",

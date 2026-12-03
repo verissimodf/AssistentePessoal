@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { neutralizePromptData } from "./text-normalize.js";
+import { extractAndLinkFromSource, expandGraphContext } from "./knowledge-graph.js";
 
 // ---------- limites ----------
 
@@ -356,6 +357,18 @@ export async function processIngest(sourceId, { embedFn, fetchFn } = {}) {
       checkpoint("fts_indexing");
       const n = indexSourceFts(sourceId, documentId, src.owner_admin_id);
       if (!n) throw new Error("kh_index_empty");
+      try {
+        const doc = getDocument(src.owner_admin_id, documentId);
+        extractAndLinkFromSource(src.owner_admin_id, {
+          sourceId,
+          documentId,
+          notebookId: src.notebook_id,
+          title: src.title,
+          text: doc?.content_text || "",
+        });
+      } catch {
+        /* graph extraction never blocks source indexing */
+      }
       const finalStatus = partial ? "partial" : "indexed";
       db.prepare(
         "UPDATE kh_sources SET ingest_status = ?, index_status = COALESCE((SELECT CASE WHEN d.rag_status='hybrid' THEN 'indexed' ELSE 'lexical_only' END FROM documents d WHERE d.id = ?), 'lexical_only'), error_code = NULL, updated_at = ? WHERE id = ?",
@@ -725,9 +738,25 @@ export async function khSearch(
   // Piso de relevância: ruído lexical fraco (overlap baixo, sem FTS) não é resultado —
   // evita "achados" sem valor factual na resposta fundamentada.
   const relevant = merged.filter((m) => m.fts_score > 0 || m.rag_score >= 0.3);
+  const topItems = relevant.slice(0, lim);
+  let graph = { entities: [], relatedSources: [], relatedMemories: [] };
+  try {
+    graph = expandGraphContext(adminId, {
+      query: q,
+      sourceIds: [...new Set(topItems.map((m) => m.source_id))],
+      limit: 6,
+    });
+  } catch {
+    /* strictly additive */
+  }
   return {
-    items: relevant.slice(0, lim),
-    modes: { fts: ftsRan, rag: ragHits.size > 0 || rag.length > 0 },
+    items: topItems,
+    graph,
+    modes: {
+      fts: ftsRan,
+      rag: ragHits.size > 0 || rag.length > 0,
+      graph: graph.entities.length > 0 || graph.relatedSources.length > 0,
+    },
   };
 }
 
