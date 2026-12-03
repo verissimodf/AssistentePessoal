@@ -28,6 +28,6 @@
     "@opentelemetry/instrumentation": "^0.301.2"
   },
   "devDependencies": {
-    "@types/node": "^22.13.0"
+    "@types/node": "^26.6.11"
   }
 }
