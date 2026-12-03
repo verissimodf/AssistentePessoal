@@ -1,6 +1,6 @@
 # Computer Use Service — Desktop Automation (at-spi2/pyautogui)
 # Sandboxed container with X11/Wayland access, no network, read-only FS
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 # Metadados
 LABEL org.opencontainers.image.title="jarvis-computer-use"
