@@ -6,6 +6,7 @@
 // CORS/Origin checks are kept as defense in depth, never as authentication.
 import { initTelemetry, shutdownTelemetry } from "./telemetry.js";
 import { registerKnowledgeGraphRoutes } from "./routes/knowledge-graph.js";
+import { registerHarnessRoutes } from "./routes/harness.js";
 import { createServer } from "node:http";
 import { Readable, Transform } from "node:stream";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
@@ -1821,10 +1822,19 @@ route("POST", "/api/chat", "chat", async ({ body, principal }) => {
         // JEV Reflex (advisory, opt-in): classificação pré-resposta registrada em meta.reflex.
         // NUNCA altera o fluxo do cérebro; qualquer falha vira "fallback" e o chat segue igual.
         const reflex = await evaluateReflex(me(principal), String(body.message || ""));
+        const harnessExtra = reflex?.harnessPromptBlock || "";
+        const storedReflex = reflex
+          ? Object.fromEntries(Object.entries(reflex).filter(([k]) => k !== "harnessPromptBlock"))
+          : null;
         const r = body?.options?.conselho
           ? await runConselho({ ...args, principal })
-          : await runAgent({ ...args, autonomy: "confirm", principal });
-        return reflex ? { ...r, reflex } : r;
+          : await runAgent({
+              ...args,
+              autonomy: "confirm",
+              principal,
+              ...(harnessExtra ? { extraSystem: harnessExtra } : {}),
+            });
+        return storedReflex ? { ...r, reflex: storedReflex } : r;
       },
     );
   }
@@ -1889,7 +1899,11 @@ route("POST", "/api/chat/stream", "chat", async ({ body, principal, req, res }) 
       },
       async (args) => {
         const reflex = await evaluateReflex(me(principal), String(body.message || ""));
-        if (reflex) write({ type: "reflex", reflex });
+        const harnessExtra = reflex?.harnessPromptBlock || "";
+        const storedReflex = reflex
+          ? Object.fromEntries(Object.entries(reflex).filter(([k]) => k !== "harnessPromptBlock"))
+          : null;
+        if (storedReflex) write({ type: "reflex", reflex: storedReflex });
         const progressCb = (e) => {
           if (e.type === "tool_start") {
             write({ type: "tool_start", tool: e.tool, args: e.args ?? {} });
@@ -1920,8 +1934,9 @@ route("POST", "/api/chat/stream", "chat", async ({ body, principal, req, res }) 
               principal,
               onProgress: progressCb,
               onDelta: deltaCb,
+              ...(harnessExtra ? { extraSystem: harnessExtra } : {}),
             });
-        return reflex ? { ...r, reflex } : r;
+        return storedReflex ? { ...r, reflex: storedReflex } : r;
       },
     );
     write({ type: "final", exchange: ax });
@@ -2640,6 +2655,7 @@ route("POST", "/api/kh/ask", "kh:read", async ({ body, principal }) => {
 
 // ---------- Knowledge Graph & Relationship Matrix (Fase 2/3 — modular router) ----------
 registerKnowledgeGraphRoutes(route, { me, AuthError });
+registerHarnessRoutes(route, { me, AuthError });
 
 // ---------- Workflow Studio (evolução Fase 3, docs/evolution/phase-3) ----------
 const wfError = (e) => {

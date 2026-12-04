@@ -54,6 +54,9 @@ export const TYPES = {
   computer_use_session: "computer_use_sessions",
   crawl_run: "crawl_runs",
   crawl_artifact: "crawl_artifacts",
+  // Harness² (aprendizado contínuo de agentes)
+  harness_domain: "harness_domains",
+  harness_proposal: "harness_proposals",
 };
 
 /**
@@ -107,6 +110,8 @@ const DATE_COL = {
   computer_use_session: "created_at",
   crawl_run: "created_at",
   crawl_artifact: "created_at",
+  harness_domain: "created_at",
+  harness_proposal: "created_at",
 };
 
 const ownerAdminColCache = new Map();

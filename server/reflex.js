@@ -15,6 +15,7 @@ import { getSettings, DEFAULT_OLLAMA_MODEL } from "./settings.js";
 import { providerConfig } from "./llm.js";
 import { providerFetch } from "./provider-transport.js";
 import { detectPromptInjectionSignal, stripHiddenUnicode } from "./text-normalize.js";
+import { listDomains, buildDomainPromptBlock } from "./harness.js";
 
 export const REFLEX_TIMEOUT_MS = 8000;
 export const REFLEX_ROUTES = ["vault", "communication", "task", "general", "insufficient"];
@@ -23,12 +24,13 @@ const REFLEX_SYSTEM =
   "Você é um roteador JEV pré-resposta. Responda SOMENTE com JSON compacto: " +
   '{"route":"vault|communication|task|general|insufficient",' +
   '"complete":true,"addressed":true,"action":false,"coverage":"<até 240 caracteres>",' +
-  '"confidence":0.86}. ' +
+  '"confidence":0.86,"domain":null}. ' +
   "route: vault=pedido sobre memórias/gerência de notas; communication=mensagem/envio por canal; " +
   "task=tarefa/acão com ferramentas nesta sessão; general=pergunta para o cérebro principal; " +
   "insufficient=faltam informações para agir. complete=se o pedido está completo em uma frase; " +
   "addressed=se é dirigido ao assistente (não a outro sistema); action=se pede ação executável; " +
-  "coverage=se memórias/notas já cobrem o necessário (resumo). confidence=confiança na ROTA.";
+  "coverage=se memórias/notas já cobrem o necessário (resumo). confidence=confiança na ROTA. " +
+  "domain=slug exato de um domínio Harness² listado quando aplicável, ou null.";
 
 /** Configuração efetiva por administrador (nada sensível; fica no painel). */
 export function reflexConfig(adminId) {
@@ -64,6 +66,8 @@ export function parseReflexReply(text) {
   };
   const bool = (v) => (typeof v === "boolean" ? v : null);
   const cap = (s, n) => String(s ?? "").slice(0, n);
+  const rawDomain =
+    typeof j.domain === "string" && j.domain.trim() ? cap(j.domain.trim(), 80) : null;
   return {
     route: cap(route, 16),
     complete: bool(j.complete),
@@ -71,14 +75,16 @@ export function parseReflexReply(text) {
     action: bool(j.action),
     coverage: j.coverage === undefined || j.coverage === null ? null : cap(j.coverage, 240),
     confidence: num(j.confidence, 0, 1, 0),
+    ...(rawDomain ? { domain: rawDomain } : {}),
   };
 }
 
 /**
- * Avalia o Reflex para UMA mensagem. Retornos:
+ * Avalia o Reflex para UMA mensagem, cooperando com a biblioteca de domínios Harness² do admin.
+ * Retornos:
  *  - null            → desativado/mensagem pequena (nenhuma chamada, nenhum evento);
- *  - { source:"jev", route, confidence, ... }  → decisão estruturada;
- *  - { source:"fallback", reason, ... }        → falha explícita, chat segue normal.
+ *  - { source:"jev", route, confidence, domain?, harnessExperiences?, ... } → decisão estruturada;
+ *  - { source:"fallback", reason, ... } → falha explícita, chat segue normal.
  */
 export async function evaluateReflex(adminId, message, { fetchFn = null } = {}) {
   const { enabled, model, threshold, baseUrl } = reflexConfig(adminId);
@@ -89,6 +95,18 @@ export async function evaluateReflex(adminId, message, { fetchFn = null } = {}) 
   if (cleanedMessage.trim().length < 8) return null;
   const injection = detectPromptInjectionSignal(message);
   const injectionField = injection.detected ? { injection } : {};
+
+  // Lista compacta de domínios Harness² do admin para classificação conjunta (zero custo se vazio)
+  let activeDomains = [];
+  try {
+    activeDomains = listDomains(adminId).slice(0, 12);
+  } catch {
+    activeDomains = [];
+  }
+  const domainPrompt = activeDomains.length
+    ? `\nDomínios Harness² disponíveis (use o slug exato em "domain" se houver afinidade): ${activeDomains.map((d) => `${d.slug} (${d.name})`).join("; ")}.`
+    : "";
+
   const startedAt = Date.now();
   try {
     const r = await fetchFn(`${baseUrl}/chat/completions`, {
@@ -98,7 +116,7 @@ export async function evaluateReflex(adminId, message, { fetchFn = null } = {}) 
         model,
         stream: false, // mesma guarda de callOpenAI: gateways SSE quebram r.json()
         messages: [
-          { role: "system", content: REFLEX_SYSTEM },
+          { role: "system", content: REFLEX_SYSTEM + domainPrompt },
           { role: "user", content: cleanedMessage.slice(0, 4000) },
         ],
       }),
@@ -125,12 +143,32 @@ export async function evaluateReflex(adminId, message, { fetchFn = null } = {}) 
         threshold,
         ...injectionField,
       };
+
+    // Se o JEV Reflex identificou um domínio Harness² válido, recupera o bloco de contexto verificado
+    let harnessMeta = {};
+    if (parsed.domain && activeDomains.some((d) => d.slug === parsed.domain)) {
+      try {
+        const ctx = buildDomainPromptBlock(adminId, parsed.domain, cleanedMessage, { limit: 3 });
+        if (ctx) {
+          harnessMeta = {
+            harnessDomainId: ctx.domain.id,
+            harnessVersion: ctx.domain.active_version?.version_num ?? 1,
+            harnessExperiences: ctx.experiences.length,
+            harnessPromptBlock: ctx.promptBlock,
+          };
+        }
+      } catch {
+        /* advisory apenas — nunca bloqueia o chat */
+      }
+    }
+
     return {
       source: "jev",
       latencyMs: STATUS_LATENCY(startedAt),
       model,
       threshold,
       ...parsed,
+      ...harnessMeta,
       ...injectionField,
     };
   } catch (e) {
