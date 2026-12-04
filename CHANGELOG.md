@@ -2,6 +2,16 @@
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo. O formato é baseado no [Keep a Changelog](https://keepachangelog.com) e este projeto adere ao [Semantic Versioning](https://semver.org).
 
+## [1.16.0] — 2026-12-03
+
+### Feature — Kayla Harness² Engine (Aprendizado Contínuo por Domínio + Cooperação JEV Reflex, Schema v45)
+
+- **Migração SQLite v45 (`server/migrations.js`, `server/ownership.js`, `server/auth.js`)**: novas tabelas `harness_domains`, `harness_versions`, `harness_experiences` (+ índice FTS5 `harness_experiences_fts`) e `harness_proposals`, isoladas por `owner_admin_id` + tabela imutável `ownership` (`harness_domain`, `harness_proposal`), com escopos `harness:read` e `harness:write` e promoções/rollbacks protegidos por `session` (`isVerifiedAdmin()`).
+- **Motor Harness² nativo em Node 26 (`server/harness.js`, `server/harness-reflector.js`)**: superfície editável estrita (`c1..c6`), proteção `EVIDENCE_BOUNDARY` contra prompt injection, orçamento `HarnessLedger` com prioridade para provedores de custo zero (**Ollama / FreeLLM**), **Experience Reflector (`k=0`)** pós-execução e **Propose–Probe–Compose (`k=1..2`)** com seleção anônima (`POOL_MIXED_SELECT`) bloqueando probes mutáveis.
+- **Cooperação JEV Reflex ↔ Harness² (`server/reflex.js`, `server/index.js`, `server/bots.js`)**: JEV Reflex agora classifica também `domain` (domínios Harness² ativos do admin) e injeta o contexto/lições verificadas antes da resposta; Bots Autônomos aceitam vínculo a um domínio Harness² (`harness_domain_id`), injetando o playbook antes da execução e disparando o Reflector após a conclusão.
+- **Presets prontos de 1 clique (`server/harness-presets.js`)**: (1) **Conteúdo & Vídeo por Nicho** (YouTube/TikTok/Reels via metadados + legendas/transcrição), (2) **Saúde do Host, Disco & Performance** (SO, Docker, RTX 3060 e conhecimento do volume externo Seagate 7 TB `/dev/sda2` em `/run/media/laytech/Seagate*` com offload D9), e (3) **Kayla Core & JEV Reflex**.
+- **Harness² Studio (`/harness`, `src/routes/harness.tsx`, `src/lib/bridge/harness.ts`)**: nova tela no hub *Pesquisa & Saber* com instalação de presets, biblioteca FTS5 `{cue, lesson, evidence}`, laboratório `Propose–Probe–Compose (k=1)`, central de propostas D9 com diff visual e rollback 1-clique.
+
 ## [1.15.2] — 2026-12-03
 
 ### Hotfix — Origens permitidas (`origin_not_allowed`), feedback de UI e ferramentas OpenFilm/OpenHands

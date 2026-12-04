@@ -6,7 +6,16 @@ import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { api, collection, ping, type Agent, type Bot, type Run } from "@/lib/bridge";
+import {
+  api,
+  collection,
+  listHarnessDomains,
+  ping,
+  type Agent,
+  type Bot,
+  type HarnessDomain,
+  type Run,
+} from "@/lib/bridge";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/bots")({
@@ -47,6 +56,7 @@ const blank: Partial<Bot> = {
   max_steps: 8,
   enabled: true,
   scopes: ["web", "memories:read"],
+  harness_domain_id: "",
 };
 const BOT_SCOPES = [
   "web",
@@ -61,6 +71,7 @@ function BotsPage() {
   const { t } = useI18n();
   const [items, setItems] = useState<Bot[]>([]);
   const [ags, setAgs] = useState<Agent[]>([]);
+  const [harnessDomains, setHarnessDomains] = useState<HarnessDomain[]>([]);
   const [edit, setEdit] = useState<Partial<Bot>>(blank);
   const [runs, setRuns] = useState<Run[]>([]);
   const [jobs, setJobs] = useState<ScheduledJob[]>([]);
@@ -70,6 +81,9 @@ function BotsPage() {
   useEffect(() => {
     refresh();
     agents.list().then(setAgs);
+    listHarnessDomains()
+      .then(setHarnessDomains)
+      .catch(() => undefined);
     refreshJobs().catch(() => undefined);
   }, []);
 
@@ -274,6 +288,19 @@ function BotsPage() {
           {edit.id && !edit.owner_admin_id && (
             <p className="text-xs text-muted-foreground">legacy_unowned</p>
           )}
+          <label className="hud-label block">Domínio de Aprendizado (Harness²)</label>
+          <select
+            className="w-full rounded-md border border-input bg-secondary p-2 text-sm"
+            value={edit.harness_domain_id ?? ""}
+            onChange={(e) => setEdit({ ...edit, harness_domain_id: e.target.value || null })}
+          >
+            <option value="">Nenhum (execução padrão)</option>
+            {harnessDomains.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} (v{d.active_version?.version_num ?? 1})
+              </option>
+            ))}
+          </select>
           <label className="hud-label block">{t("max_steps")}</label>
           <Input
             type="number"
