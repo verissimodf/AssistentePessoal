@@ -3813,6 +3813,193 @@ CREATE INDEX IF NOT EXISTS idx_moneyprinter_jobs_owner ON moneyprinter_jobs(owne
       { table: "idx_moneyprinter_jobs_owner", type: "index" },
     ],
   },
+  {
+    version: 45,
+    name: "harness2: domínios de aprendizado contínuo, versões de harness, biblioteca de experiências FTS5 e propostas",
+    sql: (db) => {
+      const hasOwnership = tableExists(db, "ownership");
+      const ownershipCopy = hasOwnership
+        ? `INSERT INTO ownership (resource_type, resource_id, owner_admin_id, assigned_at, origin)
+             SELECT resource_type, resource_id, owner_admin_id, assigned_at, origin FROM ownership_v45;`
+        : "";
+      return `
+CREATE TABLE IF NOT EXISTS harness_domains (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'general',
+  description TEXT NOT NULL DEFAULT '',
+  auto_promote_memory INTEGER NOT NULL DEFAULT 0,
+  preferred_provider TEXT NOT NULL DEFAULT 'ollama',
+  active_version_id TEXT,
+  budget_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(owner_admin_id, slug)
+);
+CREATE INDEX IF NOT EXISTS idx_harness_domains_owner ON harness_domains(owner_admin_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS harness_versions (
+  id TEXT PRIMARY KEY,
+  domain_id TEXT NOT NULL REFERENCES harness_domains(id) ON DELETE CASCADE,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  version_num INTEGER NOT NULL,
+  parent_version_id TEXT,
+  components_json TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','archived','rolled_back')),
+  source_proposal_id TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE(domain_id, version_num)
+);
+CREATE INDEX IF NOT EXISTS idx_harness_versions_domain ON harness_versions(domain_id, version_num DESC);
+
+CREATE TABLE IF NOT EXISTS harness_experiences (
+  id TEXT PRIMARY KEY,
+  domain_id TEXT NOT NULL REFERENCES harness_domains(id) ON DELETE CASCADE,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  cue TEXT NOT NULL,
+  lesson TEXT NOT NULL,
+  evidence TEXT NOT NULL,
+  source_type TEXT NOT NULL DEFAULT 'manual',
+  source_id TEXT,
+  score REAL NOT NULL DEFAULT 1.0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','deprecated')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_harness_experiences_domain ON harness_experiences(domain_id, status, score DESC, created_at DESC);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS harness_experiences_fts USING fts5(
+  cue,
+  lesson,
+  evidence,
+  content='harness_experiences',
+  content_rowid='rowid'
+);
+CREATE TRIGGER IF NOT EXISTS trg_harness_exp_ai AFTER INSERT ON harness_experiences BEGIN
+  INSERT INTO harness_experiences_fts(rowid, cue, lesson, evidence) VALUES (new.rowid, new.cue, new.lesson, new.evidence);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_harness_exp_ad AFTER DELETE ON harness_experiences BEGIN
+  INSERT INTO harness_experiences_fts(harness_experiences_fts, rowid, cue, lesson, evidence) VALUES('delete', old.rowid, old.cue, old.lesson, old.evidence);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_harness_exp_au AFTER UPDATE ON harness_experiences BEGIN
+  INSERT INTO harness_experiences_fts(harness_experiences_fts, rowid, cue, lesson, evidence) VALUES('delete', old.rowid, old.cue, old.lesson, old.evidence);
+  INSERT INTO harness_experiences_fts(rowid, cue, lesson, evidence) VALUES (new.rowid, new.cue, new.lesson, new.evidence);
+END;
+
+CREATE TABLE IF NOT EXISTS harness_proposals (
+  id TEXT PRIMARY KEY,
+  domain_id TEXT NOT NULL REFERENCES harness_domains(id) ON DELETE CASCADE,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  mode TEXT NOT NULL DEFAULT 'reflect' CHECK (mode IN ('reflect','parallel','sequential')),
+  k_budget INTEGER NOT NULL DEFAULT 0,
+  base_version_id TEXT,
+  diff_json TEXT NOT NULL DEFAULT '{}',
+  proposed_components_json TEXT NOT NULL DEFAULT '{}',
+  experiences_json TEXT NOT NULL DEFAULT '[]',
+  ledger_json TEXT NOT NULL DEFAULT '{}',
+  selection_notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','applied')),
+  created_at TEXT NOT NULL,
+  resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_harness_proposals_owner ON harness_proposals(owner_admin_id, status, created_at DESC);
+
+DROP TRIGGER IF EXISTS trg_ownership_immutable;
+${hasOwnership ? "ALTER TABLE ownership RENAME TO ownership_v45;" : ""}
+CREATE TABLE ownership (
+  resource_type TEXT NOT NULL CHECK (resource_type IN ('memory','agent','bot','run','approval','document','agentmail_inbox','job','integration_connection','agent_definition','agent_run','kh_library','kh_notebook','kh_source','kh_entity','wf_definition','wf_run','wf_policy','research_project','learn_project','ci_session','ci_procedure','mm_session','pr_rule','if_integration','cal_account','media_task','tutorial_job','studio_job','studio_asset','social_post','studio_video_job','engineering_project','investigation','evidence','learning','decision','computer_use_session','crawl_run','crawl_artifact','openfilm_project','harness_domain','harness_proposal')),
+  resource_id TEXT NOT NULL,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  assigned_at TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('created','migrated','claimed','transferred')),
+  PRIMARY KEY (resource_type, resource_id)
+);
+${ownershipCopy}
+${hasOwnership ? "DROP TABLE ownership_v45;" : ""}
+CREATE INDEX IF NOT EXISTS idx_ownership_owner ON ownership(owner_admin_id, resource_type);
+CREATE TRIGGER trg_ownership_immutable BEFORE UPDATE ON ownership
+BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
+`;
+    },
+    expect: [
+      {
+        table: "harness_domains",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "slug",
+          "name",
+          "category",
+          "auto_promote_memory",
+          "preferred_provider",
+          "active_version_id",
+          "budget_json",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "harness_versions",
+        type: "table",
+        columns: [
+          "id",
+          "domain_id",
+          "owner_admin_id",
+          "version_num",
+          "components_json",
+          "status",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "harness_experiences",
+        type: "table",
+        columns: [
+          "id",
+          "domain_id",
+          "owner_admin_id",
+          "cue",
+          "lesson",
+          "evidence",
+          "source_type",
+          "score",
+          "status",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+      { table: "harness_experiences_fts", type: "table" },
+      {
+        table: "harness_proposals",
+        type: "table",
+        columns: [
+          "id",
+          "domain_id",
+          "owner_admin_id",
+          "mode",
+          "k_budget",
+          "diff_json",
+          "ledger_json",
+          "status",
+          "created_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "ownership",
+        type: "table",
+        columns: ["resource_type", "resource_id", "owner_admin_id", "assigned_at", "origin"],
+        primaryKey: ["resource_type", "resource_id"],
+      },
+      { table: "trg_ownership_immutable", type: "trigger" },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

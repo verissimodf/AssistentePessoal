@@ -78,6 +78,10 @@ export const SCOPES = [
   "engineering:read",
   "engineering:write",
   "engineering:run",
+  // Harness² (aprendizado contínuo de agentes): leitura/gestão da biblioteca de experiências
+  // e propostas. Promoção e rollback de versões exigem sessão humana verificada (`session`).
+  "harness:read",
+  "harness:write",
 ];
 /** Scopes reserved for a human admin session — never grantable to a token. */
 export const ADMIN_ONLY = [

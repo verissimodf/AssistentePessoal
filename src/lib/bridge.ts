@@ -304,6 +304,7 @@ export type Bot = {
   last_run?: string;
   scopes?: string[];
   owner_admin_id?: string | null;
+  harness_domain_id?: string | null;
 };
 export type Run = {
   id: string;
@@ -3103,3 +3104,32 @@ export const reviewKhRelationship = khGraphBridge.reviewKhRelationship;
 export const linkKhNodes = khGraphBridge.linkKhNodes;
 export const promoteResearchToNotebook = khGraphBridge.promoteResearchToNotebook;
 export const getResearchEnginesHealth = khGraphBridge.getResearchEnginesHealth;
+
+// ============================================================================
+// Kayla Harness² (continuous learning by domain — modular barrel)
+// ============================================================================
+import { createHarnessBridge } from "./bridge/harness";
+export type {
+  HarnessComponents,
+  HarnessVersion,
+  HarnessDomain,
+  HarnessPreset,
+  HarnessExperience,
+  HarnessProposal,
+} from "./bridge/harness";
+
+const harnessBridge = createHarnessBridge({ ping, api });
+export const listHarnessPresets = harnessBridge.listHarnessPresets;
+export const installHarnessPreset = harnessBridge.installHarnessPreset;
+export const listHarnessDomains = harnessBridge.listHarnessDomains;
+export const createHarnessDomain = harnessBridge.createHarnessDomain;
+export const deleteHarnessDomain = harnessBridge.deleteHarnessDomain;
+export const listHarnessVersions = harnessBridge.listHarnessVersions;
+export const rollbackHarnessVersion = harnessBridge.rollbackHarnessVersion;
+export const listHarnessExperiences = harnessBridge.listHarnessExperiences;
+export const addHarnessExperience = harnessBridge.addHarnessExperience;
+export const updateHarnessExperience = harnessBridge.updateHarnessExperience;
+export const listHarnessProposals = harnessBridge.listHarnessProposals;
+export const optimizeHarnessDomain = harnessBridge.optimizeHarnessDomain;
+export const approveHarnessProposal = harnessBridge.approveHarnessProposal;
+export const rejectHarnessProposal = harnessBridge.rejectHarnessProposal;

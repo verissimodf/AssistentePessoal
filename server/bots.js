@@ -112,6 +112,18 @@ export async function runBot(
       scopes: principal.scopes,
       correlation: id,
     });
+    let harnessExtra = "";
+    if (bot.harness_domain_id) {
+      try {
+        const { buildDomainPromptBlock } = await import("./harness.js");
+        const hctx = buildDomainPromptBlock(principal.adminId, bot.harness_domain_id, bot.goal, {
+          limit: 5,
+        });
+        if (hctx?.promptBlock) harnessExtra = `\n\n${hctx.promptBlock}`;
+      } catch {
+        /* falha na leitura do harness nunca bloqueia a execução do bot */
+      }
+    }
     const r = await agentRunner({
       agentId: bot.agent_id,
       autonomy: normalizeAutonomy(bot.autonomy),
@@ -125,12 +137,26 @@ export async function runBot(
         },
       ],
       extraSystem:
-        "Você está executando uma tarefa autônoma sem o usuário presente. Conclua o objetivo usando as ferramentas e termine com um resumo curto do que foi feito.",
+        "Você está executando uma tarefa autônoma sem o usuário presente. Conclua o objetivo usando as ferramentas e termine com um resumo curto do que foi feito." +
+        harnessExtra,
     });
     const cancelled = /^Execução cancelada/.test(String(r.reply || ""));
     const status = cancelled ? "cancelled" : r.pending.length ? "awaiting_approval" : "done";
     db.prepare("UPDATE runs SET status=?, output=? WHERE id=?").run(status, r.reply, id);
     bots.save({ ...bot, last_run: now() });
+    if (bot.harness_domain_id && status === "done") {
+      import("./harness-reflector.js")
+        .then(({ reflectExecution }) =>
+          reflectExecution(principal.adminId, bot.harness_domain_id, {
+            taskSummary: `Bot "${bot.name}": ${bot.goal}`,
+            output: String(r.reply || ""),
+            toolCalls: Array.isArray(r.steps) ? r.steps : [],
+            sourceType: "bot_run",
+            sourceId: id,
+          }),
+        )
+        .catch(() => {});
+    }
     return { id, status, output: r.reply };
   } catch (e) {
     if (db.prepare("SELECT 1 FROM runs WHERE id=?").get(id)) {

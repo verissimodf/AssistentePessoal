@@ -19,6 +19,7 @@ import { Route as CustosRouteImport } from './routes/custos'
 import { Route as DocumentosRouteImport } from './routes/documentos'
 import { Route as EstudioRouteImport } from './routes/estudio'
 import { Route as ExecucoesRouteImport } from './routes/execucoes'
+import { Route as HarnessRouteImport } from './routes/harness'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as IntegrationsRouteImport } from './routes/integrations'
 import { Route as KnowledgeRouteImport } from './routes/knowledge'
@@ -85,6 +86,11 @@ const EstudioRoute = EstudioRouteImport.update({
 const ExecucoesRoute = ExecucoesRouteImport.update({
   id: '/execucoes',
   path: '/execucoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HarnessRoute = HarnessRouteImport.update({
+  id: '/harness',
+  path: '/harness',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InboxRoute = InboxRouteImport.update({
@@ -184,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/documentos': typeof DocumentosRoute
   '/estudio': typeof EstudioRoute
   '/execucoes': typeof ExecucoesRoute
+  '/harness': typeof HarnessRoute
   '/inbox': typeof InboxRoute
   '/integrations': typeof IntegrationsRoute
   '/knowledge': typeof KnowledgeRoute
@@ -213,6 +220,7 @@ export interface FileRoutesByTo {
   '/documentos': typeof DocumentosRoute
   '/estudio': typeof EstudioRoute
   '/execucoes': typeof ExecucoesRoute
+  '/harness': typeof HarnessRoute
   '/inbox': typeof InboxRoute
   '/integrations': typeof IntegrationsRoute
   '/knowledge': typeof KnowledgeRoute
@@ -243,6 +251,7 @@ export interface FileRoutesById {
   '/documentos': typeof DocumentosRoute
   '/estudio': typeof EstudioRoute
   '/execucoes': typeof ExecucoesRoute
+  '/harness': typeof HarnessRoute
   '/inbox': typeof InboxRoute
   '/integrations': typeof IntegrationsRoute
   '/knowledge': typeof KnowledgeRoute
@@ -274,6 +283,7 @@ export interface FileRouteTypes {
     | '/documentos'
     | '/estudio'
     | '/execucoes'
+    | '/harness'
     | '/inbox'
     | '/integrations'
     | '/knowledge'
@@ -303,6 +313,7 @@ export interface FileRouteTypes {
     | '/documentos'
     | '/estudio'
     | '/execucoes'
+    | '/harness'
     | '/inbox'
     | '/integrations'
     | '/knowledge'
@@ -332,6 +343,7 @@ export interface FileRouteTypes {
     | '/documentos'
     | '/estudio'
     | '/execucoes'
+    | '/harness'
     | '/inbox'
     | '/integrations'
     | '/knowledge'
@@ -362,6 +374,7 @@ export interface RootRouteChildren {
   DocumentosRoute: typeof DocumentosRoute
   EstudioRoute: typeof EstudioRoute
   ExecucoesRoute: typeof ExecucoesRoute
+  HarnessRoute: typeof HarnessRoute
   InboxRoute: typeof InboxRoute
   IntegrationsRoute: typeof IntegrationsRoute
   KnowledgeRoute: typeof KnowledgeRoute
@@ -451,6 +464,13 @@ declare module '@tanstack/react-router' {
       path: '/execucoes'
       fullPath: '/execucoes'
       preLoaderRoute: typeof ExecucoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/harness': {
+      id: '/harness'
+      path: '/harness'
+      fullPath: '/harness'
+      preLoaderRoute: typeof HarnessRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inbox': {
@@ -586,6 +606,7 @@ const rootRouteChildren: RootRouteChildren = {
   DocumentosRoute: DocumentosRoute,
   EstudioRoute: EstudioRoute,
   ExecucoesRoute: ExecucoesRoute,
+  HarnessRoute: HarnessRoute,
   InboxRoute: InboxRoute,
   IntegrationsRoute: IntegrationsRoute,
   KnowledgeRoute: KnowledgeRoute,

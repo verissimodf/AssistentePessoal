@@ -120,6 +120,7 @@ export const HUBS: HubDefinition[] = [
       { to: "/research", label: "Deep Research", icon: Telescope },
       { to: "/knowledge", label: "Knowledge Hub", icon: BookOpen },
       { to: "/learning", label: "Learning Studio", icon: GraduationCap },
+      { to: "/harness", label: "Harness² Studio", icon: Brain },
     ],
   },
   {
