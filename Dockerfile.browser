@@ -1,6 +1,6 @@
 # Dedicated browser worker and egress broker image; browser traffic is never routed on this image's
 # network by default. The worker service uses network_mode:none; only broker service gets egress.
-FROM node:26.13.1-bookworm-slim
+FROM node:26.14.0-bookworm-slim
 
 ENV NODE_ENV=production \
     HOME=/home/node \

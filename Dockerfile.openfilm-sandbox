@@ -3,7 +3,7 @@
 # (arquitetura aprovada: docs/OPENFILM-INTEGRACAO.md §5), sempre com:
 #   network none · rootfs read-only · cap_drop ALL · no-new-privileges · snapshot do filme ro
 # A fronteira de segurança é o CONTAINER, não o sandbox do Chromium (ver nota no fim).
-FROM node:26.13.1-bookworm-slim
+FROM node:26.14.0-bookworm-slim
 
 ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
