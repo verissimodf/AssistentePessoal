@@ -24,8 +24,15 @@ Apenas a linha de release atual recebe atualizações de segurança ativas:
   com TLS/HSTS no edge. Não publique as portas `7777`/`8090` diretamente.
 - Definir `JARVIS_HOST=0.0.0.0` manualmente amplia a exposição para todas as interfaces e está
   fora do desenho suportado; se fizer isso, restrinja por firewall/VPN e assuma o risco.
-- Com hop HTTP local, o cookie de sessão não leva a flag `Secure`. Defina
-  `JARVIS_COOKIE_SECURE=1` quando todo o acesso autenticado for HTTPS.
+- Cookie de sessão `Secure` por requisição (item 0.6/D5, `server/session-cookie.js`):
+  no modo padrão (auto), a flag sai quando a requisição efetiva é HTTPS — socket TLS ou
+  `X-Forwarded-Proto: https` vindo de proxy em `JARVIS_TRUSTED_PROXIES` (IP/CIDR do
+  Nginx; loopback é sempre confiável) — e não sai no HTTP deliberado da LAN/tailnet,
+  onde `Secure` quebraria o login. Header forjado por cliente fora da lista é ignorado.
+  `JARVIS_COOKIE_SECURE=1` força sempre (só se todo acesso autenticado for HTTPS) e
+  `=0` nunca; em produção, modo `never` ou auto sem proxy confiável avisam no boot.
+  Risco residual assumido: no hop HTTP local o cookie viaja sem `Secure` (mitigado por
+  `HttpOnly; SameSite=Strict`, LAN/tailnet e rotação/revogação de sessão).
 
 ## Ações no host e autonomia
 
@@ -63,7 +70,7 @@ detalhado ao mantenedor, com descrição da falha e, se possível, passo a passo
 ## Autenticação e autorização
 
 - Rotas públicas: apenas `GET /api/health`, `POST /api/auth/setup`, `POST /api/auth/login`. Todas as demais exigem sessão de administrador ou token de serviço com escopo.
-- Sessão: cookie `HttpOnly; SameSite=Strict`, inatividade 30 min, máximo 12 h, rotação no login, revogação no servidor. Defina `JARVIS_COOKIE_SECURE=1` se servir o painel por HTTPS.
+- Sessão: cookie `HttpOnly; SameSite=Strict`, inatividade 30 min, máximo 12 h, rotação no login, revogação no servidor. A flag `Secure` segue o modo auto/`JARVIS_COOKIE_SECURE` descrito no modelo de exposição acima.
 - CSRF: toda requisição `POST/PUT/PATCH/DELETE` com cookie exige `X-Jarvis-CSRF` vinculado à sessão (inclusive logout).
 - Origem/CORS é defesa adicional, não autenticação.
 - Aprovar ações no host e gerenciar administradores/sessões/tokens exige sessão humana; tokens de serviço nunca recebem esses poderes.

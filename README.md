@@ -2,7 +2,7 @@
 
 [![Version](https://img.shields.io/badge/version-1.16.0-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
-[![Test Suite](https://img.shields.io/badge/tests-1250%20backend%20%2B%20228%20frontend-success.svg?style=flat-square)](tests/)
+[![Test Suite](https://img.shields.io/badge/tests-1259%20backend%20%2B%20228%20frontend-success.svg?style=flat-square)](tests/)
 [![Schema](https://img.shields.io/badge/schema-46-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
@@ -181,7 +181,8 @@ variáveis de ambiente são de infraestrutura/segurança:
 | `JARVIS_ALLOWED_ORIGINS`                    | origens permitidas para o painel/API, separadas por vírgula                      |
 | `JARVIS_TRUSTED_PROVIDER_URLS`              | URLs base exatas de sidecars confiáveis, separadas por vírgula (ex.: `http://ollama-llm:11434/v1`) |
 | `JARVIS_TRUSTED_PROVIDER_IPS`               | JSON associando cada URL base confiável com hostname aos IPs exatos autorizados; ex.: `{"http://ollama-llm:11434/v1":["172.20.0.5"]}`. Atualize após mudança de IP; literais IP confiáveis já fixam o próprio endereço. Todas as respostas DNS devem constar da lista. |
-| `JARVIS_COOKIE_SECURE`                      | `1` para cookie `Secure` quando servido por HTTPS                                |
+| `JARVIS_COOKIE_SECURE`                      | vazio/`auto`: `Secure` só no HTTPS efetivo; `1` força sempre, `0` nunca          |
+| `JARVIS_TRUSTED_PROXIES`                    | IPs/CIDRs de proxy cujo `X-Forwarded-Proto` é confiável no modo auto (ex.: Nginx) |
 | `JARVIS_MAX_UPLOAD` / `JARVIS_MAX_DOCUMENT` | limites de upload/documento                                                      |
 | `JARVIS_MASTER_KEY`                         | chave mestra alternativa ao `data/master.key` (não versionar)                    |
 | `JARVIS_SERVICE_TOKEN`                      | token de serviço para MCP/scripts (criado no painel)                             |
@@ -225,9 +226,10 @@ em [`docs/OPERACAO-FILA-STT-OAUTH-RETENCAO.md`](docs/OPERACAO-FILA-STT-OAUTH-RET
   produção o container escuta no seu endereço da rede Docker privada (IP fixo
   `JARVIS_BIND_IP`), sem publicar portas no host e nunca em `0.0.0.0` no desenho suportado; o
   ingresso é pelo Nginx. O acesso local é HTTP na LAN/tailnet e o acesso externo é HTTPS via
-  túnel Cloudflare no host, com HSTS no edge. Não publique `7777`/`8090` diretamente. Com hop
-  HTTP local, o cookie de sessão não leva `Secure`; defina `JARVIS_COOKIE_SECURE=1` quando todo
-  o acesso autenticado for HTTPS.
+  túnel Cloudflare no host, com HSTS no edge. Não publique `7777`/`8090` diretamente. O cookie
+  de sessão leva `Secure` no caminho HTTPS (modo auto, com o Nginx em
+  `JARVIS_TRUSTED_PROXIES` e `X-Forwarded-Proto` sanitizado nele) e não leva no HTTP local
+  deliberado; `JARVIS_COOKIE_SECURE=1` força sempre, só quando todo acesso for HTTPS.
 
 Relate vulnerabilidades conforme [`SECURITY.md`](SECURITY.md). Não abra issue pública com detalhes
 de exploração.

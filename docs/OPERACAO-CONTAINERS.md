@@ -75,6 +75,9 @@ Consulta: `sudo ausearch -k docker_sock -ts recent`.
 
 ## Pós-deploy
 
-`JARVIS_COOKIE_SECURE` continua não definido no `.env`: o cookie de sessão não sai com
-`Secure`. Só ative quando todo acesso autenticado for HTTPS (o tailnet HTTP deixaria de
-autenticar).
+Cookie de sessão `Secure` (item 0.6/D5): deixe `JARVIS_COOKIE_SECURE` vazio (auto) e
+defina `JARVIS_TRUSTED_PROXIES` no `.env` com o IP/CIDR do Nginx na rede Docker, com o
+`map $jarvis_forwarded_proto` do bloco Nginx aplicado. Confira no pós-deploy: login pelo
+HTTPS externo emite `Secure`; login HTTP na LAN/tailnet continua funcionando sem a flag.
+Não defina `JARVIS_COOKIE_SECURE=1` enquanto houver acesso HTTP autenticado (o tailnet
+deixaria de autenticar).

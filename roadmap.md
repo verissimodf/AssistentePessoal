@@ -31,6 +31,10 @@ escrito; versões, schemas e contagens citados nele referem-se àquela época.
 
 ## Pendências operacionais
 
+- [x] Cookie de sessão `Secure` por requisição (Fase 0, item 0.6/D5): modo auto com
+  proxy confiável explícito (`JARVIS_TRUSTED_PROXIES`), overrides `=1`/`=0` e aviso de
+  boot em produção. Resta ao operador definir o IP/CIDR do Nginx no `.env` após o deploy
+  e conferir `Secure` no login HTTPS e ausência da flag no HTTP local.
 - [x] Clientes diretos do MCP hospedado AgentMail removidos (Fase 0, item 0.3): templates
   `.mcp.json.example`/`opencode.json.example` apagados e configs locais no `.gitignore`.
   Resta ao operador apagar `.mcp.json`/`opencode.json` reais da máquina, se existirem.
