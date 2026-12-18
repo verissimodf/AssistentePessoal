@@ -2,7 +2,7 @@
 
 ## Estado atual (18/12/2026)
 
-Release atual **1.16.0**, schema **45** (fontes: `package.json`, `server/package.json` e
+Release atual **1.16.0**, schema **46** (fontes: `package.json`, `server/package.json` e
 `server/migrations.js`). Em andamento: **Fase 0 — Confiança**, aprovada pelo operador em
 18/12/2026, com itens de sincronização da documentação canônica, trava anti-defasagem no CI,
 remoção do caminho direto do AgentMail, higiene de gerenciador de pacotes e de Actions, cookie
