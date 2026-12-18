@@ -398,6 +398,8 @@ import { transcribeAudio } from "./stt.js";
 import { tts, cloneVoice, VoiceError } from "./voice.js";
 import { startTelegramPolling, sendMessage, describeSend, sendFingerprint } from "./comms.js";
 import { getMailService, setMailTransport } from "./mail-service.js";
+import { getMailArchive, startMailArchivePolling } from "./mail-archive-service.js";
+import { MailArchiveError } from "./mail-archive.js";
 import { redactAccount, ACCOUNT_TYPES, validateOutgoing, MailError } from "./mail.js";
 import { getDraftStore, setDraftStore } from "./mail-drafts.js";
 import {
@@ -3761,6 +3763,91 @@ route("GET", "/api/mail/:account/messages/:id", "comms:read", ({ params, princip
 route("POST", "/api/mail/:account/send", "session", ({ params, body, principal }) =>
   getMailService().send(principal.adminId, params.account, body),
 );
+// ---------- PR-M1: arquivo local completo do Gmail (somente leitura) ----------
+// Conta com ID próprio por admin; senha de app cifrada e nunca devolvida. Conectar,
+// testar, sincronizar e pausar são sessão humana; listar/buscar/ler usam comms:read.
+// Nada aqui envia nem organiza (PR-M2). Erros saem como código fechado, sem texto do
+// provedor e sem credencial.
+const mailArchiveRoute = (fn) => async (ctx) => {
+  try {
+    return await fn(ctx);
+  } catch (e) {
+    if (e instanceof MailArchiveError) throw new AuthError(e.status, e.code);
+    throw e;
+  }
+};
+route(
+  "GET",
+  "/api/mail-archive/accounts",
+  "comms:read",
+  mailArchiveRoute(({ principal }) => getMailArchive().listAccounts(principal.adminId)),
+);
+route(
+  "POST",
+  "/api/mail-archive/accounts/gmail",
+  "session",
+  mailArchiveRoute(({ body, principal }) =>
+    getMailArchive().createGmailAccount(principal.adminId, body || {}),
+  ),
+);
+route(
+  "DELETE",
+  "/api/mail-archive/accounts/:id",
+  "session",
+  mailArchiveRoute(({ params, principal }) =>
+    getMailArchive().disconnectAccount(principal.adminId, params.id),
+  ),
+);
+route(
+  "POST",
+  "/api/mail-archive/accounts/:id/test-connection",
+  "session",
+  mailArchiveRoute(({ params, principal }) =>
+    getMailArchive().testConnection(principal.adminId, params.id),
+  ),
+);
+route(
+  "POST",
+  "/api/mail-archive/accounts/:id/sync",
+  "session",
+  mailArchiveRoute(({ params, principal }) =>
+    getMailArchive().syncAccount(principal.adminId, params.id),
+  ),
+);
+route(
+  "POST",
+  "/api/mail-archive/accounts/:id/pause",
+  "session",
+  mailArchiveRoute(({ params, body, principal }) =>
+    getMailArchive().setPaused(principal.adminId, params.id, body?.paused !== false),
+  ),
+);
+route(
+  "GET",
+  "/api/mail-archive/accounts/:id/search",
+  "comms:read",
+  mailArchiveRoute(({ params, query, principal }) =>
+    getMailArchive().search(principal.adminId, params.id, {
+      q: query.get("q") || undefined,
+      from: query.get("from") || undefined,
+      since: query.get("since") || undefined,
+      before: query.get("before") || undefined,
+      label: query.get("label") || undefined,
+      folder: query.get("folder") || undefined,
+      hasAttachment: query.has("hasAttachment") ? query.get("hasAttachment") === "true" : undefined,
+      limit: numParam(query.get("limit")),
+      offset: numParam(query.get("offset")),
+    }),
+  ),
+);
+route(
+  "GET",
+  "/api/mail-archive/accounts/:id/messages/:messageId",
+  "comms:read",
+  mailArchiveRoute(({ params, principal }) =>
+    getMailArchive().readMessage(principal.adminId, params.id, params.messageId),
+  ),
+);
 // Drafts for human approval (D9): created by an agent/bot tool, reviewed and confirmed by a human.
 // The body lives only in process memory (mail-drafts.js) — never persisted, never audited.
 const draftView = (d) => ({
@@ -4555,6 +4642,10 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
       return handle;
     };
     trackInterval(() => auth.purgeAttempts(), 3600_000);
+    // PR-M1: polling do arquivo local de e-mail (sem IDLE/push; decisão E5). Só age em
+    // contas conectadas e não pausadas; JARVIS_MAIL_ARCHIVE_POLL=0 desliga.
+    const mailArchivePolling = startMailArchivePolling();
+    if (mailArchivePolling) activeIntervals.push(mailArchivePolling);
     // Retenção da auditoria: arquiva e remove as linhas mais antigas quando a tabela passa do
     // teto (JARVIS_AUDIT_MAX_ROWS, padrão 200k). Sem teto, rota pública poderia encher o disco.
     const auditRetention = () => {

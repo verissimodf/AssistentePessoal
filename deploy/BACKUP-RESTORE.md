@@ -9,6 +9,7 @@
 | `jarvis.db` | `VACUUM INTO` sobre o SQLite **ativo** (`mode=ro`) | Cópia íntegra e WAL-safe, sem bloquear o escritor e sem copiar `-wal`/`-shm` inconsistentes |
 | `master.key` | `cp -p` | Sem ela o banco não é utilizável (segredos das settings são AES-256-GCM) |
 | `voices/` | `cp -a` | Vozes clonadas |
+| `mail-archive/` | `cp -a` (se existir) | Arquivo local de e-mail (PR-M1): MIME bruto e anexos cifrados por conta. Sem a `master.key` é inútil; com ela, é o arquivo completo — restaure sempre junto do banco e da chave |
 | `SHA256SUMS.txt` | `sha256sum` | Verificação posterior |
 
 - Destino padrão: `/opt/laytech-ai/jarvis-data-backups/<AAAAmmddTHHMMSS>/`
@@ -61,6 +62,7 @@ sqlite3 "file:$BK/jarvis.db?mode=ro" "PRAGMA user_version; PRAGMA integrity_chec
    BK=/opt/laytech-ai/jarvis-data-backups/<stamp>
    cp -p "$BK/jarvis.db" "$BK/master.key" data/
    cp -a "$BK/voices" data/ 2>/dev/null || mkdir -p data/voices
+   cp -a "$BK/mail-archive" data/ 2>/dev/null || true
    chmod 600 data/jarvis.db data/master.key
    ```
 4. **Conferir antes de subir**:
