@@ -66,6 +66,34 @@ Vá até a página original do repositório no GitHub, você verá um botão ver
 
 ---
 
+## 📦 Gerenciadores de pacotes: npm + bun (paridade)
+
+Os dois são suportados (decisão D4 do operador, que usa ambos localmente):
+
+- **`package.json` é a fonte dos specs** (`dependencies`, `devDependencies`, `overrides`).
+- **`package-lock.json` (npm) é o lock canônico de CI e produção** — CI e Docker usam `npm ci`
+  na raiz e em `server/`.
+- **`bun.lock` (bun) é o lock do desenvolvimento local na raiz.** `server/` hoje só tem lock
+  npm; se um `server/bun.lock` for criado, ele entra automaticamente na guarda de paridade.
+- **`bunfig.toml` não é resíduo:** `minimumReleaseAge = 86400` bloqueia versões publicadas há
+  menos de 24h (proteção de supply-chain). Não remova nem afrouxe sem decisão explícita.
+
+Ao adicionar, remover ou atualizar dependência, regenere **os dois locks no mesmo PR**:
+
+```bash
+npm install --package-lock-only
+bun install --lockfile-only
+node scripts/check-lockfile-parity.mjs
+```
+
+A guarda falha se qualquer lock declarar specs divergentes do manifesto, se uma dependência
+direta estiver ausente ou resolver fora do range, ou se um spec exato resolver diferente entre
+npm e bun. Versões resolvidas diferentes **dentro** de um range `^`/`~` são esperadas (cada
+gerenciador resolve no seu ritmo) e são apenas listadas. A guarda roda também na suíte backend
+(`tests/check-lockfile-parity.test.mjs`), ou seja, no CI.
+
+---
+
 ## 🧭 Política de desenvolvimento por risco
 
 Este é um projeto **interno** (ferramenta pessoal, sem finalidade comercial). Adotamos **desenvolvimento

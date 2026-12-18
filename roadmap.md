@@ -31,9 +31,9 @@ escrito; versões, schemas e contagens citados nele referem-se àquela época.
 
 ## Pendências operacionais
 
-- [ ] Decidir se os clientes diretos do MCP hospedado AgentMail em `.mcp.json`/`opencode.json` devem
-  ser removidos/desabilitados. Eles são um caminho independente que não herda ownership, aprovação
-  D9 ou auditoria do Jarvis; a integração server-side já oferece o caminho protegido.
+- [x] Clientes diretos do MCP hospedado AgentMail removidos (Fase 0, item 0.3): templates
+  `.mcp.json.example`/`opencode.json.example` apagados e configs locais no `.gitignore`.
+  Resta ao operador apagar `.mcp.json`/`opencode.json` reais da máquina, se existirem.
 - [ ] Reduzir dívida do lint em lotes pequenos; a execução da 1.8.2 encontrou 407 ocorrências
   Prettier e 8 violações `no-explicit-any` nos 14 arquivos analisados, além de 1 aviso. Evitar
   reformatar todo o código de uma vez junto de mudanças funcionais.

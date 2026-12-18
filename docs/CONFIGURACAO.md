@@ -209,9 +209,12 @@ configuração global cifrada; as variáveis `AGENTMAIL_API_KEY`, `AGENTMAIL_WEB
 - Webhook registra somente metadados de envelope e usa assinatura Svix; o corpo não é persistido.
   Envio de agentes requer aprovação humana D9 e é cancelado se inbox ou conteúdo mudarem antes da
   aprovação.
-- O MCP remoto `https://mcp.agentmail.to/mcp`, se configurado diretamente em `.mcp.json` ou
-  `opencode.json`, é independente e não herda ownership, aprovação D9 nem auditoria do Jarvis.
-  Prefira as ferramentas integradas do Jarvis para preservar esses controles.
+- Não configure o MCP remoto do AgentMail diretamente em `.mcp.json`/`opencode.json`: esse
+  caminho é independente e não herda ownership, aprovação D9 nem auditoria do Jarvis. Os
+  templates que faziam isso foram removidos (Fase 0, item 0.3), os arquivos locais estão no
+  `.gitignore` e devem ser apagados da máquina. O caminho suportado é o e-mail pelo servidor:
+  ferramentas integradas com aprovação e o arquivo local do Gmail
+  ([`EMAIL-ARQUIVO.md`](EMAIL-ARQUIVO.md)).
 
 O estado implantado e a pendência de reivindicação desta instalação estão em
 [`INTEGRACOES-LAYTECH.md`](../INTEGRACOES-LAYTECH.md) e [`docs/RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md)

@@ -59,3 +59,7 @@ deploy/studio-sd/runtime/
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
+
+# Config local de clientes MCP (pode conter chave; e-mail só pelo servidor, com D9/auditoria)
+.mcp.json
+opencode.json
