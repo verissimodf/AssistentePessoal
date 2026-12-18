@@ -2,7 +2,7 @@
 
 [![Version](https://img.shields.io/badge/version-1.16.0-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
-[![Test Suite](https://img.shields.io/badge/tests-1241%20backend%20%2B%20228%20frontend-success.svg?style=flat-square)](tests/)
+[![Test Suite](https://img.shields.io/badge/tests-1250%20backend%20%2B%20228%20frontend-success.svg?style=flat-square)](tests/)
 [![Schema](https://img.shields.io/badge/schema-46-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
@@ -99,7 +99,11 @@ buildado com Vite/Nitro. O frontend fala com a API por HTTP (`src/lib/bridge.ts`
 - **Node.js 26+** para desenvolvimento e testes (`engines` do `server/package.json`);
   a imagem configurada usa `node:26.13.1-bookworm-slim` e não compila dependência nativa
   (SQLite é `node:sqlite`).
-- **npm 11+** (`npm ci` na raiz e em `server/`; o painel usa Vite/React 19).
+- **npm 11+** (`npm ci` na raiz e em `server/`; o painel usa Vite/React 19). **Bun** também é
+  suportado no desenvolvimento local da raiz: `package.json` é a fonte dos specs,
+  `package-lock.json` é o lock canônico de CI/produção e `bun.lock` o lock local; ao mudar
+  dependências, regenere os dois locks no mesmo PR e rode
+  `node scripts/check-lockfile-parity.mjs` (ver CONTRIBUTING.md).
 - **Docker Engine 29+** e **Docker Compose v2.40+** para produção (validado em 29.1.3 / 2.40.3).
 - Rede Docker externa **`CNC_APP_PROD_01`** e o container **`nginx-app`** como único ingresso;
   **Cloudflare** na frente para DNS/TLS do domínio.
@@ -296,8 +300,10 @@ Estado verificado em 2026-10-26 (sem alterar configuração):
   foi testado. Ver estado e pendências em [`docs/CONFIGURACAO.md`](docs/CONFIGURACAO.md).
 - **AgentMail:** integração server-side com webhook Svix, leitura sob demanda e envio de agente
   mediante aprovação D9. A inbox precisa de reivindicação explícita por administrador após a
-  migração v14; o corpo do e-mail não é persistido. O MCP AgentMail remoto configurado diretamente
-  não passa pelos controles do Jarvis; use as ferramentas integradas para acesso protegido.
+  migração v14; o corpo do e-mail não é persistido. Não há template de MCP AgentMail direto:
+  e-mail só pelas ferramentas integradas do servidor (ownership, aprovação D9 e auditoria) e
+  pelo arquivo local do Gmail; `.mcp.json`/`opencode.json` locais são ignorados pelo git e
+  devem ser apagados se existirem.
 - **Telegram:** conta habilitada com token/chat configurados, mas `getMe` retornou HTTP 404 na
   auditoria (token inválido ou revogado). Nenhuma mensagem foi enviada. Reconfigure o token no
   painel antes de usar.
