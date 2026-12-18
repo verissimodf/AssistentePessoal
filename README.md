@@ -57,9 +57,6 @@ acontecem quando o provedor/integração correspondente está configurado e habi
 - [Skills e MCP](#-skills-e-mcp)
 - [Provedores de IA](#-provedores-de-ia)
 - [Voz, e-mail e Telegram](#-voz-e-mail-e-telegram)
-- [OpenClaw, OmniRoute e Headroom](#-openclaw-omniroute-e-headroom)
-- [Testes](#-testes)
-- [Build, release e healthcheck](#-build-release-e-healthcheck)
 - [Documentação](#-documentação)
 
 ---
@@ -210,14 +207,23 @@ em [`docs/OPERACAO-FILA-STT-OAUTH-RETENCAO.md`](docs/OPERACAO-FILA-STT-OAUTH-RET
   `host:run`, etc.); o escopo é reavaliado no momento da execução em chat, MCP, bots e canais.
 - **Isolamento multi-admin:** propriedade explícita na tabela `ownership`; linhas sem dono são
   invisíveis; poderes administrativos exigem sessão verificada (`isVerifiedAdmin`).
-- **Host:** comandos começam desabilitados; ações passam por `server/hostpolicy.js` e, quando
-  aplicável, por aprovação humana no painel. Não há shell/execução arbitrária exposta a agentes.
+- **Host:** comandos começam desabilitados (`host.enabled=false` por padrão) e passam por
+  `server/hostpolicy.js`. No modo de confirmação, cada comando aguarda aprovação humana no
+  painel; no modo seguro, só roda a allowlist, sem metacaracteres de shell; no modo autônomo
+  total (`full`), roda qualquer comando que não esteja na blocklist de destrutivos, sem
+  aprovação prévia — ou seja, execução arbitrária existe nesse modo e só deve ser habilitada
+  deliberadamente pelo operador. Delegações a agentes CLI sempre exigem aprovação.
 - **Skills:** conteúdo Markdown externo é tratado como dado não confiável, carregado sob demanda,
   com confinamento de caminho (`realpath`), bloqueio de symlink/travessia e limite de 2 MiB.
 - **Segredos:** chaves e tokens ficam cifrados com AES-256-GCM; `data/master.key` é obrigatória
   para restaurar o banco. Nunca versione `data/`, `.env` ou a chave mestra.
-- **Rede:** em produção o container só é alcançável pela rede Docker privada; a exposição pública
-  é feita pelo Nginx/Cloudflare, com HSTS no edge. Não publique `7777`/`8090` diretamente.
+- **Rede:** em desenvolvimento a API escuta em `127.0.0.1` por padrão (`JARVIS_HOST`). Em
+  produção o container escuta no seu endereço da rede Docker privada (IP fixo
+  `JARVIS_BIND_IP`), sem publicar portas no host e nunca em `0.0.0.0` no desenho suportado; o
+  ingresso é pelo Nginx. O acesso local é HTTP na LAN/tailnet e o acesso externo é HTTPS via
+  túnel Cloudflare no host, com HSTS no edge. Não publique `7777`/`8090` diretamente. Com hop
+  HTTP local, o cookie de sessão não leva `Secure`; defina `JARVIS_COOKIE_SECURE=1` quando todo
+  o acesso autenticado for HTTPS.
 
 Relate vulnerabilidades conforme [`SECURITY.md`](SECURITY.md). Não abra issue pública com detalhes
 de exploração.
@@ -226,7 +232,7 @@ de exploração.
 
 ## 💾 Banco, backup e recuperação
 
-- SQLite nativo em WAL, esquema **18** (`PRAGMA user_version`), migrações versionadas com backup
+- SQLite nativo em WAL, esquema **45** (`PRAGMA user_version`), migrações versionadas com backup
   verificado antes de alterar o schema.
 - Backup consistente: `VACUUM INTO` (ou `.backup`) do banco **e** cópia de `master.key`; sem a
   chave o serviço não inicia. Ver [`docs/RECUPERACAO.md`](docs/RECUPERACAO.md) e
@@ -295,25 +301,19 @@ Estado verificado em 2026-10-26 (sem alterar configuração):
 - **Telegram:** conta habilitada com token/chat configurados, mas `getMe` retornou HTTP 404 na
   auditoria (token inválido ou revogado). Nenhuma mensagem foi enviada. Reconfigure o token no
   painel antes de usar.
-# 🎙️ Assistente Pessoal (Jarvis) — Módulo de Integrações & Governança de Hardware
-
-[![Protocol: Laytech](https://img.shields.io/badge/Protocol-Laytech-green.svg)](INTEGRACOES-LAYTECH.md)
-[![GPULivre: Integrated](https://img.shields.io/badge/GPULivre-VRAM%20P1%20Orchestrated-blue.svg)](docs/INTEGRACAO_GPULIVRE.md)
-[![User Toggle: Enabled](https://img.shields.io/badge/User%20Toggle-Bypass%20Ready-purple.svg)](docs/MANUAL_TOGGLE_USUARIO.md)
-
-Este repositório documenta as camadas de integração, governança de aceleração computacional e conformidade da stack do **Assistente Pessoal (Jarvis)**.
 
 ---
 
-## 🏛️ Principais Documentações Disponíveis
+## 📚 Documentação
 
-1. **[Manual do Usuário — Mecanismo de Toggle](docs/MANUAL_TOGGLE_USUARIO.md):**
-   - Instruções práticas para ativar ou desativar o GPULivre via comandos de chat, arquivo de configuração JSON (`~/.antigravity/gpulivre_user_config.json`) ou variáveis de ambiente.
-   - Explicação dos modos de operação: **Modo Orquestrado** (com preempção de simulações pesadas e latência de voz instantânea) vs **Modo Bypass Legado** (execução direta sem controle).
-
-2. **[Manual de Integração Técnica com GPULivre](docs/INTEGRACAO_GPULIVRE.md):**
-   - Detalhamento de como os modelos de voz (Kokoro, Piper, XTTS, Whisper VAD/Barge-In) solicitam slots de VRAM com prioridade **`P1_CRITICAL`**.
-   - Funcionamento da preempção graciosa sobre processos de lote do `LAUS` e limpeza imediata de tensores residuais.
-
-3. **[Integrações com a Stack Local LayTech](INTEGRACOES-LAYTECH.md):**
-   - Registro geral das integrações da stack, serviços em contêineres, túneis seguros Tailscale e Seção 12 referente à orquestração de hardware.
+- [`docs/INDICE.md`](docs/INDICE.md) — índice documental completo.
+- [`SECURITY.md`](SECURITY.md) — política de segurança, versões suportadas e reporte de
+  vulnerabilidades.
+- [`roadmap.md`](roadmap.md) — estado atual, pendências e histórico de evolução.
+- [`CHANGELOG.md`](CHANGELOG.md) — mudanças por release.
+- [`docs/MANUAL_TOGGLE_USUARIO.md`](docs/MANUAL_TOGGLE_USUARIO.md) — manual do mecanismo de
+  toggle do GPULivre (modos orquestrado e bypass legado).
+- [`docs/INTEGRACAO_GPULIVRE.md`](docs/INTEGRACAO_GPULIVRE.md) — integração técnica com o
+  GPULivre: slots de VRAM com prioridade `P1_CRITICAL` e preempção graciosa.
+- [`INTEGRACOES-LAYTECH.md`](INTEGRACOES-LAYTECH.md) — integrações com a stack local LayTech,
+  incluindo túneis Tailscale e orquestração de hardware.

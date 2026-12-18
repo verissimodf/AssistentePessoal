@@ -1,8 +1,19 @@
 # Roadmap de evolução
 
-Atualizado após a release **1.10.0** (30/10/2026). O roadmap registra o que foi operacionalizado e
-separa lacunas restantes de evoluções condicionais; nenhuma sugestão vira funcionalidade ativa sem
-validar necessidade, segurança, operação e recuperação.
+## Estado atual (18/12/2026)
+
+Release atual **1.16.0**, schema **45** (fontes: `package.json`, `server/package.json` e
+`server/migrations.js`). Em andamento: **Fase 0 — Confiança**, aprovada pelo operador em
+18/12/2026, com itens de sincronização da documentação canônica, trava anti-defasagem no CI,
+remoção do caminho direto do AgentMail, higiene de gerenciador de pacotes e de Actions, cookie
+de sessão `Secure`, ensaio automatizado de restauração e curadoria das skills vendorizadas.
+Nenhuma sugestão vira funcionalidade ativa sem validar necessidade, segurança, operação e
+recuperação.
+
+## Histórico até a release 1.10.0 (30/10/2026)
+
+O conteúdo abaixo é o registro histórico do roadmap até 30/10/2026, preservado como foi
+escrito; versões, schemas e contagens citados nele referem-se àquela época.
 
 ## Fechamento operacional do ciclo 1.8.0 → 1.10.0 (26/10 a 30/10/2026)
 

@@ -1,32 +1,81 @@
-# Segurança
-
-- O serviço escuta só em `127.0.0.1` e recusa navegadores de origens desconhecidas.
-- Chaves de API ficam cifradas (AES-256-GCM) em `data/jarvis.db`; a chave mestra está em `data/master.key` (ou `JARVIS_MASTER_KEY`). Faça backup das duas juntas.
-- **Ações no host** começam desligadas. Níveis de autonomia:
-  - *Pedir confirmação*: todo comando aguarda **Aprovar** no painel (padrão da conversa).
-  - *Só ações seguras*: roda apenas comandos da lista permitida, sem encadeamento (`;`, `&&`, `|`).
-  - *Autônomo total*: roda qualquer comando, exceto os destrutivos bloqueados (formatar disco, `rm -rf /`, desligar…).
-- Toda ação fica registrada na tabela `audit`.
-- Para expor na rede (`JARVIS_HOST=0.0.0.0`), use apenas em rede confiável ou atrás de VPN.
-
 # 🔒 Política de Segurança
 
-Damos extrema importância à segurança e à privacidade dos dados no projeto **AssistentePessoal**. Como este ecossistema interage diretamente com o sistema operacional hospedeiro (host) e armazena credenciais locais criptografadas, adotamos uma postura proativa em relação a vulnerabilidades.
+Damos extrema importância à segurança e à privacidade dos dados no projeto **AssistentePessoal**.
+Como este ecossistema interage diretamente com o sistema operacional hospedeiro (host) e armazena
+credenciais locais criptografadas, adotamos uma postura proativa em relação a vulnerabilidades.
 
-## Versões Suportadas
+## Versões suportadas
 
-Apenas as versões listadas abaixo recebem atualizações de segurança ativas:
+Apenas a linha de release atual recebe atualizações de segurança ativas:
 
-| Versão | Suportada |
-| ------ | --------- |
-| 1.12.x | ✅ Sim     |
-| 1.11.x | ✅ Sim     |
-| 1.10.x | ✅ Sim     |
-| < 1.10 | ❌ Não     |
+| Versão   | Suportada |
+| -------- | --------- |
+| 1.16.x   | ✅ Sim     |
+| < 1.16   | ❌ Não     |
 
-## Mitigação de Vulnerabilidades e Resolução de CVEs (Release v1.7.0)
+## Modelo de exposição (bind e rede)
 
-### Tabela de Mitigação de Vulnerabilidades (7 CVEs Resolvidas)
+- **Desenvolvimento local:** a API escuta em `127.0.0.1` por padrão (`JARVIS_HOST` em
+  `server/index.js`) e recusa navegadores de origens desconhecidas.
+- **Produção (Docker):** o container escuta no seu endereço da rede Docker privada (IP fixo
+  `JARVIS_BIND_IP` em `docker-compose.yml`), **sem publicar portas no host** e nunca em
+  `0.0.0.0` no desenho suportado. O ingresso é pelo Nginx na mesma rede.
+- **Acesso:** local por HTTP na LAN/tailnet; externo por HTTPS via túnel Cloudflare no host,
+  com TLS/HSTS no edge. Não publique as portas `7777`/`8090` diretamente.
+- Definir `JARVIS_HOST=0.0.0.0` manualmente amplia a exposição para todas as interfaces e está
+  fora do desenho suportado; se fizer isso, restrinja por firewall/VPN e assuma o risco.
+- Com hop HTTP local, o cookie de sessão não leva a flag `Secure`. Defina
+  `JARVIS_COOKIE_SECURE=1` quando todo o acesso autenticado for HTTPS.
+
+## Ações no host e autonomia
+
+Ações no host começam **desligadas** (`host.enabled=false` por padrão em `server/settings.js`).
+Habilitadas, cada comando passa por `server/hostpolicy.js` (`decide`), com três modos de
+autonomia:
+
+- *Pedir confirmação* (`confirm`): todo comando aguarda **Aprovar** no painel.
+- *Só ações seguras* (`safe`): roda apenas comandos da allowlist configurada, sem
+  metacaracteres de shell (encadeamento, redirecionamento, substituição etc.).
+- *Autônomo total* (`full`): roda qualquer comando que não esteja na blocklist de destrutivos
+  (formatar disco, `rm -rf /`, desligar…), sem aprovação prévia, salvo quando uma política
+  comportamental força aprovação. É execução arbitrária deliberada: só habilite se você
+  entende e aceita esse risco.
+
+Delegações a agentes CLI (`cli_agent`) sempre exigem aprovação humana, em qualquer autonomia.
+Toda ação fica registrada na tabela `audit`.
+
+## Segredos
+
+Chaves de API ficam cifradas (AES-256-GCM) em `data/jarvis.db`; a chave mestra está em
+`data/master.key` (ou `JARVIS_MASTER_KEY`). Faça backup das duas juntas — sem a chave mestra o
+banco não é utilizável. Nunca versione `data/`, `.env` ou a chave mestra.
+
+## Como reportar uma vulnerabilidade
+
+**Por favor, não abra uma issue pública para relatar falhas de segurança.**
+
+Se você descobrir uma vulnerabilidade que possa comprometer a integridade do host, vazar chaves
+ou contornar controles de aprovação, relate de forma privada: use o recurso *Private
+Vulnerability Reporting* (Security advisories) deste repositório no GitHub ou envie um e-mail
+detalhado ao mantenedor, com descrição da falha e, se possível, passo a passo de reprodução
+(PoC). Agradecemos o seu esforço em nos ajudar a manter o projeto seguro.
+
+## Autenticação e autorização
+
+- Rotas públicas: apenas `GET /api/health`, `POST /api/auth/setup`, `POST /api/auth/login`. Todas as demais exigem sessão de administrador ou token de serviço com escopo.
+- Sessão: cookie `HttpOnly; SameSite=Strict`, inatividade 30 min, máximo 12 h, rotação no login, revogação no servidor. Defina `JARVIS_COOKIE_SECURE=1` se servir o painel por HTTPS.
+- CSRF: toda requisição `POST/PUT/PATCH/DELETE` com cookie exige `X-Jarvis-CSRF` vinculado à sessão (inclusive logout).
+- Origem/CORS é defesa adicional, não autenticação.
+- Aprovar ações no host e gerenciar administradores/sessões/tokens exige sessão humana; tokens de serviço nunca recebem esses poderes.
+- Escopos de ferramentas são reavaliados no momento da execução (chat, MCP, bots, Telegram).
+- Senhas: scrypt com sal; sessões, tokens e código de primeiro acesso são guardados só como hash SHA-256.
+- Backup, rollback e recuperação de acesso: `docs/RECUPERACAO.md`.
+
+## Histórico de mitigações e revisões
+
+As seções abaixo são registro histórico datado; não descrevem necessariamente o estado atual.
+
+### Mitigação de CVEs (release v1.7.0, histórico)
 
 | CVE | Vulnerabilidade / Vetor de Risco | Pacote Afetado | Versões Vulneráveis | Versão Travada / Mitigada | Mecanismo de Mitigação |
 |---|---|---|---|---|---|
@@ -38,44 +87,23 @@ Apenas as versões listadas abaixo recebem atualizações de segurança ativas:
 | **CVE-2024-45812** | Code Injection / Prototype Pollution no resolvedor de mocks | `@vitest/mocker` | `< 4.1.12` | `4.1.12` | `overrides["@vitest/mocker"]` |
 | **CVE-2025-27592** | Sandbox Bypass no runner de módulos SSR em modo desenvolvimento | `vite` | `< 6.1.1` | `8.3.5` | `overrides.vite` |
 
-**Evidência de Auditoria (`npm audit`):**
+**Evidência de auditoria da época (`npm audit`):**
+
 ```text
 $ npm audit
 found 0 vulnerabilities
 ```
 
+### Correções da revisão (v1.1.1, histórico)
 
-## Como Reportar uma Vulnerabilidade
-
-**Por favor, não abra uma Issue pública para relatar falhas de segurança.** 
-
-Se você descobrir uma vulnerabilidade que possa comprometer a integridade do host, vazamento de chaves AES ou bypass de segurança, siga o protocolo abaixo:
-
-1. Envie um e-mail detalhado para o mantenedor do repositório (ou configure o recurso de *Private Vulnerability Reporting* nas configurações de segurança deste repositório no GitHub).
-2. Inclua uma descrição clara da falha e, se possível, um passo a passo para reproduzi-la (PoC).
-
-Agradecemos o seu esforço em nos ajudar a manter o projeto seguro para todos os usuários!
-
-Relate vulnerabilidades abrindo uma issue privada (Security advisories) no GitHub.
-
-## Autenticação e autorização (v1.1)
-- Rotas públicas: apenas `GET /api/health`, `POST /api/auth/setup`, `POST /api/auth/login`. Todas as demais exigem sessão de administrador ou token de serviço com escopo.
-- Sessão: cookie `HttpOnly; SameSite=Strict`, inatividade 30 min, máximo 12 h, rotação no login, revogação no servidor. Defina `JARVIS_COOKIE_SECURE=1` se servir o painel por HTTPS.
-- CSRF: toda requisição `POST/PUT/PATCH/DELETE` com cookie exige `X-Jarvis-CSRF` vinculado à sessão (inclusive logout).
-- Origem/CORS é defesa adicional, não autenticação.
-- Aprovar ações no host e gerenciar administradores/sessões/tokens exige sessão humana; tokens de serviço nunca recebem esses poderes.
-- Escopos de ferramentas são reavaliados no momento da execução (chat, MCP, bots, Telegram).
-- Senhas: scrypt com sal; sessões, tokens e código de primeiro acesso são guardados só como hash SHA-256.
-- Backup, rollback e recuperação de acesso: `docs/RECUPERACAO.md`.
-
-## Correções da revisão (v1.1.1)
 - Limite de tentativas: no modo local (127.0.0.1 / ::1) não há contador compartilhado por IP — só por par origem+conta (bloqueio após 5) e por conta (atraso máx. 60 s). Para origens remotas o contador por IP existe e é zerado após login válido.
 - Bots: permissões explícitas por bot (`web`, `memories:read`, `memories:write`, `host:run`, `comms:read`, `comms:send`); nunca `*` nem escopos de administrador. Padrão: `web` + `memories:read`. Bots antigos sem dono continuam marcados `legacy_unowned` e, sem lista explícita, recebem só `web` + `memories:read` (política de compatibilidade).
 - `cli_agent` (Claude Code, Codex, OpenCode, Hermes…) sempre exige aprovação humana, em qualquer autonomia.
 - Migrações verificam contagem **e** conteúdo (SHA-256 de todas as linhas) das tabelas preservadas; qualquer diferença desfaz a migração.
 - Upload: limite aplicado aos bytes realmente lidos, mesmo sem `Content-Length`.
 
-## Endurecimento final da Fase 1 (v1.1.2)
+### Endurecimento final da Fase 1 (v1.1.2, histórico)
+
 - O curinga `*` e os escopos exclusivos de administrador só valem para uma identidade **emitida por `validateSession()`**. O módulo `server/auth.js` registra cada identidade emitida num `WeakMap` privado (chave = identidade do objeto, congelado) com uma verificação de vida que relê sessão e administrador no banco a cada `can()`. Um objeto forjado ou copiado — mesmo com `type: "admin"`, `adminId` e `scopes: ["*"]` idênticos — não está no registro e não recebe nada. Logout, inatividade, expiração absoluta e desativação do administrador removem o poder imediatamente.
 - Identidades sem tipo conhecido (`service`, `bot`, `channel`) são negadas; principais com escopos malformados são negados.
 - `createServiceToken()` exige sessão de administrador verificada e recusa com erros específicos: `wildcard_scope_forbidden`, `admin_scope_forbidden`, `unknown_scope`, `invalid_scopes`, `admin_session_required`.
