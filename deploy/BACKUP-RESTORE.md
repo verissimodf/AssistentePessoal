@@ -67,7 +67,10 @@ sqlite3 "file:$BK/jarvis.db?mode=ro" "PRAGMA user_version; PRAGMA integrity_chec
    ```bash
    sqlite3 "file:data/jarvis.db?mode=ro" "PRAGMA user_version; PRAGMA integrity_check;"
    ```
-   Esperado: `38` e `ok` (release 1.12.0; confira o esquema da sua versão).
+   Esperado: `integrity_check` = `ok` e `user_version` igual ao schema da versão que gerou o
+   backup. Confira o schema da sua versão em `server/migrations.js` (maior `version` das
+   migrações; na release 1.16.0 é **45**). Um backup de release anterior terá valor menor —
+   nesse caso, confirme a compatibilidade/migração antes de subir o container.
 5. **Subir o container**:
    ```bash
    docker compose -f docker-compose.yml up -d --no-build

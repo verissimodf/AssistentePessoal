@@ -1,6 +1,6 @@
 # Índice documental
 
-Atualizado em 2026-11-30 (release **1.13.1**; schema **41**). Relatórios de
+Atualizado em 2026-12-18 (release **1.16.0**; schema **45**). Relatórios de
 entrega, especificações superadas e fotografias de releases anteriores estão em
 [`historico/`](historico/README.md).
 
@@ -29,9 +29,9 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | [`SECURITY.md`](../SECURITY.md)                                  | política de segurança e reporte de vulnerabilidades                       |
 | [`OPERACAO-SLO-E-INCIDENTES.md`](OPERACAO-SLO-E-INCIDENTES.md)   | SLOs propostos, alertas e runbook de incidentes                           |
-| [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (schema 41, incl. provas v39–v41)                         |
+| [`RECUPERACAO.md`](RECUPERACAO.md)                               | backup, migrações, rollback e restore (conteúdo descreve até o schema v41; schema atual 45)    |
 | [`deploy/BACKUP-RESTORE.md`](../deploy/BACKUP-RESTORE.md)        | runbook operacional de backup/restore                                     |
-| [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | runbook de release 1.13.0/schema 41 |
+| [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | runbook de release histórico (1.13.0/schema 41) |
 | [`D_REC.md`](D_REC.md)                                           | recuperação de acesso, titularidade e expurgo                             |
 
 ## Integrações
@@ -39,6 +39,8 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | Documento                                             | Para quê                                                       |
 | ----------------------------------------------------- | -------------------------------------------------------------- |
 | [`INTEGRACOES-LAYTECH.md`](../INTEGRACOES-LAYTECH.md) | estado operacional conhecido de provedores, AgentMail e canais |
+| [`MANUAL_TOGGLE_USUARIO.md`](MANUAL_TOGGLE_USUARIO.md) | manual do mecanismo de toggle do GPULivre (modos orquestrado e bypass) |
+| [`INTEGRACAO_GPULIVRE.md`](INTEGRACAO_GPULIVRE.md)   | integração técnica com o GPULivre: VRAM, prioridade e preempção |
 
 ## Homologação e relatórios
 
@@ -79,7 +81,6 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | [`ESTUDIO_E_SOCIAL.md`](ESTUDIO_E_SOCIAL.md)   | Estúdio local (sd-server), publicação D9 YouTube/Instagram, OAuth, métricas e falhas fechadas |
 | [`HOMOLOGACAO-WANGP.md`](HOMOLOGACAO-WANGP.md) | homologação real do vídeo local (WanGP): medições de GPU/RAM/voz, riscos e reprodução |
 | [`TUTORIAL_LOCAL.md`](TUTORIAL_LOCAL.md)       | pipeline de tutorial (MP4 → transcrição → pacote editorial → galeria)                         |
-| [`MEDIA_SANDBOX.md`](MEDIA_SANDBOX.md)         | sandbox de mídia (ffmpeg/ffprobe sem egress, token e arquivos read-only)                      |
 | [`SECURITY_MEDIA.md`](SECURITY_MEDIA.md)       | limites de segurança da frente de mídia                                                       |
 | [`CAP_GRAVACAO.md`](CAP_GRAVACAO.md)           | instalação do Cap Desktop e situação real da captura no host                                  |
 | [`SERVICOS_EXTERNOS.md`](SERVICOS_EXTERNOS.md) | stacks isolados de Chatwoot, Cal.diy e AppFlowy (portas, segredos e operação)                 |
