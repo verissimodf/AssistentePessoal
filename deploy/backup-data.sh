@@ -26,18 +26,24 @@ fi
 # 1) cópia consistente do banco ativo (somente leitura na origem)
 sqlite3 "file:$SRC/jarvis.db?mode=ro" "VACUUM INTO '$OUT/jarvis.db'"
 
-# 2) chave mestra (sem a qual o banco não é utilizável) e vozes
+# 2) chave mestra (sem a qual o banco não é utilizável), vozes e arquivo local de e-mail.
+#    mail-archive/ guarda MIME bruto e anexos cifrados por conta (PR-M1): sem a
+#    master.key é inútil; com ela, é o arquivo completo — por isso viaja junto do banco.
 cp -p "$SRC/master.key" "$OUT/master.key"
 if [ -d "$SRC/voices" ]; then cp -a "$SRC/voices" "$OUT/voices"; fi
+if [ -d "$SRC/mail-archive" ]; then cp -a "$SRC/mail-archive" "$OUT/mail-archive"; fi
 
 # 3) manifesto + verificação de integridade da cópia.
-#    O manifesto cobre TODOS os artefatos incluídos no backup (banco, chave e vozes)
-#    e é gerado por último, sem referência a si mesmo.
+#    O manifesto cobre TODOS os artefatos incluídos no backup (banco, chave, vozes e
+#    arquivo de e-mail) e é gerado por último, sem referência a si mesmo.
 (
   cd "$OUT" &&
   sha256sum jarvis.db master.key > SHA256SUMS.txt &&
   if [ -d voices ]; then
     find voices -type f -print0 | sort -z | xargs -0 sha256sum >> SHA256SUMS.txt
+  fi &&
+  if [ -d mail-archive ]; then
+    find mail-archive -type f -print0 | sort -z | xargs -0 sha256sum >> SHA256SUMS.txt
   fi
 )
 if ! sqlite3 "file:$OUT/jarvis.db?mode=ro" "PRAGMA integrity_check;" | grep -qx ok; then

@@ -113,6 +113,34 @@ export function decodeRfc2047(value) {
   });
 }
 
+/**
+ * Parse an address header (From/To/Cc/...) into [{name, address}]. Deliberately small:
+ * splits on commas outside quotes, accepts `Nome <a@b>` and bare `a@b`. Header values are
+ * untrusted data — callers store/display them, never act on them.
+ */
+export function parseAddressList(value) {
+  if (!value) return [];
+  const parts = [];
+  let current = "";
+  let inQuotes = false;
+  for (const ch of String(value)) {
+    if (ch === '"') inQuotes = !inQuotes;
+    if (ch === "," && !inQuotes) {
+      parts.push(current);
+      current = "";
+    } else current += ch;
+  }
+  if (current.trim()) parts.push(current);
+  return parts
+    .map((part) => {
+      const m = part.match(/^\s*(?:"([^"]*)"|([^<]*?))?\s*<([^>]+)>\s*$/);
+      if (m) return { name: decodeRfc2047((m[1] ?? m[2] ?? "").trim()), address: m[3].trim() };
+      const bare = part.trim();
+      return bare ? { name: "", address: bare } : null;
+    })
+    .filter(Boolean);
+}
+
 function parseHeaders(headerBlock) {
   const unfolded = String(headerBlock || "").replace(/\r?\n[ \t]+/g, " ");
   const headers = {};
@@ -183,10 +211,11 @@ function splitMultipart(body, boundary) {
 }
 
 function parseMimeEntity(rawStr, isLatin1Binary, depth = 0) {
-  if (depth > MAX_MIME_DEPTH) return { headers: {}, text: "", html: "", parts: [] };
+  if (depth > MAX_MIME_DEPTH)
+    return { headers: {}, text: "", html: "", parts: [], attachments: [] };
   const split = rawStr.search(/\r?\n\r?\n/);
   if (split === -1) {
-    return { headers: {}, text: rawStr, html: "", parts: [] };
+    return { headers: {}, text: rawStr, html: "", parts: [], attachments: [] };
   }
   const headerBlock = rawStr.slice(0, split);
   const body = rawStr.slice(split).replace(/^\r?\n\r?\n/, "");
@@ -200,12 +229,14 @@ function parseMimeEntity(rawStr, isLatin1Binary, depth = 0) {
     const parsedParts = rawParts.map((p) => parseMimeEntity(p, isLatin1Binary, depth + 1));
     const texts = parsedParts.map((p) => p.text).filter(Boolean);
     const htmls = parsedParts.map((p) => p.html).filter(Boolean);
+    const attachments = parsedParts.flatMap((p) => p.attachments || []);
     if (mime === "multipart/alternative") {
       return {
         headers,
         text: texts[0] || "",
         html: htmls[0] || "",
         parts: parsedParts,
+        attachments,
       };
     }
     return {
@@ -213,26 +244,58 @@ function parseMimeEntity(rawStr, isLatin1Binary, depth = 0) {
       text: texts.join("\n\n"),
       html: htmls.join("\n"),
       parts: parsedParts,
+      attachments,
     };
   }
 
-  if (disp.startsWith("attachment")) {
-    return { headers, text: "", html: "", parts: [] };
+  // PR-M1 (arquivo local): anexo/inline e parte binária viram attachment com os bytes
+  // DECODIFICADOS (base64/QP), para o arquivo guardar por hash sem reparsear o MIME bruto.
+  // O nome vem de Content-Disposition filename= ou Content-Type name=, já decodificado
+  // (RFC 2047) pelos headers; nunca é usado como caminho em disco pelo chamador.
+  const dispParams = parseContentType(headers["content-disposition"] || "").params;
+  const filename = dispParams.filename || params.name || "";
+  const contentId = String(headers["content-id"] || "").replace(/^<|>$/g, "") || null;
+  if (
+    disp.startsWith("attachment") ||
+    disp.startsWith("inline") ||
+    filename ||
+    !mime.startsWith("text/")
+  ) {
+    if (mime.startsWith("text/") && !disp.startsWith("attachment") && !filename && !contentId) {
+      // text/* comum cai no ramo de texto abaixo
+    } else {
+      const bytes = decodeTransferEncoding(body, cte, isLatin1Binary);
+      return {
+        headers,
+        text: "",
+        html: "",
+        parts: [],
+        attachments: [
+          {
+            filename,
+            mimeType: mime,
+            contentId,
+            disposition: disp.startsWith("inline") || contentId ? "inline" : "attachment",
+            content: Buffer.from(bytes),
+          },
+        ],
+      };
+    }
   }
 
   if (mime === "text/html") {
     const bytes = decodeTransferEncoding(body, cte, isLatin1Binary);
     const html = decodeCharset(bytes, params.charset || "utf-8");
-    return { headers, text: "", html, parts: [] };
+    return { headers, text: "", html, parts: [], attachments: [] };
   }
 
   if (mime.startsWith("text/")) {
     const bytes = decodeTransferEncoding(body, cte, isLatin1Binary);
     const text = decodeCharset(bytes, params.charset || "utf-8");
-    return { headers, text, html: "", parts: [] };
+    return { headers, text, html: "", parts: [], attachments: [] };
   }
 
-  return { headers, text: "", html: "", parts: [] };
+  return { headers, text: "", html: "", parts: [], attachments: [] };
 }
 
 /**
@@ -240,7 +303,7 @@ function parseMimeEntity(rawStr, isLatin1Binary, depth = 0) {
  * multipart/related, nested multiparts, base64, quoted-printable, and charset decoding.
  */
 export function parseMimeMessage(source) {
-  if (!source) return { headers: {}, text: "", html: "", body: "", parts: [] };
+  if (!source) return { headers: {}, text: "", html: "", body: "", parts: [], attachments: [] };
   const isBuf = Buffer.isBuffer(source);
   const raw = isBuf ? source.toString("latin1") : String(source);
   const parsed = parseMimeEntity(raw, isBuf, 0);

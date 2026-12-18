@@ -4000,6 +4000,229 @@ BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END;
       { table: "trg_ownership_immutable", type: "trigger" },
     ],
   },
+  {
+    // PR-M1 (e-mail): arquivo local completo, somente leitura. Contas com ID próprio por
+    // admin dono; credencial cifrada (secret-crypto) em credential_enc, nunca em claro.
+    // O arquivo é ACERVO, não espelho: exclusão remota marca remote_deleted_at e preserva
+    // a cópia local; expurgo local exige aprovação (fora do M1). MIME bruto e anexos vivem
+    // fora do SQLite, content-addressed por SHA-256 e cifrados (ver server/mail-archive.js);
+    // o banco guarda metadados, corpo texto e o índice FTS5 de busca local.
+    version: 46,
+    name: "e-mail M1: arquivo local completo (mail_accounts/folders/messages/locations/attachments/sync + FTS5)",
+    sql: () => `
+CREATE TABLE IF NOT EXISTS mail_accounts (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  provider TEXT NOT NULL CHECK (provider IN ('gmail','outlook','icloud','cloudflare')),
+  transport TEXT NOT NULL CHECK (transport IN ('imap','graph','cloudflare')),
+  address TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  connection_state TEXT NOT NULL DEFAULT 'connected'
+    CHECK (connection_state IN ('connected','reconnect','disabled','error')),
+  credential_enc TEXT,
+  object_key_enc TEXT,
+  daily_budget_bytes INTEGER NOT NULL DEFAULT 524288000,
+  max_message_bytes INTEGER NOT NULL DEFAULT 67108864,
+  max_attachment_bytes INTEGER NOT NULL DEFAULT 52428800,
+  poll_interval_seconds INTEGER NOT NULL DEFAULT 300,
+  last_sync_at TEXT,
+  last_error_code TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(owner_admin_id, provider, address)
+);
+CREATE INDEX IF NOT EXISTS idx_mail_accounts_owner ON mail_accounts(owner_admin_id, provider);
+
+CREATE TABLE IF NOT EXISTS mail_folders (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mail_accounts(id) ON DELETE CASCADE,
+  remote_path TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  special_use TEXT CHECK (special_use IN
+    ('inbox','all','sent','drafts','trash','junk','archive','flagged','important')),
+  uidvalidity INTEGER,
+  uidnext INTEGER,
+  last_seen_uid INTEGER NOT NULL DEFAULT 0,
+  delta_link TEXT,
+  sync_state TEXT NOT NULL DEFAULT 'pending'
+    CHECK (sync_state IN ('pending','syncing','paused_budget','error','done')),
+  last_sync_at TEXT,
+  UNIQUE(account_id, remote_path)
+);
+CREATE INDEX IF NOT EXISTS idx_mail_folders_account ON mail_folders(account_id, special_use);
+
+CREATE TABLE IF NOT EXISTS mail_messages (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mail_accounts(id) ON DELETE CASCADE,
+  dedup_key TEXT NOT NULL,
+  rfc_message_id TEXT,
+  thread_key TEXT,
+  subject TEXT NOT NULL DEFAULT '',
+  from_json TEXT NOT NULL DEFAULT '[]',
+  to_json TEXT NOT NULL DEFAULT '[]',
+  cc_json TEXT NOT NULL DEFAULT '[]',
+  bcc_json TEXT NOT NULL DEFAULT '[]',
+  reply_to_json TEXT NOT NULL DEFAULT '[]',
+  sent_at TEXT,
+  received_at TEXT,
+  snippet TEXT NOT NULL DEFAULT '',
+  body_text TEXT NOT NULL DEFAULT '',
+  body_html TEXT NOT NULL DEFAULT '',
+  raw_sha256 TEXT,
+  raw_size_bytes INTEGER NOT NULL DEFAULT 0,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  has_attachments INTEGER NOT NULL DEFAULT 0,
+  quarantined INTEGER NOT NULL DEFAULT 0,
+  remote_deleted_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(account_id, dedup_key)
+);
+CREATE INDEX IF NOT EXISTS idx_mail_messages_account_date
+  ON mail_messages(account_id, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mail_messages_thread ON mail_messages(account_id, thread_key);
+CREATE INDEX IF NOT EXISTS idx_mail_messages_rfc ON mail_messages(account_id, rfc_message_id);
+
+CREATE TABLE IF NOT EXISTS mail_message_locations (
+  message_id TEXT NOT NULL REFERENCES mail_messages(id) ON DELETE CASCADE,
+  folder_id TEXT NOT NULL REFERENCES mail_folders(id) ON DELETE CASCADE,
+  remote_uid INTEGER,
+  remote_id TEXT,
+  labels_json TEXT NOT NULL DEFAULT '[]',
+  flags_json TEXT NOT NULL DEFAULT '[]',
+  is_in_inbox INTEGER NOT NULL DEFAULT 0,
+  is_archived INTEGER NOT NULL DEFAULT 0,
+  is_trashed INTEGER NOT NULL DEFAULT 0,
+  last_seen_at TEXT NOT NULL,
+  PRIMARY KEY (message_id, folder_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mail_locations_folder_uid
+  ON mail_message_locations(folder_id, remote_uid);
+
+CREATE TABLE IF NOT EXISTS mail_attachments (
+  id TEXT PRIMARY KEY,
+  message_id TEXT NOT NULL REFERENCES mail_messages(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL DEFAULT '',
+  mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  sha256 TEXT,
+  content_id TEXT,
+  disposition TEXT NOT NULL DEFAULT 'attachment'
+    CHECK (disposition IN ('attachment','inline')),
+  quarantined INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mail_attachments_message ON mail_attachments(message_id);
+CREATE INDEX IF NOT EXISTS idx_mail_attachments_sha ON mail_attachments(sha256);
+
+CREATE TABLE IF NOT EXISTS mail_sync_jobs (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mail_accounts(id) ON DELETE CASCADE,
+  folder_id TEXT REFERENCES mail_folders(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('initial','incremental','reconcile')),
+  state TEXT NOT NULL DEFAULT 'running'
+    CHECK (state IN ('running','paused','paused_budget','done','error','cancelled')),
+  checkpoint_uid INTEGER NOT NULL DEFAULT 0,
+  messages_processed INTEGER NOT NULL DEFAULT 0,
+  bytes_downloaded INTEGER NOT NULL DEFAULT 0,
+  error_code TEXT,
+  started_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_mail_sync_jobs_account
+  ON mail_sync_jobs(account_id, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS mail_sync_state (
+  account_id TEXT PRIMARY KEY REFERENCES mail_accounts(id) ON DELETE CASCADE,
+  budget_day TEXT NOT NULL DEFAULT '',
+  budget_bytes_used INTEGER NOT NULL DEFAULT 0,
+  paused INTEGER NOT NULL DEFAULT 0,
+  next_poll_at TEXT,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+-- Busca local (FTS5 standalone, sem content=): o corpo texto já vive em mail_messages;
+-- nomes de anexos entram como coluna própria, atualizada na ingestão. O índice é
+-- pesquisável em claro dentro do SQLite protegido pelo host (MVP aprovado); índice
+-- cifrado é evolução registrada no plano de e-mail.
+CREATE VIRTUAL TABLE IF NOT EXISTS mail_messages_fts USING fts5(
+  message_id UNINDEXED,
+  account_id UNINDEXED,
+  subject,
+  sender,
+  recipients,
+  body_text,
+  attachment_names
+);
+`,
+    expect: [
+      {
+        table: "mail_accounts",
+        type: "table",
+        columns: [
+          "id",
+          "owner_admin_id",
+          "provider",
+          "transport",
+          "address",
+          "connection_state",
+          "credential_enc",
+          "object_key_enc",
+          "created_at",
+          "updated_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "mail_folders",
+        type: "table",
+        columns: ["id", "account_id", "remote_path", "special_use", "uidvalidity", "last_seen_uid"],
+        primaryKey: ["id"],
+      },
+      {
+        table: "mail_messages",
+        type: "table",
+        columns: [
+          "id",
+          "account_id",
+          "dedup_key",
+          "subject",
+          "body_text",
+          "raw_sha256",
+          "remote_deleted_at",
+        ],
+        primaryKey: ["id"],
+      },
+      {
+        table: "mail_message_locations",
+        type: "table",
+        columns: ["message_id", "folder_id", "remote_uid", "labels_json", "flags_json"],
+        primaryKey: ["message_id", "folder_id"],
+      },
+      {
+        table: "mail_attachments",
+        type: "table",
+        columns: ["id", "message_id", "filename", "sha256", "size_bytes"],
+        primaryKey: ["id"],
+      },
+      {
+        table: "mail_sync_jobs",
+        type: "table",
+        columns: ["id", "account_id", "kind", "state", "checkpoint_uid", "bytes_downloaded"],
+        primaryKey: ["id"],
+      },
+      {
+        table: "mail_sync_state",
+        type: "table",
+        columns: ["account_id", "budget_day", "budget_bytes_used", "paused"],
+        primaryKey: ["account_id"],
+      },
+      { table: "mail_messages_fts", type: "table" },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

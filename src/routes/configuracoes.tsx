@@ -26,6 +26,7 @@ import { DiagnosticoPanel } from "@/components/DiagnosticoPanel";
 import { ProvenancePanel } from "@/components/ProvenancePanel";
 import { useAuthText } from "@/components/AuthGate";
 import { OAuthConnectionsPanel } from "@/components/OAuthConnectionsPanel";
+import { MailArchivePanel } from "@/components/MailArchivePanel";
 
 export const Route = createFileRoute("/configuracoes")({
   head: () => ({
@@ -345,6 +346,7 @@ function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="comms" className="grid gap-3 md:grid-cols-2">
+          <MailArchivePanel />
           <OAuthConnectionsPanel />
           {COMMS.map((c) => {
             const v = s.comms?.[c.id] || {};

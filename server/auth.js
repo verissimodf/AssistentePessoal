@@ -102,6 +102,9 @@ export const TOOL_SCOPES = {
   send_message: "comms:send",
   send_email: "comms:send",
   read_email: "comms:read",
+  // PR-M1: busca no arquivo local de e-mail (somente leitura, resultados limitados e
+  // tratados como dado não confiável no núcleo).
+  search_email_archive: "comms:read",
   read_calendar: "comms:read",
   create_calendar_event: "integrations:write",
   check_availability: "comms:read",
