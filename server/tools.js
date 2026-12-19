@@ -1016,6 +1016,14 @@ export function classifyOutcome(kind, result) {
     }
     return "unknown";
   }
+  if (kind === "mcp_call") {
+    if (structured) {
+      if (structured.state === "completed") return "confirmed";
+      if (structured.state === "failed" || structured.state === "error") return "failed";
+      return "unknown"; // timeout pós-envio: efeito incerto, nunca reexecuta
+    }
+    return "unknown";
+  }
   if (kind === "social_publish") {
     if (structured) {
       if (structured.state === "completed") return "confirmed";
@@ -1171,10 +1179,22 @@ export async function callTool(name, input, ctx) {
 
 /** authorization is re-checked here, at execution time. */
 async function callToolInner(name, input, ctx) {
+  // Cliente MCP governado (item 1.8): ferramenta dinâmica classificada pelo
+  // admin dono. Quarentena/desabilitada/outro dono = desconhecida (invisível).
+  // O escopo vem da classificação e passa pelos MESMOS portões abaixo
+  // (workforce, can(), policy engine, D9) das ferramentas internas.
+  let mcpEntry = null;
+  if (typeof name === "string" && name.startsWith("mcp__")) {
+    const ownerId = ctx.principal?.adminId || null;
+    if (!ownerId) return `Ferramenta desconhecida: ${name}`;
+    const { resolveGovernedMcpTool } = await import("./mcp-client.js");
+    mcpEntry = resolveGovernedMcpTool(ownerId, name);
+    if (!mcpEntry) return `Ferramenta desconhecida: ${name}`;
+  }
   const scope =
     name === "browser_action" && ["click", "fill"].includes(input?.op)
       ? "web:write"
-      : TOOL_SCOPES[name];
+      : (mcpEntry?.scope ?? TOOL_SCOPES[name]);
   if (!scope) return `Ferramenta desconhecida: ${name}`;
   // G10: um principal de Workforce não vale pelo escopo congelado na criação do run. Antes de
   // cada ferramenta o backend recalcula status do run, definição atual, ferramenta permitida e
@@ -1213,7 +1233,12 @@ async function callToolInner(name, input, ctx) {
   // can()/D9, nunca os contorna. Deny prevalece; require_approval força o caminho D9
   // (ferramentas sem caminho de aprovação são negadas — ADR-WF-002).
   const { toolPolicyVerdict } = await import("./policies.js");
-  const pv = toolPolicyVerdict(adminId, { tool: name, scope, principal: ctx.principal });
+  const pv = toolPolicyVerdict(adminId, {
+    tool: name,
+    scope,
+    principal: ctx.principal,
+    d9Capable: !!mcpEntry,
+  });
   if (pv.decision === "deny") {
     audit("authz.tool_denied", {
       tool: name,
@@ -1227,6 +1252,15 @@ async function callToolInner(name, input, ctx) {
   }
   if (pv.force_approval && ctx.autonomy === "full") ctx.autonomy = "confirm";
   const s = getSettings(adminId);
+  if (mcpEntry) {
+    const { callGovernedMcpTool } = await import("./mcp-client.js");
+    return callGovernedMcpTool(adminId, mcpEntry, input, {
+      pending: ctx.pending,
+      forceApproval: !!pv.force_approval,
+      correlation: ctxCorrelation(ctx),
+      workflowRunId: ctx.workflowRunId ?? null,
+    });
+  }
   const tool = TOOL_REGISTRY_BY_NAME.get(name);
   if (!tool) return `Ferramenta desconhecida: ${name}`;
   return tool.handler(input, ctx, { adminId, s });
@@ -1471,8 +1505,8 @@ export async function resolveApproval(id, approve, principal, review = {}) {
                   }).ok
                   ? null
                   : "integration_disabled"
-                : kind === "gmail_send" || kind === "gmail_organize"
-                  ? null // conta/escopo/fingerprint revalidados na execução do núcleo
+                : kind === "gmail_send" || kind === "gmail_organize" || kind === "mcp_call"
+                  ? null // conta/classificação/hash/fingerprint revalidados na execução do núcleo
                   : kind === "browser_action"
                   ? s.integrations?.browser?.enabled &&
                     (!action?.params?.url ||
@@ -1666,7 +1700,10 @@ export async function resolveApproval(id, approve, principal, review = {}) {
         state: r.state === "done" ? "completed" : "failed",
       };
     }
-    else if (kind === "browser_action") {
+    else if (kind === "mcp_call") {
+      const { executeMcpCall } = await import("./mcp-client.js");
+      result = await executeMcpCall(adminId, action, { approvalId: id });
+    } else if (kind === "browser_action") {
       const executable = unprotectBrowserAction(action);
       result = await runBrowserAction(adminId, executable.params || {});
     } else if (kind === "social_publish") {

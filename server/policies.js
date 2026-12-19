@@ -70,7 +70,14 @@ function policyValid(body) {
     errors.push("name_invalid");
   if (!SCOPES_KIND.has(body.scope)) errors.push("scope_invalid");
   if (!EFFECTS.has(body.effect)) errors.push("effect_invalid");
-  if (body.scope === "tool" && body.target !== "*" && !Object.hasOwn(TOOL_DEFS, body.target))
+  if (
+    body.scope === "tool" &&
+    body.target !== "*" &&
+    !Object.hasOwn(TOOL_DEFS, body.target) &&
+    // Ferramentas MCP governadas são dinâmicas (nome público mcp__<servidor>__<tool>,
+    // item 1.8): alvo válido de política mesmo fora do catálogo estático.
+    !/^mcp__[a-z0-9_]{1,80}$/.test(String(body.target))
+  )
     errors.push("target_not_a_tool");
   if (
     body.scope !== "tool" &&
@@ -282,10 +289,10 @@ export function deletePolicy(adminId, id) {
 
 /** Resultado para uma chamada de ferramenta (usado por callTool).
  * @param {string} adminId
- * @param {{ tool: string, scope?: string, principal?: import("./types.js").Principal }} chamada
+ * @param {{ tool: string, scope?: string, principal?: import("./types.js").Principal, d9Capable?: boolean }} chamada
  * @returns {import("./types.js").PolicyVerdict}
  */
-export function toolPolicyVerdict(adminId, { tool, scope, principal }) {
+export function toolPolicyVerdict(adminId, { tool, scope, principal, d9Capable = false }) {
   const context = {
     kind: "tool",
     target: tool,
@@ -297,7 +304,9 @@ export function toolPolicyVerdict(adminId, { tool, scope, principal }) {
   const v = evaluatePolicies(adminId, context);
   if (v.decision === "allow") return v;
   if (v.decision === "require_approval") {
-    if (D9_CAPABLE_TOOLS.has(tool)) return { ...v, decision: "allow", force_approval: true };
+    // d9Capable: ferramenta dinâmica com caminho D9 próprio (MCP governado, item 1.8).
+    if (D9_CAPABLE_TOOLS.has(tool) || d9Capable)
+      return { ...v, decision: "allow", force_approval: true };
     return { decision: "deny", matched: v.matched, reason: "tool_has_no_approval_path" };
   }
   return v;

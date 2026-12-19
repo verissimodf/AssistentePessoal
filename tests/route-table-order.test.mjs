@@ -16,15 +16,15 @@ process.env.JARVIS_DATA_DIR = mkdtempSync(join(tmpdir(), "jarvis-routes-"));
 process.env.JARVIS_NO_LISTEN = "1";
 const { routeTable } = await import("../server/index.js");
 
-test("inventário ordenado de rotas confere (379 rotas; +2 do Pacote D)", () => {
+test("inventário ordenado de rotas confere (389 rotas; +2 do Pacote D, +10 do Pacote G)", () => {
   const routes = routeTable();
-  assert.equal(routes.length, 379);
+  assert.equal(routes.length, 389);
   assert.deepEqual(routes[0], { method: "GET", pattern: "/api/health", access: "public" });
   assert.deepEqual(routes[routes.length - 1], {
     method: "GET",
-    pattern: "/api/openfilm/projects/:id/exports/:file",
-    access: "media:read",
+    pattern: "/api/mcp/calls",
+    access: "session",
   });
   const hash = createHash("sha256").update(JSON.stringify(routes)).digest("hex");
-  assert.equal(hash, "22082db91131998bb1f5759cf543e9785c6e76475c0b8c4e60d01640d1fac6ec");
+  assert.equal(hash, "2b9198484bc4f1fedc9b2756d9c975c80ae318ab811a9f81853b22c32df751c0");
 });

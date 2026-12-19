@@ -273,3 +273,141 @@ export async function listIfCalendarConflicts(id: string): Promise<IfConflict[] 
     return null;
   }
 }
+
+// ---------- Cliente MCP governado (Fase 1, item 1.8 — Pacote G) ----------
+// Servidor nasce desabilitado; ferramenta descoberta fica em quarentena até o
+// admin classificar (escopo + D9). Segredos de ambiente nunca voltam da API
+// (só os nomes das variáveis).
+export type McpToolStatus = "quarantine" | "classified";
+
+export type McpTool = {
+  id: string;
+  serverId: string;
+  remoteName: string;
+  publicName: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  definitionHash: string;
+  status: McpToolStatus;
+  scope: string | null;
+  requiresApproval: boolean;
+  classifiedAt: string | null;
+  discoveredAt: string;
+  updatedAt: string;
+};
+
+export type McpServer = {
+  id: string;
+  name: string;
+  slug: string;
+  transport: string;
+  command: string;
+  args: string[];
+  envNames: string[];
+  enabled: boolean;
+  state: string;
+  protocolVersion: string | null;
+  serverInfo: { name: string; version: string } | null;
+  lastDiscoveryAt: string | null;
+  lastErrorCode: string | null;
+  toolCounts?: Record<string, number>;
+  tools?: McpTool[];
+  discovered?: number;
+  quarantined?: number;
+  requarantined?: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type McpCall = {
+  id: string;
+  server_id: string;
+  tool_id: string;
+  public_name: string;
+  scope: string;
+  outcome: string;
+  duration_ms: number;
+  approval_id: string | null;
+  created_at: string;
+};
+
+export async function listMcpServers(): Promise<McpServer[] | null> {
+  if (!(await ping())) return null;
+  try {
+    return await api<McpServer[]>("/api/mcp/servers");
+  } catch {
+    return null;
+  }
+}
+
+export async function registerMcpServer(body: {
+  name: string;
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+}): Promise<McpServer | null> {
+  if (!(await ping())) return null;
+  return await api<McpServer>("/api/mcp/servers", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getMcpServer(id: string): Promise<McpServer | null> {
+  if (!(await ping())) return null;
+  try {
+    return await api<McpServer>(`/api/mcp/servers/${encodeURIComponent(id)}`);
+  } catch {
+    return null;
+  }
+}
+
+export async function discoverMcpServer(id: string): Promise<McpServer | null> {
+  if (!(await ping())) return null;
+  return await api<McpServer>(`/api/mcp/servers/${encodeURIComponent(id)}/discover`, {
+    method: "POST",
+  });
+}
+
+export async function setMcpServerEnabled(id: string, enabled: boolean): Promise<McpServer | null> {
+  if (!(await ping())) return null;
+  return await api<McpServer>(
+    `/api/mcp/servers/${encodeURIComponent(id)}/${enabled ? "enable" : "disable"}`,
+    { method: "POST" },
+  );
+}
+
+export async function deleteMcpServer(id: string): Promise<{ ok: boolean } | null> {
+  if (!(await ping())) return null;
+  return await api<{ ok: boolean }>(`/api/mcp/servers/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function classifyMcpTool(
+  toolId: string,
+  scope: string,
+  requiresApproval: boolean,
+): Promise<McpTool | null> {
+  if (!(await ping())) return null;
+  return await api<McpTool>(`/api/mcp/tools/${encodeURIComponent(toolId)}/classify`, {
+    method: "POST",
+    body: JSON.stringify({ scope, requiresApproval }),
+  });
+}
+
+export async function quarantineMcpTool(toolId: string): Promise<McpTool | null> {
+  if (!(await ping())) return null;
+  return await api<McpTool>(`/api/mcp/tools/${encodeURIComponent(toolId)}/quarantine`, {
+    method: "POST",
+  });
+}
+
+export async function listMcpCalls(limit = 50): Promise<McpCall[] | null> {
+  if (!(await ping())) return null;
+  try {
+    return await api<McpCall[]>(`/api/mcp/calls?limit=${limit}`);
+  } catch {
+    return null;
+  }
+}

@@ -2,7 +2,7 @@
 
 ## Estado atual (18/12/2026)
 
-Release atual **1.16.0**, schema **47** (fontes: `package.json`, `server/package.json` e
+Release atual **1.16.0**, schema **48** (fontes: `package.json`, `server/package.json` e
 `server/migrations.js`). **Fase 0 — Confiança** completa no código (itens 0.1–0.8 e
 consolidação do claude-red mergeados em 18/12/2026; deploy e teste real do Gmail pendentes
 com o operador). Em andamento: **Fase 1 — Núcleo sustentável**, aprovada pelo operador em
@@ -30,7 +30,13 @@ host, decisão F3) mergeado em 19/12/2026. Pacote H (item 1.9 verdade das
 integrações: OpenClaw removido da declaração com trava anti-reintrodução e
 configuração legada fail-closed; Telegram consertado — validação de token,
 backoff, offset sem perda, deduplicação, estado visível sem segredo — com
-testes dedicados e roteiro de teste real no host) preparado para revisão.
+testes dedicados e roteiro de teste real no host) mergeado em 19/12/2026.
+Pacote G (item 1.8 cliente MCP genérico governado, decisão F5 somente fixture
+local: registro stdio pelo admin em sessão humana, descoberta em quarentena,
+classificação com escopo existente + decisão D9 e hash de definição com
+re-quarentena automática, execução pelo mesmo despachante com saída delimitada
+como dado não confiável e unknown sem retry, schema 48, rotas 389/7 públicas)
+preparado para revisão; servidor externo real exige aprovação separada.
 Nenhuma sugestão vira funcionalidade ativa sem validar necessidade, segurança, operação e
 recuperação.
 

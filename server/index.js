@@ -23,6 +23,7 @@ import { registerMailRoutes } from "./routes/mail.js";
 import { registerAgentmailRoutes } from "./routes/agentmail.js";
 import { registerCostRoutes } from "./routes/cost.js";
 import { registerOpenfilmRoutes } from "./routes/openfilm.js";
+import { registerMcpClientRoutes } from "./routes/mcp-client.js";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { promises as dnsPromises } from "node:dns";
@@ -264,6 +265,7 @@ registerMailRoutes(route, routeCtx);
 registerAgentmailRoutes(route, routeCtx);
 registerCostRoutes(route, routeCtx);
 registerOpenfilmRoutes(route, routeCtx);
+registerMcpClientRoutes(route, routeCtx);
 
 // ---------- authentication + authorization (single choke point) ----------
 function authenticate(req) {
