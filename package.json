@@ -22,7 +22,9 @@
     "eval:agents": "node scripts/evaluate-agent-flows.mjs",
     "test:watch": "vitest",
     "update:release": "scripts/update-release.sh",
-    "deploy:host": "scripts/deploy-host.sh"
+    "deploy:host": "scripts/deploy-host.sh",
+    "typecheck:server": "node scripts/check-server-types.mjs",
+    "test:durations": "node scripts/report-test-durations.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1",

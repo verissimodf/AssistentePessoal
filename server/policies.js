@@ -1,3 +1,4 @@
+// @ts-check
 // Policy Engine — evolução Fase 3 (docs/evolution/phase-3/policy-engine.md).
 // Políticas comportamentais versionadas, avaliadas no backend, DETERMINÍSTICAS (sem eval de
 // código). Complementam — nunca substituem nem contornam — a autorização existente (can(),
@@ -38,7 +39,10 @@ const parseJson = (t, f) => {
 
 // ---------- validação ----------
 
-/** Valida condições: [{field, op, value?}] — retorna lista de erros (vazia = válidas). */
+/** Valida condições: [{field, op, value?}] — retorna lista de erros (vazia = válidas).
+ * @param {unknown} conditions
+ * @returns {string[]}
+ */
 export function validateConditions(conditions) {
   if (!Array.isArray(conditions)) return ["conditions_not_array"];
   const errors = [];
@@ -127,6 +131,11 @@ function conditionMatches(cond, context) {
  * (deny > require_approval > allow; entre pares, priority DESC, depois created_at).
  * Nenhuma política correspondente → { decision: "allow", matched: null } — o engine
  * COMPLEMENTA a autorização (can()/D9/ownership), nunca concede o que ela nega.
+ */
+/**
+ * @param {string} adminId
+ * @param {Record<string, unknown>} [context]
+ * @returns {import("./types.js").PolicyVerdict}
  */
 export function evaluatePolicies(adminId, context = {}) {
   if (!adminId) return { decision: "allow", matched: null };
@@ -247,7 +256,9 @@ export function updatePolicy(adminId, id, body = {}) {
       id,
       adminId,
     );
-    const version = db.prepare("SELECT version FROM wf_policies WHERE id=?").get(id).version;
+    const version = /** @type {{ version: number }} */ (
+      db.prepare("SELECT version FROM wf_policies WHERE id=?").get(id)
+    ).version;
     db.prepare(
       "INSERT INTO wf_policy_revisions (id, policy_id, version, snapshot, created_at) VALUES (?,?,?,?,?)",
     ).run(uid(), id, version, JSON.stringify(merged), ts);
@@ -268,7 +279,11 @@ export function deletePolicy(adminId, id) {
   return true;
 }
 
-/** Resultado para uma chamada de ferramenta (usado por callTool). */
+/** Resultado para uma chamada de ferramenta (usado por callTool).
+ * @param {string} adminId
+ * @param {{ tool: string, scope?: string, principal?: import("./types.js").Principal }} chamada
+ * @returns {import("./types.js").PolicyVerdict}
+ */
 export function toolPolicyVerdict(adminId, { tool, scope, principal }) {
   const context = {
     kind: "tool",

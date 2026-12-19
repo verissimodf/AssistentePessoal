@@ -1,3 +1,4 @@
+// @ts-check
 // Authentication & authorization core. Pure functions over a DatabaseSync handle and a clock,
 // so every rule is unit-testable. Secrets are stored only as hashes; nothing here logs them.
 import { randomBytes, scryptSync, timingSafeEqual, createHash, randomUUID } from "node:crypto";
@@ -348,6 +349,10 @@ function validateCredentials(username, password) {
 /** Logins are compared case-insensitively; store the canonical form so the row is reachable. */
 const canonicalUsername = (username) => String(username).toLowerCase();
 
+/**
+ * @param {import("./types.js").DbLike} db
+ * @param {{ clock?: () => number, dataDir?: string, audit?: import("./types.js").AuditFn }} [opts]
+ */
 export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () => {} } = {}) {
   const adminCount = () => db.prepare("SELECT COUNT(*) AS n FROM admins WHERE active = 1").get().n;
   const tokenFile = dataDir ? join(dataDir, "bootstrap-token.txt") : null;
@@ -613,6 +618,7 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
       throw new AuthError(400, "invalid_expiry");
     return clock() + days * 86_400_000;
   }
+  /** @param {import("./types.js").Principal} actor @param {{ name?: string, scopes?: string[], expiresInDays?: number }} [opts] */
   function createServiceToken(actor, { name, scopes, expiresInDays } = {}) {
     if (!isVerifiedAdmin(actor)) throw new AuthError(403, "admin_session_required");
     if (!Array.isArray(scopes) || !scopes.length || scopes.some((s) => typeof s !== "string"))
@@ -701,6 +707,7 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
   // transação. A sessão que trocou continua válida; sessões revogadas são re-lidas ao vivo por
   // validateSession/VERIFIED e nunca voltam a valer. Nada de senha/hash em log ou auditoria.
   // Sem recuperação por e-mail, sem reset público, sem bypass.
+  /** @param {import("./types.js").Principal} principal @param {{ currentPassword?: string, newPassword?: string, confirmPassword?: string }} [opts] */
   function changePassword(principal, { currentPassword, newPassword, confirmPassword } = {}) {
     if (!isVerifiedAdmin(principal) || !principal.sessionHash)
       throw new AuthError(403, "admin_session_required");
@@ -785,6 +792,11 @@ export function createAuth(db, { clock = () => Date.now(), dataDir, audit = () =
 // issued by validateSession() whose session is still live (isVerifiedAdmin). A forged or copied
 // object with type "admin" / adminId / "*" gets nothing; an unverified "admin" gets nothing at all.
 // Non-admin principals (service tokens, bots, channels) get exactly their explicit scopes.
+/**
+ * @param {import("./types.js").Principal | null | undefined} principal
+ * @param {string} scope
+ * @returns {boolean}
+ */
 export function can(principal, scope) {
   if (!principal || typeof principal !== "object" || typeof scope !== "string" || !scope)
     return false;

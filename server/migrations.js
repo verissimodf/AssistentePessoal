@@ -1,3 +1,4 @@
+// @ts-check
 // Versioned, idempotent schema migrations with a verified backup before any change.
 // Schema version lives in PRAGMA user_version. Each migration runs inside one transaction:
 // if anything fails (including the row-count and row-content check), it rolls back and the database stays
@@ -4383,7 +4384,8 @@ export function snapshotContent(db) {
 const snapshot = (db) =>
   JSON.stringify({ counts: snapshotCounts(db), content: snapshotContent(db) });
 export const currentVersion = (db) => db.prepare("PRAGMA user_version").get().user_version;
-export const targetVersion = () => MIGRATIONS.at(-1).version;
+export const targetVersion = () =>
+  /** @type {{ version: number }} */ (MIGRATIONS.at(-1)).version;
 
 /** Copy the live database with VACUUM INTO and prove the copy is readable and complete. */
 export function backupAndVerify(db, dataDir, label) {
@@ -4402,7 +4404,9 @@ export function backupAndVerify(db, dataDir, label) {
   }
   const copy = new DatabaseSync(file, { readOnly: true });
   try {
-    const integrity = copy.prepare("PRAGMA integrity_check").get().integrity_check;
+    const integrity = /** @type {{ integrity_check: string }} */ (
+      copy.prepare("PRAGMA integrity_check").get()
+    ).integrity_check;
     if (integrity !== "ok") throw new Error(`backup corrompido: ${integrity}`);
     const a = snapshot(db);
     const b = snapshot(copy);

@@ -1,3 +1,4 @@
+// @ts-check
 // Prova HMAC durável (v40): vincula aprovação ↔ owner ↔ comando ↔ ação congelada, de forma que
 // a aprovação sobrevive a restart e registros legados/adulterados sem prova válida são bloqueados.
 // Chave derivada de domínio separado (approval-proof-v1) via secret-crypto; ausência de chave é
@@ -58,7 +59,7 @@ export function workflowApprovalBinding(id, ownerId, resolved = false) {
     .all(id, resolved ? 1 : 0, ownerId, ownerId);
   if (row.length !== 1) return null;
   try {
-    const action = JSON.parse(row[0].action);
+    const action = JSON.parse(String(row[0].action));
     return action?.kind === "approval" &&
       action.workflow_node === row[0].node &&
       row[0].correlation_id === row[0].run
