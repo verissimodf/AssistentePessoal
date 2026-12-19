@@ -4,7 +4,7 @@ import { api, ping } from "@/lib/bridge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-// PR-M1 (e-mail): arquivo local completo do Gmail, somente leitura.
+// PR-M1+M2 (e-mail): arquivo local completo do Gmail, envio com aprovação e organização.
 // Conectar com senha de app, testar conexão (sem enviar), iniciar/pausar a
 // sincronização, ver progresso/estado e buscar no acervo local. A senha de app
 // é enviada uma única vez ao serviço local, fica cifrada e nunca volta ao painel.
@@ -27,6 +27,14 @@ type ArchiveAccount = {
     bytesDownloaded: number;
     errorCode: string | null;
   } | null;
+};
+
+type Outgoing = {
+  id: string;
+  state: "pending" | "sending" | "sent" | "failed" | "unknown" | "cancelled";
+  to: string[];
+  subject: string;
+  errorCode: string | null;
 };
 
 type SearchHit = {
@@ -54,6 +62,9 @@ export function MailArchivePanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [hitsAccount, setHitsAccount] = useState<string | null>(null);
+  const [compose, setCompose] = useState({ to: "", subject: "", body: "" });
+  const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const pollRef = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -149,17 +160,51 @@ export function MailArchivePanel() {
         `/api/mail-archive/accounts/${id}/search?q=${encodeURIComponent(query)}&limit=20`,
       );
       setHits(r.messages);
+      setHitsAccount(id);
+      setOutgoing(await api<Outgoing[]>(`/api/mail-archive/accounts/${id}/outgoing`));
     });
+
+  // PR-M2: preparar envio nunca envia — enfileira aprovação humana (D9) com
+  // fingerprint; a revisão final acontece na fila de aprovações do painel.
+  const prepareSend = (id: string) =>
+    act(`send-${id}`, async () => {
+      await api(`/api/mail-archive/accounts/${id}/send/prepare`, {
+        method: "POST",
+        body: JSON.stringify(compose),
+      });
+      setCompose({ to: "", subject: "", body: "" });
+      toast.success("Envio preparado e enfileirado para sua aprovação. Nada foi enviado ainda.");
+      setOutgoing(await api<Outgoing[]>(`/api/mail-archive/accounts/${id}/outgoing`));
+    });
+
+  // PR-M2: ação direta do usuário; lote grande/lixeira em lote voltam como
+  // pending_approval e só executam após aprovação.
+  const organize = (accountId: string, messageId: string, action: string) => {
+    if (action === "trash" && !window.confirm("Mover esta mensagem para a lixeira do Gmail?"))
+      return;
+    return act(`org-${messageId}-${action}`, async () => {
+      const r = await api<{ state: string }>(`/api/mail-archive/accounts/${accountId}/organize`, {
+        method: "POST",
+        body: JSON.stringify({ action, messageIds: [messageId] }),
+      });
+      toast.success(
+        r.state === "pending_approval"
+          ? "Ação enfileirada para aprovação."
+          : "Mensagem atualizada no Gmail e no arquivo local.",
+      );
+    });
+  };
 
   return (
     <div className="hud-panel space-y-3 p-4 md:col-span-2">
       <div className="flex items-center justify-between">
         <span className="font-display">Arquivo local de e-mail (Gmail)</span>
-        <span className="text-xs text-muted-foreground">somente leitura</span>
+        <span className="text-xs text-muted-foreground">arquivo + envio aprovado + organização</span>
       </div>
       <p className="text-xs text-muted-foreground">
         Sincroniza uma cópia completa e pesquisável da caixa para este host (mensagens, labels e
-        anexos, cifrados em repouso). Nada é enviado nem alterado no Gmail. Para conectar: ative a
+        anexos, cifrados em repouso). Enviar exige sua aprovação na fila; organizar pelo painel
+        é imediato em lote pequeno e pede aprovação em lote grande ou lixeira em lote. Para conectar: ative a
         verificação em duas etapas na conta Google, gere uma <strong>senha de app</strong> (Conta
         Google → Segurança → Senhas de app) e cole abaixo — ela fica cifrada aqui e nunca é exibida
         de novo. Trocar a senha principal do Google revoga as senhas de app; nesse caso, gere outra
@@ -281,6 +326,52 @@ export function MailArchivePanel() {
         </div>
       ))}
 
+      {accounts.map((account) => (
+        <div key={`compose-${account.id}`} className="space-y-2 rounded border border-border/60 p-3">
+          <span className="text-sm font-medium">Novo e-mail ({account.address})</span>
+          <div className="grid gap-2 md:grid-cols-2">
+            <Input
+              placeholder="Para"
+              value={compose.to}
+              onChange={(e) => setCompose({ ...compose, to: e.target.value })}
+            />
+            <Input
+              placeholder="Assunto"
+              value={compose.subject}
+              onChange={(e) => setCompose({ ...compose, subject: e.target.value })}
+            />
+          </div>
+          <textarea
+            className="min-h-24 w-full rounded border border-border/60 bg-transparent p-2 text-sm"
+            placeholder="Corpo do e-mail"
+            value={compose.body}
+            onChange={(e) => setCompose({ ...compose, body: e.target.value })}
+          />
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy !== null || !compose.to.trim() || !compose.body.trim()}
+            onClick={() => prepareSend(account.id)}
+          >
+            Preparar envio para aprovação
+          </Button>
+          {outgoing.length > 0 && (
+            <div className="space-y-1 text-xs text-muted-foreground">
+              {outgoing.slice(0, 5).map((o) => (
+                <div key={o.id}>
+                  {o.state === "pending" && "aguardando aprovação"}
+                  {o.state === "sent" && "enviado"}
+                  {o.state === "failed" && `falhou (${o.errorCode || "erro"})`}
+                  {o.state === "unknown" && "resultado incerto — não será reenviado automaticamente"}
+                  {(o.state === "sending" || o.state === "cancelled") && o.state} ·{" "}
+                  {o.to.join(", ")} · {o.subject || "(sem assunto)"}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+
       {hits !== null && (
         <div className="space-y-1">
           {hits.length === 0 && (
@@ -297,6 +388,29 @@ export function MailArchivePanel() {
                 {hit.receivedAt ? new Date(hit.receivedAt).toLocaleString() : "?"}
               </div>
               <div className="text-muted-foreground">{hit.snippet}</div>
+              {hitsAccount && (
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {(
+                    [
+                      ["archive", "Arquivar"],
+                      ["mark_read", "Lida"],
+                      ["star", "Estrela"],
+                      ["trash", "Lixeira"],
+                    ] as const
+                  ).map(([action, label]) => (
+                    <Button
+                      key={action}
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy !== null}
+                      onClick={() => organize(hitsAccount, hit.id, action)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </div>

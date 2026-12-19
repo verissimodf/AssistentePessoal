@@ -29,6 +29,9 @@ export const SCOPES = [
   "host:run",
   "comms:read",
   "comms:send",
+  // PR-M2: organizar a caixa (arquivar/mover/lixeira/flags). Separado de comms:send:
+  // quem pode propor envio não ganha escrita na caixa automaticamente.
+  "comms:write",
   "audit:read",
   "documents:read",
   "documents:write",
@@ -105,6 +108,9 @@ export const TOOL_SCOPES = {
   // PR-M1: busca no arquivo local de e-mail (somente leitura, resultados limitados e
   // tratados como dado não confiável no núcleo).
   search_email_archive: "comms:read",
+  // PR-M2: envio Gmail só enfileira aprovação D9; organização idem (comms:write).
+  gmail_send_email: "comms:send",
+  gmail_organize_email: "comms:write",
   read_calendar: "comms:read",
   create_calendar_event: "integrations:write",
   check_availability: "comms:read",
@@ -230,6 +236,7 @@ export const BOT_SCOPES = [
   "host:run",
   "comms:read",
   "comms:send",
+  "comms:write",
   "skills:read",
 ];
 /** Documented compatibility policy for legacy bots (no owner, no explicit scopes): read-only. */

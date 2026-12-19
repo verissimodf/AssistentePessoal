@@ -20,6 +20,8 @@ const D9_CAPABLE_TOOLS = new Set([
   "cli_agent",
   "send_email",
   "agentmail_send_email",
+  "gmail_send_email",
+  "gmail_organize_email",
   "openhands_task",
   "rea_analyze",
   "browser_action",

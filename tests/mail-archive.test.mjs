@@ -180,7 +180,7 @@ const connect = (archive) =>
 
 test("migração v46 cria o schema do arquivo e preserva o restante", () => {
   const { db, migration } = setup({ folders: gmailFolders([]) });
-  assert.equal(migration.to, 46);
+  assert.equal(migration.to, 47);
   for (const t of [
     "mail_accounts",
     "mail_folders",

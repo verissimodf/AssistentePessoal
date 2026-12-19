@@ -4223,6 +4223,71 @@ CREATE VIRTUAL TABLE IF NOT EXISTS mail_messages_fts USING fts5(
       { table: "mail_messages_fts", type: "table" },
     ],
   },
+  {
+    version: 47,
+    name: "e-mail M2: envio aprovado persistente + pedidos de organização (mail_outgoing/mail_organize_requests)",
+    sql: () => `
+CREATE TABLE IF NOT EXISTS mail_outgoing (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mail_accounts(id) ON DELETE CASCADE,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  state TEXT NOT NULL DEFAULT 'pending'
+    CHECK (state IN ('pending','sending','sent','failed','unknown','cancelled')),
+  fingerprint TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  to_json TEXT NOT NULL DEFAULT '[]',
+  cc_json TEXT NOT NULL DEFAULT '[]',
+  bcc_json TEXT NOT NULL DEFAULT '[]',
+  subject TEXT NOT NULL DEFAULT '',
+  body_text TEXT NOT NULL DEFAULT '',
+  body_html TEXT NOT NULL DEFAULT '',
+  in_reply_to TEXT,
+  references_header TEXT,
+  remote_draft_uid INTEGER,
+  attachments_json TEXT NOT NULL DEFAULT '[]',
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_mail_outgoing_account
+  ON mail_outgoing(account_id, state, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS mail_organize_requests (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mail_accounts(id) ON DELETE CASCADE,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  action TEXT NOT NULL
+    CHECK (action IN ('archive','move','trash','mark_read','mark_unread','star','unstar')),
+  target TEXT,
+  refs_json TEXT NOT NULL DEFAULT '[]',
+  fingerprint TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'pending'
+    CHECK (state IN ('pending','running','done','error','cancelled')),
+  requires_approval INTEGER NOT NULL DEFAULT 0,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mail_organize_account
+  ON mail_organize_requests(account_id, state, created_at DESC);
+`,
+    expect: [
+      {
+        table: "mail_outgoing",
+        type: "table",
+        columns: ["id", "account_id", "owner_admin_id", "state", "fingerprint", "message_id"],
+        primaryKey: ["id"],
+      },
+      {
+        table: "mail_organize_requests",
+        type: "table",
+        columns: ["id", "account_id", "owner_admin_id", "action", "fingerprint", "state"],
+        primaryKey: ["id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>

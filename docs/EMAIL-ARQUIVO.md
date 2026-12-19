@@ -1,9 +1,9 @@
-# Arquivo local de e-mail (PR-M1 — Gmail, somente leitura)
+# Arquivo local de e-mail (PR-M1+M2 — Gmail: arquivo, envio aprovado e organização)
 
 Primeiro passo da substituição do AgentMail (decisões E1–E8): conectar o **Gmail por
 IMAP/SMTP com senha de app** (sem Google Cloud/OAuth), sincronizar um **arquivo local
-completo** e pesquisável, e mostrar estado. **Nada é enviado nem organizado neste passo**
-(envio aprovado e organização são o PR-M2; a remoção total do AgentMail é o PR-M3, depois
+completo** e pesquisável, enviar **com aprovação humana** e organizar a caixa
+(a remoção total do AgentMail é o PR-M3, depois
 que o Gmail estiver provado; Outlook pessoal via Graph e Apple/iCloud vêm depois).
 Cloudflare/Mailflare não é tocado.
 
@@ -41,7 +41,7 @@ Cloudflare/Mailflare não é tocado.
   `X-GM-MSGID`. Lock por conta (uma sincronização por vez), backoff exponencial e
   polling configurável (padrão 5 min; sem IDLE/push no M1 — decisão E5).
   `JARVIS_MAIL_ARCHIVE_POLL=0` desliga o polling.
-- **Armazenamento:** metadados, corpo texto e busca FTS5 no SQLite (schema 46:
+- **Armazenamento:** metadados, corpo texto e busca FTS5 no SQLite (schema 47:
   `mail_accounts`, `mail_folders`, `mail_messages`, `mail_message_locations`,
   `mail_attachments`, `mail_sync_jobs`, `mail_sync_state`, `mail_messages_fts`).
   MIME bruto e anexos ficam fora do banco, em `data/mail-archive/objects/`,
@@ -70,3 +70,35 @@ Cloudflare/Mailflare não é tocado.
   conexões. Caixa de 15 GB tende a ocupar ~15–22 GB locais (acervo + índices).
 - Comportamentos que só a conta real prova (remoção de label, flags exatas, limites de
   banda da conta pessoal) ficam para o teste do operador e para o PR-M2.
+
+## Envio aprovado e organização (PR-M2)
+
+- **Enviar exige aprovação humana (D9), sempre.** Preparar um envio (painel ou
+  ferramenta `gmail_send_email`, escopo `comms:send`) só persiste a intenção com
+  **fingerprint SHA-256** de conta, destinatários, assunto, corpo, anexos (por hash),
+  headers de thread e `Message-ID` local. A resolução da aprovação revalida dono,
+  conta conectada, fingerprint idêntico e limites do Gmail (100 destinatários,
+  25 MB com anexos — validados antes da aprovação); alterar qualquer campo depois
+  de aprovar **invalida** a execução. A intenção expira em 24 h e é consumida uma
+  única vez.
+- **Estados:** `sent`, `failed` e `unknown`. Timeout/reset durante o SMTP vira
+  `unknown` e **nunca reexecuta automaticamente** — a reconciliação procura a cópia
+  em Sent/arquivo pelo `Message-ID`. O Gmail arquiva a cópia em Sent sozinho (sem
+  `APPEND` nosso); o sync funde essa cópia com o registro local pelo `Message-ID`,
+  sem duplicar no acervo.
+- **Rascunho remoto:** `APPEND` na pasta `\Drafts` com flag `\Draft`. Editar é
+  gravar um novo e mover o antigo para a lixeira (IMAP não tem update de rascunho).
+- **Organizar** (escopo `comms:write`): arquivar, mover para label, lixeira
+  (mover para `\Trash`, **nunca** expunge permanente), lido/não lido e estrela.
+  Agente sempre propõe e humano aprova (ferramenta `gmail_organize_email`, D9).
+  No painel, ação direta do usuário é imediata até **20 mensagens**; lote maior e
+  **lixeira em lote** (mais de 1) enfileiram aprovação. O fingerprint de organização
+  inclui pasta, UID e UIDVALIDITY de cada mensagem: se algo mudou entre aprovação e
+  execução, a ação é bloqueada. O acervo local reflete o resultado sem baixar o
+  corpo de novo.
+- **Arquivar** localiza a mensagem na INBOX pelo `Message-ID` e move para All Mail
+  (remove o label `\Inbox`, mantém os demais). Remoção de label via `X-GM-LABELS`
+  não é documentada oficialmente pelo Google; este é o caminho seguro e verificável,
+  a ser provado no teste com conta real.
+- **Auditoria sem conteúdo** também no M2: preparar/executar envio e organização
+  registram só conta, ação, estado e contagem.
