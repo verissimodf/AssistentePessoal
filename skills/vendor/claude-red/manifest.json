@@ -169,6 +169,16 @@
       "references": []
     },
     {
+      "id": "offensive-crash-analysis",
+      "name": "offensive-crash-analysis",
+      "category": "exploit-dev",
+      "tags": [
+        "exploit-dev"
+      ],
+      "path": "Skills/Skills/exploit-dev/offensive-crash-analysis/SKILL.md",
+      "references": []
+    },
+    {
       "id": "offensive-crypto-attacks",
       "name": "offensive-crypto-attacks",
       "category": "crypto",
@@ -676,6 +686,26 @@
         "wireless"
       ],
       "path": "Skills/Skills/wireless/offensive-wifi-recon/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-windows-boundaries",
+      "name": "offensive-windows-boundaries",
+      "category": "infrastructure",
+      "tags": [
+        "infrastructure"
+      ],
+      "path": "Skills/Skills/infrastructure/offensive-windows-boundaries/SKILL.md",
+      "references": []
+    },
+    {
+      "id": "offensive-windows-mitigations",
+      "name": "offensive-windows-mitigations",
+      "category": "infrastructure",
+      "tags": [
+        "infrastructure"
+      ],
+      "path": "Skills/Skills/infrastructure/offensive-windows-mitigations/SKILL.md",
       "references": []
     },
     {

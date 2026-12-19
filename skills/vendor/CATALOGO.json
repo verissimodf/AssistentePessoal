@@ -2,8 +2,8 @@
   "schema": 1,
   "regra": "D7 (Fase 0, item 0.8): skill vendorizada mantida como referência não é skill ativa. Ativar uma fonte exige revisão registrada neste arquivo (campo revisao) e inclusão em scripts/setup-global-skills.mjs; a trava scripts/check-skills-catalog.mjs falha se os dois divergirem.",
   "contagens": {
-    "arquivosSkillMdSomenteReferencia": 231,
-    "arquivosSkillMdVendorizados": 255,
+    "arquivosSkillMdSomenteReferencia": 82,
+    "arquivosSkillMdVendorizados": 106,
     "skillsEmbutidas": 4,
     "skillsVendorizadasAtivas": 24,
     "totalCatalogoAtivo": 28
@@ -44,9 +44,9 @@
   ],
   "somenteReferencia": [
     {
-      "arquivosSkillMd": 152,
+      "arquivosSkillMd": 79,
       "diretorio": "claude-red",
-      "proveniencia": "SnailSploit/Claude-Red, licença MIT declarada; commit upstream desconhecido/não verificado (manifest declarava commit zero; corrigido para commit null + commitStatus unknown). 76 skills únicas em Skills/Skills/, duplicadas nas pastas de categoria dentro do pacote.",
+      "proveniencia": "SnailSploit/Claude-Red, licença MIT declarada; commit upstream desconhecido/não verificado (manifest declarava commit zero; corrigido para commit null + commitStatus unknown). 79 skills únicas em Skills/Skills/, cópia única após consolidação das duplicatas (categorias na raiz de skills/vendor/ e dentro do pacote removidas; cópias provadas idênticas por tree SHA antes da remoção).",
       "tipo": "pacote"
     },
     {
@@ -75,32 +75,8 @@
     }
   ],
   "copiasReferenciaNaRaiz": {
-    "arquivosSkillMd": 76,
-    "descricao": "Pastas de categoria na raiz de skills/vendor/ com cópias das mesmas 76 skills do claude-red (terceira cópia). Mantidas por decisão D7; não provisionadas.",
-    "diretorios": [
-      "active-directory",
-      "ai",
-      "api",
-      "auth",
-      "cicd",
-      "cloud",
-      "container",
-      "crypto",
-      "exploit-dev",
-      "forensics",
-      "fuzzing",
-      "infrastructure",
-      "iot",
-      "mobile",
-      "network",
-      "post-exploitation",
-      "privesc",
-      "recon",
-      "social-engineering",
-      "supply-chain",
-      "utility",
-      "web",
-      "wireless"
-    ]
+    "arquivosSkillMd": 0,
+    "descricao": "Sem cópias na raiz: as pastas de categoria duplicadas do claude-red foram removidas na consolidação aprovada pelo operador; resta a cópia canônica em claude-red/Skills/Skills/.",
+    "diretorios": []
   }
 }

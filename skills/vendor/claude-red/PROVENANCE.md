@@ -34,6 +34,7 @@ não é executado, não altera permissões e não substitui configuração local
 | `offensive-cicd-secrets` | cicd | `Skills/Skills/cicd/offensive-cicd-secrets/SKILL.md` |
 | `offensive-cloud` | cloud | `Skills/Skills/cloud/offensive-cloud/SKILL.md` |
 | `offensive-container-escape` | container | `Skills/Skills/container/offensive-container-escape/SKILL.md` |
+| `offensive-crash-analysis` | exploit-dev | `Skills/Skills/exploit-dev/offensive-crash-analysis/SKILL.md` |
 | `offensive-crypto-attacks` | crypto | `Skills/Skills/crypto/offensive-crypto-attacks/SKILL.md` |
 | `offensive-data-exfiltration` | post-exploitation | `Skills/Skills/post-exploitation/offensive-data-exfiltration/SKILL.md` |
 | `offensive-deauth-disassoc` | wireless | `Skills/Skills/wireless/offensive-deauth-disassoc/SKILL.md` |
@@ -84,6 +85,8 @@ não é executado, não altera permissões e não substitui configuração local
 | `offensive-waf-bypass` | web | `Skills/Skills/web/offensive-waf-bypass/SKILL.md` |
 | `offensive-wifi` | wireless | `Skills/Skills/wireless/offensive-wifi/SKILL.md` |
 | `offensive-wifi-recon` | wireless | `Skills/Skills/wireless/offensive-wifi-recon/SKILL.md` |
+| `offensive-windows-boundaries` | infrastructure | `Skills/Skills/infrastructure/offensive-windows-boundaries/SKILL.md` |
+| `offensive-windows-mitigations` | infrastructure | `Skills/Skills/infrastructure/offensive-windows-mitigations/SKILL.md` |
 | `offensive-windows-privesc` | privesc | `Skills/Skills/privesc/offensive-windows-privesc/SKILL.md` |
 | `offensive-wpa-enterprise` | wireless | `Skills/Skills/wireless/offensive-wpa-enterprise/SKILL.md` |
 | `offensive-wpa2-psk` | wireless | `Skills/Skills/wireless/offensive-wpa2-psk/SKILL.md` |
@@ -94,7 +97,7 @@ não é executado, não altera permissões e não substitui configuração local
 | `offensive-z-wave` | wireless | `Skills/Skills/wireless/offensive-z-wave/SKILL.md` |
 | `offensive-zigbee-thread-matter` | wireless | `Skills/Skills/wireless/offensive-zigbee-thread-matter/SKILL.md` |
 
-**Total:** 76 skills de referência de `SnailSploit/Claude-Red` nesta pasta (o manifest anterior declarava 78, incluindo 3 sem arquivo no repo — `offensive-crash-analysis`, `offensive-windows-boundaries`, `offensive-windows-mitigations` — e omitia `offensive-netexec`, presente; corrigido no item 0.8). Existem ainda cópias das mesmas 76 skills nas pastas de categoria dentro de `claude-red/` e na raiz de `skills/vendor/` — duplicação conhecida, mantida por decisão D7 e registrada em `skills/vendor/CATALOGO.json`.
+**Total:** 79 skills de referência de `SnailSploit/Claude-Red` nesta pasta, em cópia única. Correção de contagem: o item 0.8 registrou 76 porque 3 arquivos grandes (`offensive-crash-analysis`, `offensive-windows-boundaries`, `offensive-windows-mitigations`, 409–567 KB) estão fora do índice de busca do GitHub e foram dados como ausentes; eles existem e voltaram ao manifest. As cópias duplicadas das mesmas skills nas pastas de categoria dentro de `claude-red/` e na raiz de `skills/vendor/` foram removidas na consolidação aprovada pelo operador, após prova de identidade por tree SHA git das 23 categorias nas 3 cópias (zero divergência).
 
 O `SHA256SUMS` fixa a integridade dos arquivos listados, inclusive `manifest.json` (caminhos corrigidos para `Skills/Skills/...` no item 0.8; os hashes já batiam com o conteúdo). Como esta fonte não é provisionada, quem confere é a trava `scripts/check-skills-catalog.mjs`.
 
@@ -104,7 +107,7 @@ O `SHA256SUMS` fixa a integridade dos arquivos listados, inclusive `manifest.jso
 - `tools/` e `convert_skills.py` — utilitários de build do upstream, não necessários para carregar Markdown.
 - `install.sh` — script de instalação do upstream, não usado pelo J.A.R.V.I.S.
 - `MINDMAP.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` — documentação do projeto upstream.
-- Demais skills do catálogo upstream — não verificadas; as 76 presentes são as listadas acima.
+- Demais skills do catálogo upstream — não verificadas; as 79 presentes são as listadas acima.
 
 ## Atualização
 
