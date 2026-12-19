@@ -40,10 +40,10 @@ if [ -d "$SRC/mail-archive" ]; then cp -a "$SRC/mail-archive" "$OUT/mail-archive
   cd "$OUT" &&
   sha256sum jarvis.db master.key > SHA256SUMS.txt &&
   if [ -d voices ]; then
-    find voices -type f -print0 | sort -z | xargs -0 sha256sum >> SHA256SUMS.txt
+    find voices -type f -print0 | sort -z | xargs -0 -r sha256sum >> SHA256SUMS.txt
   fi &&
   if [ -d mail-archive ]; then
-    find mail-archive -type f -print0 | sort -z | xargs -0 sha256sum >> SHA256SUMS.txt
+    find mail-archive -type f -print0 | sort -z | xargs -0 -r sha256sum >> SHA256SUMS.txt
   fi
 )
 if ! sqlite3 "file:$OUT/jarvis.db?mode=ro" "PRAGMA integrity_check;" | grep -qx ok; then
