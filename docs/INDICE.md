@@ -33,6 +33,7 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | [`deploy/BACKUP-RESTORE.md`](../deploy/BACKUP-RESTORE.md)        | runbook operacional de backup/restore                                     |
 | [`EMAIL-ARQUIVO.md`](EMAIL-ARQUIVO.md)                           | arquivo local de e-mail (PR-M1): Gmail IMAP somente leitura, acervo cifrado e busca local |
 | [`INVENTARIO-SKIPS.md`](INVENTARIO-SKIPS.md) | inventário de testes pulados: condição, motivo e ação (Fase 1, item 1.10) |
+| [`OBSERVABILIDADE.md`](OBSERVABILIDADE.md) | observabilidade local: readiness, métricas em memória e log estruturado (Fase 1, item 1.5) |
 | [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | runbook de release histórico (1.13.0/schema 41) |
 | [`D_REC.md`](D_REC.md)                                           | recuperação de acesso, titularidade e expurgo                             |
 

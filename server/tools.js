@@ -29,6 +29,7 @@ import { createAgentmailTools } from "./tools/agentmail.js";
 import { createAgentsComputerTools } from "./tools/agents-computer.js";
 import { createMediaTools } from "./tools/media.js";
 import { createReachFilmTools } from "./tools/reach-film.js";
+import { newCorrelationId, recordToolMetric, structuredLog } from "./observability.js";
 // TOOL_DEFS é derivado do registro declarativo (server/tools/*.js), montado abaixo,
 // após os helpers dos quais os handlers dependem (item 1.3).
 
@@ -1127,8 +1128,49 @@ export const TOOL_DEFS = Object.fromEntries(TOOL_REGISTRY.map((t) => [t.name, t.
 // Alias exposed in the panel
 TOOL_DEFS.read_calendar.params = {};
 
-/** ctx: { autonomy: "confirm"|"safe"|"full", pending: [], principal } — authorization is re-checked here, at execution time. */
+/**
+ * Despachante com métrica local (Pacote D, item 1.5): nome da ferramenta,
+ * desfecho e duração — nunca input/output. Coleta fail-open.
+ * ctx: { autonomy: "confirm"|"safe"|"full", pending: [], principal }
+ */
 export async function callTool(name, input, ctx) {
+  const startedAt = performance.now();
+  const correlationId = newCorrelationId();
+  try {
+    const result = await callToolInner(name, input, ctx);
+    const outcome =
+      result && typeof result === "object" && result.state === "unknown"
+        ? "unknown"
+        : typeof result === "string" &&
+            /^(Ferramenta desconhecida|Permissão negada|Execução negada)/.test(result)
+          ? "denied"
+          : "success";
+    const durationMs = performance.now() - startedAt;
+    recordToolMetric({ name: String(name), outcome, durationMs });
+    if (outcome !== "success" || durationMs > 5000)
+      structuredLog(outcome === "success" ? "warn" : "error", "tool.call", {
+        correlationId,
+        tool: String(name).slice(0, 64),
+        outcome,
+        durationMs: Math.round(durationMs),
+      });
+    return result;
+  } catch (e) {
+    const durationMs = performance.now() - startedAt;
+    recordToolMetric({ name: String(name), outcome: "error", durationMs });
+    structuredLog("error", "tool.call", {
+      correlationId,
+      tool: String(name).slice(0, 64),
+      outcome: "error",
+      durationMs: Math.round(durationMs),
+      errorName: e?.name || "Error",
+    });
+    throw e;
+  }
+}
+
+/** authorization is re-checked here, at execution time. */
+async function callToolInner(name, input, ctx) {
   const scope =
     name === "browser_action" && ["click", "fill"].includes(input?.op)
       ? "web:write"

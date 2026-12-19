@@ -16,9 +16,9 @@ process.env.JARVIS_DATA_DIR = mkdtempSync(join(tmpdir(), "jarvis-routes-"));
 process.env.JARVIS_NO_LISTEN = "1";
 const { routeTable } = await import("../server/index.js");
 
-test("inventário ordenado de rotas é idêntico ao pré-extração (377 rotas)", () => {
+test("inventário ordenado de rotas confere (379 rotas; +2 do Pacote D)", () => {
   const routes = routeTable();
-  assert.equal(routes.length, 377);
+  assert.equal(routes.length, 379);
   assert.deepEqual(routes[0], { method: "GET", pattern: "/api/health", access: "public" });
   assert.deepEqual(routes[routes.length - 1], {
     method: "GET",
@@ -26,5 +26,5 @@ test("inventário ordenado de rotas é idêntico ao pré-extração (377 rotas)"
     access: "media:read",
   });
   const hash = createHash("sha256").update(JSON.stringify(routes)).digest("hex");
-  assert.equal(hash, "0373dd15a989ac646b57e6d9f0b06b4212c76348dd5ee3036f4e057eb73b5d9b");
+  assert.equal(hash, "22082db91131998bb1f5759cf543e9785c6e76475c0b8c4e60d01640d1fac6ec");
 });

@@ -13,9 +13,12 @@ JSDoc/checkJs + 1.10 testes de filas/contrato de rotas, duração de testes e in
 de skips) mergeado em 18/12/2026. Pacote B (itens 1.2 quebra de `server/index.js` em
 `server/routes/<domínio>.js` + 1.3 registro declarativo de ferramentas em
 `server/tools/<domínio>.js`, comportamento idêntico provado por inventário ordenado de
-rotas e equivalência de catálogo/escopos/D9) preparado para revisão; rotas e
+rotas e equivalência de catálogo/escopos/D9) mergeado em 18/12/2026; rotas e
 ferramentas do AgentMail isoladas em módulos próprios para a remoção total no PR-M3,
-após o Gmail provado em uso real.
+após o Gmail provado em uso real. Pacote D (item 1.5 observabilidade local:
+readiness e métricas em memória restritas à sessão admin, log estruturado com
+correlação, seção no painel de diagnóstico; nada exportado, decisão F2) preparado
+para revisão.
 Nenhuma sugestão vira funcionalidade ativa sem validar necessidade, segurança, operação e
 recuperação.
 

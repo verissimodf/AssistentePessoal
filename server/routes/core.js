@@ -3,7 +3,9 @@
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { BUILD_COMMIT_STATUS, BUILD_MODE, BUILD_TIME, SCHEMA_VERSION } from "../build-info.js";
-import { auth, migration } from "../db.js";
+import { auth, db, migration } from "../db.js";
+import { collectReadiness, metrics } from "../observability.js";
+import { publicSettings } from "../settings.js";
 import { collectDiagnostics } from "../diagnostics.js";
 
 export function registerCoreRoutes(route, ctx) {
@@ -32,4 +34,21 @@ export function registerCoreRoutes(route, ctx) {
       commit: BUILD_COMMIT,
       buildTime: BUILD_TIME,
     }),
-  );}
+  );
+
+  // Fase 1 item 1.5 (Pacote D): readiness detalhada e métricas locais, ambas
+  // restritas à sessão administrativa verificada (mesmo nível do diagnóstico).
+  // Health pública acima continua mínima; aqui só estados/contagens/durações
+  // do próprio dono, nada exportado para fora (decisão F2).
+  route("GET", "/api/readiness", "session", ({ principal }) =>
+    collectReadiness({
+      db,
+      adminId: principal.adminId,
+      providers: publicSettings(principal.adminId).providers,
+      schemaExpected: migration.to,
+    }),
+  );
+  route("GET", "/api/metrics", "session", ({ query }) =>
+    metrics.snapshot(Number(query.get("window")) === 1440 ? 1440 : 60),
+  );
+}
