@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "layer": "offline-lexical-fts",
+  "datasetVersion": 1,
+  "note": "Linha de base MEDIDA da camada offline (chunking + FTS5/BM25 + overlap lexical, sem embeddings). Atualizar somente em PR explícito, com o delta explicado; ver docs/AVALIACAO-RAG.md.",
+  "tolerances": {
+    "default": 0.02,
+    "noAnswerEmptyRate": 0.05
+  },
+  "metrics": {
+    "recallAt1": 0.9167,
+    "recallAt3": 1,
+    "recallAt5": 1,
+    "recallAt10": 1,
+    "mrr": 0.9792,
+    "precisionAt5": 0.2167,
+    "noAnswerEmptyRate": 0
+  }
+}

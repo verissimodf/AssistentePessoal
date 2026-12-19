@@ -20,6 +20,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "eval:agents": "node scripts/evaluate-agent-flows.mjs",
+    "eval:rag": "node scripts/evaluate-rag.mjs",
     "test:watch": "vitest",
     "update:release": "scripts/update-release.sh",
     "deploy:host": "scripts/deploy-host.sh",
