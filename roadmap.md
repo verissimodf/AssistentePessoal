@@ -10,7 +10,12 @@ com o operador). Em andamento: **Fase 1 — Núcleo sustentável**, aprovada pel
 (A fundação segura → B monolitos backend → D observabilidade → C frontend → E RAG →
 H integrações → G MCP governado → F voz). Pacote A (itens 1.1 tipos incrementais
 JSDoc/checkJs + 1.10 testes de filas/contrato de rotas, duração de testes e inventário
-de skips) preparado para revisão.
+de skips) mergeado em 18/12/2026. Pacote B (itens 1.2 quebra de `server/index.js` em
+`server/routes/<domínio>.js` + 1.3 registro declarativo de ferramentas em
+`server/tools/<domínio>.js`, comportamento idêntico provado por inventário ordenado de
+rotas e equivalência de catálogo/escopos/D9) preparado para revisão; rotas e
+ferramentas do AgentMail isoladas em módulos próprios para a remoção total no PR-M3,
+após o Gmail provado em uso real.
 Nenhuma sugestão vira funcionalidade ativa sem validar necessidade, segurança, operação e
 recuperação.
 

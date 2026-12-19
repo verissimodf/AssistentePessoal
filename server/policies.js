@@ -16,7 +16,8 @@ const SCOPES_KIND = new Set(["tool", "workflow", "agent"]);
 const OPS = new Set(["eq", "ne", "in", "not_in", "exists"]);
 
 // Ferramentas cujo fluxo nativo enfileira aprovação humana (D9) quando exigido.
-const D9_CAPABLE_TOOLS = new Set([
+// Exportado para a trava de equivalência do registro declarativo (item 1.3).
+export const D9_CAPABLE_TOOLS = new Set([
   "run_command",
   "cli_agent",
   "send_email",
