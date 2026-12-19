@@ -17,8 +17,12 @@ rotas e equivalência de catálogo/escopos/D9) mergeado em 18/12/2026; rotas e
 ferramentas do AgentMail isoladas em módulos próprios para a remoção total no PR-M3,
 após o Gmail provado em uso real. Pacote D (item 1.5 observabilidade local:
 readiness e métricas em memória restritas à sessão admin, log estruturado com
-correlação, seção no painel de diagnóstico; nada exportado, decisão F2) preparado
-para revisão.
+correlação, seção no painel de diagnóstico; nada exportado, decisão F2) mergeado em
+18/12/2026, junto da integração consolidada das atualizações minor/patch do
+Dependabot com paridade npm/bun. Pacote C (item 1.4 quebra de `src/lib/bridge.ts`
+em módulos por domínio em `src/lib/bridge/<domínio>.ts`, com re-export pela
+superfície pública idêntica e nenhum import de consumidor alterado) preparado para
+revisão.
 Nenhuma sugestão vira funcionalidade ativa sem validar necessidade, segurança, operação e
 recuperação.
 
