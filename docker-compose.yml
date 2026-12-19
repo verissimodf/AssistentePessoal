@@ -60,10 +60,13 @@ services:
       JARVIS_PORT: "7777"
       PANEL_PORT: "8090"
       JARVIS_BIND_IP: "${JARVIS_BIND_IP:-192.168.2.40}"
-      # `Secure` no cookie de sessão. Ative com JARVIS_COOKIE_SECURE=1 no .env quando o
-      # acesso autenticado for todo HTTPS (template TLS do deploy). Sem a variável, o
-      # cookie funciona no hop HTTP da LAN/tailnet, mas não vai marcado como Secure.
+      # `Secure` no cookie de sessão (item 0.6/D5). Vazio = auto: Secure no HTTPS
+      # efetivo, sem Secure no HTTP deliberado da LAN/tailnet. =1 força sempre (só se
+      # todo acesso autenticado for HTTPS); =0 nunca. No auto, o X-Forwarded-Proto só
+      # é honrado vindo de JARVIS_TRUSTED_PROXIES (IP/CIDR do Nginx na rede Docker);
+      # sem isso o boot avisa e o HTTPS via túnel não recebe a flag.
       JARVIS_COOKIE_SECURE: ${JARVIS_COOKIE_SECURE:-}
+      JARVIS_TRUSTED_PROXIES: ${JARVIS_TRUSTED_PROXIES:-}
       # Teto de requisições por credencial/minuto (F-004). `llm` cobre chat, pesquisa, documentos,
       # voz e agentes — as rotas que gastam provedor/CPU. `0` desliga a classe (ex.: proxy com
       # limite próprio). O padrão do serviço é 600/120 e não precisa ser declarado aqui.

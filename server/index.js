@@ -40,6 +40,12 @@ import {
 } from "./auth.js";
 import { createRateLimiter, limitsFromEnv, routeClass } from "./rate-limit.js";
 import {
+  SESSION_COOKIE,
+  cookieBootWarning,
+  cookieConfigFromEnv,
+  sessionCookieHeader,
+} from "./session-cookie.js";
+import {
   getSettings,
   publicSettings,
   updateSettings,
@@ -433,8 +439,11 @@ recoverStudioJobs();
 setImmediate(() => {
   recoverVideoJobs().catch(() => {});
 });
-const COOKIE = "jarvis_sid";
-const SECURE_COOKIE = process.env.JARVIS_COOKIE_SECURE === "1";
+const COOKIE = SESSION_COOKIE;
+// Item 0.6 (D5): modo auto por padrão — Secure no HTTPS efetivo (socket TLS ou
+// X-Forwarded-Proto de proxy confiável), sem Secure no HTTP deliberado da LAN/tailnet.
+// JARVIS_COOKIE_SECURE=1/0 força ligado/desligado. Ver server/session-cookie.js.
+const COOKIE_CONFIG = cookieConfigFromEnv();
 // F-004: teto de ingress por credencial. Fica aqui (e não em cada rota) para que uma rota nova
 // nasça limitada. `0` em JARVIS_RATE_LIMIT_DEFAULT/LLM desliga a classe — útil quando um proxy
 // externo já aplica o limite.
@@ -535,16 +544,7 @@ function send(res, status, body, origin, type = "application/json", extra) {
   res.writeHead(status, headers(origin, type, extra));
   res.end(type === "application/json" ? JSON.stringify(body) : body);
 }
-// F-003: Secure cookie quando JARVIS_COOKIE_SECURE=1 OU (não definido e x-forwarded-proto=https).
-function cookieHeader(sid, maxAge, req) {
-  const secure =
-    SECURE_COOKIE ||
-    (!process.env.JARVIS_COOKIE_SECURE &&
-      (req?.headers["x-forwarded-proto"] || "").toLowerCase() === "https");
-  return `${COOKIE}=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${
-    secure ? "; Secure" : ""
-  }`;
-}
+const cookieHeader = (sid, maxAge, req) => sessionCookieHeader(sid, maxAge, req, COOKIE_CONFIG);
 const readCookie = (req) =>
   (req.headers.cookie || "")
     .split(/;\s*/)
@@ -4618,13 +4618,10 @@ if (isMain && !process.env.JARVIS_NO_LISTEN) {
       console.log(
         "  Painel: http://localhost:8080  (o painel detecta este serviço automaticamente)",
       );
-      // A flag `Secure` do cookie depende de todo acesso autenticado ser HTTPS. Quando o
-      // deployment é HTTPS mas a variável ficou de fora, o cookie viaja em claro no hop interno.
-      if (process.env.NODE_ENV === "production" && !SECURE_COOKIE)
-        console.warn(
-          "  [aviso] JARVIS_COOKIE_SECURE não está ativo: o cookie de sessão sai sem `Secure`.\n" +
-            "          Defina JARVIS_COOKIE_SECURE=1 quando todo acesso autenticado for HTTPS.",
-        );
+      // Item 0.6: produção sem `Secure` garantido nunca é silenciosa (modo never ou
+      // auto sem proxy confiável configurado avisam; ver cookieBootWarning).
+      const cookieWarning = cookieBootWarning();
+      if (cookieWarning) console.warn(cookieWarning);
       if (boot) {
         console.log("\n  PRIMEIRO ACESSO: nenhum administrador cadastrado.");
         console.log(

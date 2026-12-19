@@ -9,7 +9,9 @@
 #   - HSTS SÓ neste bloco 443 (nunca no HTTP interno).
 #   - HTTP → HTTPS com 301, preservando o caminho ACME.
 #   - Certificados montados em /etc/nginx/certs (Let's Encrypt ou corporativo).
-#   - JARVIS_COOKIE_SECURE=1 somente depois que TODO acesso autenticado for HTTPS.
+#   - Cookie `Secure` (item 0.6/D5): com este bloco 443, $scheme=https e o modo auto
+#     emite a flag se o IP/CIDR deste Nginx estiver em JARVIS_TRUSTED_PROXIES.
+#     JARVIS_COOKIE_SECURE=1 somente depois que TODO acesso autenticado for HTTPS.
 #
 # Para validar a sintaxe sem ativar:
 #   docker run --rm -v "$PWD/deploy:/etc/nginx/conf.d:ro" \
