@@ -2,7 +2,7 @@
 
 [![Version](https://img.shields.io/badge/version-1.16.0-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
-[![Test Suite](https://img.shields.io/badge/tests-1279%20backend%20%2B%20228%20frontend-success.svg?style=flat-square)](tests/)
+[![Test Suite](https://img.shields.io/badge/tests-1286%20backend%20%2B%20228%20frontend-success.svg?style=flat-square)](tests/)
 [![Schema](https://img.shields.io/badge/schema-47-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
@@ -256,11 +256,18 @@ de exploração.
 O hub nativo fica em `JARVIS_GLOBAL_SKILLS_DIR` (`$HOME/.agent-skills`) com `catalog.json` e
 `skills/<id>/SKILL.md`.
 
-- **11 skills no catálogo atual:** 4 embutidas (`threejs-expert`, `gsap-motion`, `design-dna`,
-  `karpathy-engineering`) + 7 vendorizadas de `addyosmani/agent-skills@aeac41d4`
-  (`security-and-hardening`, `test-driven-development`, `code-review-and-quality`,
-  `spec-driven-development`, `debugging-and-error-recovery`, `incremental-implementation`,
-  `context-engineering`).
+- **28 skills no catálogo atual:** 4 embutidas (`threejs-expert`, `gsap-motion`, `design-dna`,
+  `karpathy-engineering`) + 24 vendorizadas ativas de quatro fontes revisadas e fixadas por
+  commit: `addyosmani/agent-skills` (7), `Jakeschincariol/youtube-agent-skill` (4),
+  `Jakeschincariol/instagram-agent-skill` (2) e `Jakeschincariol/replica-skill` (11).
+- **Somente-referência (decisão D7):** 231 arquivos `SKILL.md` somente-referência (255 vendorizados no total)
+  ficam em `skills/vendor/` como referência para agentes especializados e **não** são
+  provisionados no hub — incluindo o pacote `claude-red` (76 skills únicas, duplicadas em
+  pastas de categoria) e skills avulsas sem proveniência verificada. Referência não é
+  ativação: ativar exige revisão registrada em
+  [`skills/vendor/CATALOGO.json`](skills/vendor/CATALOGO.json), e a trava
+  `scripts/check-skills-catalog.mjs` falha se provisionamento, proveniência ou contagens
+  divergirem do inventário.
 - O provisionamento é offline, idempotente e falha fechado: valida `manifest.json` e
   `SHA256SUMS` antes de copiar; preserva skills de terceiros.
 - Descoberta: `GET /api/skills`; carregamento: `GET /api/skills/:id`, ferramenta `load_skill` e
@@ -268,8 +275,9 @@ O hub nativo fica em `JARVIS_GLOBAL_SKILLS_DIR` (`$HOME/.agent-skills`) com `cat
 - MCP stdio: `server/mcp.js` (configure `JARVIS_SERVICE_TOKEN` com escopos mínimos). Exemplo de
   configuração em [`docs/CONFIGURACAO.md`](docs/CONFIGURACAO.md).
 
-Origem, hashes e procedimento de atualização/remoção:
-[`skills/vendor/addyosmani-agent-skills/PROVENANCE.md`](skills/vendor/addyosmani-agent-skills/PROVENANCE.md).
+Origem, hashes e procedimento de atualização/remoção de cada fonte ativa: `PROVENANCE.md`
+dentro da pasta da fonte em `skills/vendor/`; inventário completo (ativas × referência,
+proveniência e contagens) em [`skills/vendor/CATALOGO.json`](skills/vendor/CATALOGO.json).
 
 ---
 
