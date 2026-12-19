@@ -728,13 +728,6 @@ const INTEGRACOES_META = [
     needsKey: true,
   },
   {
-    chave: "openclaw",
-    nome: "OpenClaw (provedor)",
-    consumidor: "Provedor de modelo para agentes.",
-    testes: [],
-    needsKey: true,
-  },
-  {
     chave: "headroom",
     nome: "Headroom (provedor)",
     consumidor: "Provedor de modelo para agentes.",

@@ -26,7 +26,11 @@ superfície pública idêntica e nenhum import de consumidor alterado) mergeado 
 métricas recall@k/MRR sobre o caminho real de `searchDocuments`, linha de base
 medida da camada offline com trava de regressão na suíte e camada host com
 embeddings reais sobre snapshot somente leitura; amostras reais somente no
-host, decisão F3) preparado para revisão.
+host, decisão F3) mergeado em 19/12/2026. Pacote H (item 1.9 verdade das
+integrações: OpenClaw removido da declaração com trava anti-reintrodução e
+configuração legada fail-closed; Telegram consertado — validação de token,
+backoff, offset sem perda, deduplicação, estado visível sem segredo — com
+testes dedicados e roteiro de teste real no host) preparado para revisão.
 Nenhuma sugestão vira funcionalidade ativa sem validar necessidade, segurança, operação e
 recuperação.
 

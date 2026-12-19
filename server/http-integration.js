@@ -1,4 +1,4 @@
-// Abstração de integração HTTP para integrações `kind: "http"` (Odysseus, OpenClaw, OpenWebUI…).
+// Abstração de integração HTTP para integrações `kind: "http"` (Odysseus, OpenWebUI…).
 //
 // Por que existe: `cli_agent` executa `cfg.command` como comando de shell e só funciona para
 // `kind: "cli"`. Integrações HTTP não têm consumidor — é o caso do Odysseus (UI em
@@ -36,6 +36,14 @@ export function resolveHttpIntegration(id, settings) {
   const alvo = String(id ?? "").trim();
   if (!alvo || alvo.length > 64 || !/^[a-z0-9_-]+$/i.test(alvo)) {
     throw new HttpIntegrationError("invalid_integration", "Integração inválida.");
+  }
+  // OpenClaw foi removido da declaração (Fase 1, item 1.9): configuração legada
+  // persistida falha fechada com motivo claro, sem crash e sem chamada de rede.
+  if (alvo.toLowerCase() === "openclaw") {
+    throw new HttpIntegrationError(
+      "integration_removed",
+      "Integração OpenClaw removida: apague a configuração legada no painel.",
+    );
   }
   const cfg = (settings || getSettings())?.integrations?.[alvo];
   if (!cfg || typeof cfg !== "object") {

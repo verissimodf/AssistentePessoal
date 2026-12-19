@@ -105,7 +105,6 @@ export const AGENT_INTEGRATIONS = [
   { id: "codex", name: "Codex", kind: "cli", command: "codex exec {prompt}" },
   { id: "opencode", name: "OpenCode", kind: "cli", command: "opencode run {prompt}" },
   { id: "hermes", name: "Hermes Agent", kind: "cli", command: "hermes chat -q {prompt}" },
-  { id: "openclaw", name: "OpenClaw", kind: "http", command: "http://localhost:18789/v1" },
   { id: "odysseus", name: "Odysseus", kind: "http", command: "http://localhost:8000/v1" },
   { id: "openwebui", name: "OpenWebUI", kind: "http", command: "http://localhost:3000/api" },
   { id: "context7", name: "Context7 (MCP)", kind: "mcp", command: "http://127.0.0.1:8000/mcp" },
