@@ -1,3 +1,4 @@
+// @ts-check
 // PR-M1 (e-mail) — arquivo local completo do Gmail, arquivo + envio aprovado + organização (M2).
 //
 // Escopo do M1 (decisões E1–E8): conectar Gmail por IMAP/SMTP com senha de app (sem Google
@@ -49,7 +50,9 @@ const GMAIL = { imap: "imap.gmail.com", smtp: "smtp.gmail.com", imapPort: 993, s
 const TLS_OPTIONS = { rejectUnauthorized: true, minVersion: "TLSv1.2" };
 const BATCH_SIZE = 50;
 const RECONCILE_WINDOW = 500; // mensagens recentes reconciliadas (flags/labels) por ciclo
+/** @returns {Promise<any>} fronteira externa sem tipos estáveis neste nível incremental */
 const loadImapFlow = async () => (await import("imapflow")).ImapFlow;
+/** @returns {Promise<any>} nodemailer não publica tipos; fronteira externa como any */
 const loadNodemailer = async () => (await import("nodemailer")).default;
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -84,6 +87,14 @@ export function classifyProviderError(error) {
   return "provider_error";
 }
 
+/**
+ * @param {{ db: import("./types.js").DbLike, dataDir: string,
+ *   encrypt: (plain: string) => string, decrypt: (enc: string) => string,
+ *   audit?: import("./types.js").AuditFn,
+ *   createImapClient?: (opts: Record<string, unknown>) => Promise<any>,
+ *   createSmtpTransport?: (opts: Record<string, unknown>) => Promise<any>,
+ *   now?: () => string, batchSize?: number }} opts
+ */
 export function createMailArchive({
   db,
   dataDir,
@@ -94,7 +105,7 @@ export function createMailArchive({
   createSmtpTransport,
   now = () => new Date().toISOString(),
   batchSize = BATCH_SIZE,
-} = {}) {
+} = /** @type {any} */ ({})) {
   if (!db || !dataDir || !encrypt || !decrypt)
     throw new Error("createMailArchive: db, dataDir, encrypt e decrypt são obrigatórios");
   const imapFactory = createImapClient ?? (async (opts) => new (await loadImapFlow())(opts));
@@ -208,6 +219,7 @@ export function createMailArchive({
     };
   }
 
+  /** @param {string} adminId @param {{ address?: string, appPassword?: string, displayName?: string }} [opts] */
   function createGmailAccount(adminId, { address, appPassword, displayName } = {}) {
     const addr = String(address || "")
       .trim()
@@ -442,9 +454,15 @@ export function createMailArchive({
           sha256: tooBig ? null : storeObject(account, a.content),
         };
       });
-      const from = parseAddressList(headers.from);
-      const to = parseAddressList(headers.to);
-      const cc = parseAddressList(headers.cc);
+      const from = /** @type {{ name: string, address: string }[]} */ (
+        parseAddressList(headers.from)
+      );
+      const to = /** @type {{ name: string, address: string }[]} */ (
+        parseAddressList(headers.to)
+      );
+      const cc = /** @type {{ name: string, address: string }[]} */ (
+        parseAddressList(headers.cc)
+      );
       const received = msg.internalDate
         ? new Date(msg.internalDate).toISOString()
         : msg.envelope?.date
@@ -718,6 +736,7 @@ export function createMailArchive({
    * uma sincronização por vez. Retorna o estado final do job; nunca lança erro do
    * provedor com texto bruto (classifica e registra o código).
    */
+  /** @param {string} adminId @param {string} accountId @param {{ kind?: string }} [opts] */
   async function syncAccount(adminId, accountId, { kind } = {}) {
     const account = mustAccount(adminId, accountId);
     if (!account.enabled || !account.credential_enc)
@@ -1412,9 +1431,10 @@ export function createMailArchive({
     });
   }
 
+  /** @param {string} adminId @param {string} accountId @param {{ action?: string, target?: string, messageIds?: string[] }} [opts] */
   function prepareOrganize(adminId, accountId, { action, target, messageIds } = {}) {
     const account = mustAccount(adminId, accountId);
-    if (!ORGANIZE_ACTIONS.includes(action)) throw new MailArchiveError(400, "invalid_action");
+    if (!ORGANIZE_ACTIONS.includes(String(action))) throw new MailArchiveError(400, "invalid_action");
     if (action === "move" && !String(target || "").trim())
       throw new MailArchiveError(400, "target_required");
     const refs = resolveRefs(account, messageIds);

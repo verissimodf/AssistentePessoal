@@ -1,3 +1,4 @@
+// @ts-check
 // Process-local proof is created only alongside the atomic insertion, never from existing rows.
 // Durable proof (v40) is recorded in the same transaction: it survives restart; legacy rows
 // without a valid proof stay blocked. Key absence throws here and rolls the tx back (fail-closed).
@@ -7,6 +8,11 @@ import { recordApprovalProof } from "./approval-proof.js";
 
 const freshApprovals = new Map();
 
+/**
+ * @param {{ ownerId: string, command: string, action?: unknown,
+ *   correlation?: string | null, workflowRunId?: string | null, id?: string }} opts
+ * @returns {string} id da aprovação criada
+ */
 export function createPendingApproval({
   ownerId,
   command,
@@ -17,9 +23,10 @@ export function createPendingApproval({
 }) {
   tx(() => {
     // Serializado com cancelWfRun: nenhuma aprovação correlacionada nasce após o cancelamento.
-    const workflow =
+    const workflow = /** @type {{ owner_admin_id: string, status: string } | undefined} */ (
       correlation &&
-      db.prepare("SELECT owner_admin_id, status FROM wf_runs WHERE id = ?").get(correlation);
+        db.prepare("SELECT owner_admin_id, status FROM wf_runs WHERE id = ?").get(correlation)
+    );
     if (
       (workflowRunId &&
         (workflowRunId !== correlation || !workflow || workflow.status !== "running")) ||

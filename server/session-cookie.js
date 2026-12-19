@@ -1,3 +1,4 @@
+// @ts-check
 // Cookie de sessão e a flag `Secure` (Fase 0, item 0.6 — decisão D5).
 //
 // Modelo de exposição: HTTP deliberado na LAN/tailnet E HTTPS externo via túnel

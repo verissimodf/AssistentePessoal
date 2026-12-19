@@ -3,10 +3,14 @@
 ## Estado atual (18/12/2026)
 
 Release atual **1.16.0**, schema **47** (fontes: `package.json`, `server/package.json` e
-`server/migrations.js`). Em andamento: **Fase 0 — Confiança**, aprovada pelo operador em
-18/12/2026, com itens de sincronização da documentação canônica, trava anti-defasagem no CI,
-remoção do caminho direto do AgentMail, higiene de gerenciador de pacotes e de Actions, cookie
-de sessão `Secure`, ensaio automatizado de restauração e curadoria das skills vendorizadas.
+`server/migrations.js`). **Fase 0 — Confiança** completa no código (itens 0.1–0.8 e
+consolidação do claude-red mergeados em 18/12/2026; deploy e teste real do Gmail pendentes
+com o operador). Em andamento: **Fase 1 — Núcleo sustentável**, aprovada pelo operador em
+18/12/2026 com as recomendações F1–F7, executada em pacotes de aprovação única
+(A fundação segura → B monolitos backend → D observabilidade → C frontend → E RAG →
+H integrações → G MCP governado → F voz). Pacote A (itens 1.1 tipos incrementais
+JSDoc/checkJs + 1.10 testes de filas/contrato de rotas, duração de testes e inventário
+de skips) preparado para revisão.
 Nenhuma sugestão vira funcionalidade ativa sem validar necessidade, segurança, operação e
 recuperação.
 

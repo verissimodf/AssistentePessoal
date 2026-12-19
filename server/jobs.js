@@ -1,3 +1,4 @@
+// @ts-check
 // SQLite-backed queue for scheduled bot runs. Payloads are encrypted and owners are canonical
 // in the ownership table. A worker may retry only a job that never entered the agent loop.
 import { randomUUID } from "node:crypto";
@@ -19,6 +20,7 @@ const LEASE_MS = 90_000;
 const WORKER_ID = `${process.pid}:${randomUUID()}`;
 let draining = false;
 
+/** @param {{ id: string }} bot @param {string} reason @param {string} triggerType @param {string} occurrenceKey */
 export function enqueueScheduledBot(bot, reason, triggerType, occurrenceKey) {
   const ownerAdminId = ownerOf("bot", bot.id);
   if (!ownerAdminId) return null;
@@ -55,6 +57,7 @@ export function enqueueScheduledBot(bot, reason, triggerType, occurrenceKey) {
   return { ...row, inserted };
 }
 
+/** @param {string | null} [id] */
 function claimJob(id = null) {
   const at = now();
   const expires = new Date(Date.now() + LEASE_MS).toISOString();
@@ -84,6 +87,7 @@ function claimJob(id = null) {
   });
 }
 
+/** @param {import("./types.js").DurableJobRow} row @param {string} status @param {string | null} [runId] @param {string | null} [errorCode] */
 function finish(row, status, runId = null, errorCode = null) {
   const at = now();
   const claimStatus =
@@ -109,6 +113,7 @@ function finish(row, status, runId = null, errorCode = null) {
   });
 }
 
+/** @param {string | null} [id] @param {{ agentRunner?: unknown }} [opts] */
 export async function processScheduledJob(id = null, { agentRunner } = {}) {
   const row = claimJob(id);
   if (!row) return null;
@@ -176,7 +181,7 @@ export async function processScheduledJob(id = null, { agentRunner } = {}) {
     // If the agent loop began, the external effect may already have happened. Never retry blindly.
     const current = db.prepare("SELECT run_id FROM durable_jobs WHERE id=?").get(row.id);
     const status = current?.run_id ? "needs_reconciliation" : "failed";
-    finish(row, status, current?.run_id || null, "worker_error");
+    finish(row, status, current?.run_id ? String(current.run_id) : null, "worker_error");
     audit("bot_schedule.failed", {
       bot: row.bot_id,
       trigger_type: row.trigger_type,
@@ -224,7 +229,11 @@ export function recoverScheduledJobs() {
     ).run(at);
     return { safe: Number(safe.changes), uncertain: Number(uncertain.changes) };
   });
-  return { safe: db.prepare("SELECT COUNT(*) n FROM durable_jobs WHERE status='queued'").get().n };
+  return {
+    safe: /** @type {{ n: number }} */ (
+      db.prepare("SELECT COUNT(*) n FROM durable_jobs WHERE status='queued'").get()
+    ).n,
+  };
 }
 
 export function listScheduledJobs(adminId) {
