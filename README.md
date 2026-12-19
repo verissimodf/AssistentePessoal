@@ -260,10 +260,10 @@ O hub nativo fica em `JARVIS_GLOBAL_SKILLS_DIR` (`$HOME/.agent-skills`) com `cat
   `karpathy-engineering`) + 24 vendorizadas ativas de quatro fontes revisadas e fixadas por
   commit: `addyosmani/agent-skills` (7), `Jakeschincariol/youtube-agent-skill` (4),
   `Jakeschincariol/instagram-agent-skill` (2) e `Jakeschincariol/replica-skill` (11).
-- **Somente-referência (decisão D7):** 231 arquivos `SKILL.md` somente-referência (255 vendorizados no total)
+- **Somente-referência (decisão D7):** 82 arquivos `SKILL.md` somente-referência (106 vendorizados no total)
   ficam em `skills/vendor/` como referência para agentes especializados e **não** são
-  provisionados no hub — incluindo o pacote `claude-red` (76 skills únicas, duplicadas em
-  pastas de categoria) e skills avulsas sem proveniência verificada. Referência não é
+  provisionados no hub — incluindo o pacote `claude-red` (79 skills únicas, cópia única em
+  `claude-red/Skills/Skills/` após consolidação das duplicatas) e skills avulsas sem proveniência verificada. Referência não é
   ativação: ativar exige revisão registrada em
   [`skills/vendor/CATALOGO.json`](skills/vendor/CATALOGO.json), e a trava
   `scripts/check-skills-catalog.mjs` falha se provisionamento, proveniência ou contagens
