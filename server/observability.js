@@ -20,11 +20,23 @@ export const METRIC_LIMITS = Object.freeze({
   maxSeries: 512,
   bucketMs: 60_000,
   retentionBuckets: 1440, // 24 h
-  histogramBoundsMs: [10, 50, 100, 250, 500, 1000, 2500, 5000, 10000],
+  // Tetos acima de 10 s: etapas de voz (cold-start de TTS ~40 s) precisam de p95 útil.
+  histogramBoundsMs: [10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000],
 });
 
 const ROUTE_NAME_RE = /^[A-Z]{3,7} \/api\/[a-zA-Z0-9\-_/:]+$/;
 const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
+/** Etapas de voz medidas (Fase 1, item 1.7): allowlist fechada, sem conteúdo. */
+export const VOICE_STAGES = Object.freeze([
+  "stt_validate",
+  "stt_service",
+  "stt_total",
+  "generation",
+  "tts_queue",
+  "tts_synth",
+  "tts_total",
+  "turn_first_audio",
+]);
 const PROVIDER_ID_RE = /^[a-z][a-z0-9_-]{0,31}$/;
 const SENSITIVE_KEY_RE = /key|token|password|secret|cookie|authorization|credential|body|content|prompt|email|address/i;
 
@@ -62,7 +74,7 @@ export function createMetrics({ now = () => Date.now(), maxSeries = METRIC_LIMIT
   }
 
   /**
-   * @param {string} kind "route" | "tool"
+   * @param {string} kind "route" | "tool" | "voice"
    * @param {string} name padrão de rota (com método) ou nome da ferramenta
    * @param {{ durationMs: number, error?: boolean, unknown?: boolean }} sample
    */
@@ -70,7 +82,8 @@ export function createMetrics({ now = () => Date.now(), maxSeries = METRIC_LIMIT
     try {
       const valid =
         (kind === "route" && ROUTE_NAME_RE.test(name)) ||
-        (kind === "tool" && TOOL_NAME_RE.test(name));
+        (kind === "tool" && TOOL_NAME_RE.test(name)) ||
+        (kind === "voice" && VOICE_STAGES.includes(name));
       if (!valid || !Number.isFinite(durationMs) || durationMs < 0) {
         droppedInvalid += 1;
         return;
@@ -147,9 +160,11 @@ export function createMetrics({ now = () => Date.now(), maxSeries = METRIC_LIMIT
     const routes = [];
     /** @type {Array<Record<string, unknown>>} */
     const tools = [];
+    const voice = [];
     const totals = {
       routes: { count: 0, errors: 0, unknown: 0 },
       tools: { count: 0, errors: 0, unknown: 0 },
+      voice: { count: 0, errors: 0, unknown: 0 },
     };
     for (const s of series.values()) {
       prune(s, current);
@@ -170,6 +185,11 @@ export function createMetrics({ now = () => Date.now(), maxSeries = METRIC_LIMIT
         totals.routes.count += agg.count;
         totals.routes.errors += agg.errors;
         totals.routes.unknown += agg.unknown;
+      } else if (s.kind === "voice") {
+        voice.push(row);
+        totals.voice.count += agg.count;
+        totals.voice.errors += agg.errors;
+        totals.voice.unknown += agg.unknown;
       } else {
         tools.push(row);
         totals.tools.count += agg.count;
@@ -196,7 +216,15 @@ export function createMetrics({ now = () => Date.now(), maxSeries = METRIC_LIMIT
             ? Number((totals.tools.errors / totals.tools.count).toFixed(4))
             : 0,
         },
+        voice: {
+          ...totals.voice,
+          errorRate: totals.voice.count
+            ? Number((totals.voice.errors / totals.voice.count).toFixed(4))
+            : 0,
+        },
       },
+      // Ordem canônica das etapas (não por p95): leitura do funil de voz.
+      voiceStages: VOICE_STAGES.map((name) => voice.find((r) => r.name === name)).filter(Boolean),
       slowestRoutes: [...routes].sort(byP95).slice(0, 10),
       errorRoutes: routes.filter((r) => Number(r.errors) > 0).sort(byErrors).slice(0, 10),
       slowestTools: [...tools].sort(byP95).slice(0, 10),
@@ -232,6 +260,20 @@ export function recordToolMetric({ name, outcome, durationMs }) {
     error: outcome === "error" || outcome === "denied",
     unknown: outcome === "unknown",
   });
+}
+
+/**
+ * Amostra de etapa de voz (item 1.7): só nome da etapa (allowlist), duração e
+ * erro. Nunca transcrição, áudio, texto ou ID de turno/usuário. Fail-open.
+ * @param {string} stage
+ * @param {{ durationMs?: number, error?: boolean }} [sample]
+ */
+export function recordVoiceMetric(stage, { durationMs, error = false } = {}) {
+  try {
+    metrics.record("voice", stage, { durationMs: durationMs ?? Number.NaN, error });
+  } catch {
+    // Fail-open: medir nunca quebra a voz.
+  }
 }
 
 /** ID de correlação curto para amarrar log estruturado de uma requisição/ferramenta. */

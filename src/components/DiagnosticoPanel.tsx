@@ -49,6 +49,7 @@ const TX: Record<Lang, Record<string, string>> = {
     obs_erro_rotas: "Rotas com erro",
     obs_lentas_tools: "Ferramentas mais lentas (p95)",
     obs_erro_tools: "Ferramentas com erro/unknown",
+    obs_voz: "Voz por etapa (STT · geração · TTS · 1º áudio)",
     obs_sem_dados: "Sem amostras na janela.",
     obs_banco: "Banco",
     obs_filas: "Filas",
@@ -87,6 +88,7 @@ const TX: Record<Lang, Record<string, string>> = {
     obs_erro_rotas: "Routes with errors",
     obs_lentas_tools: "Slowest tools (p95)",
     obs_erro_tools: "Tools with errors/unknown",
+    obs_voz: "Voice by stage (STT · generation · TTS · first audio)",
     obs_sem_dados: "No samples in window.",
     obs_banco: "Database",
     obs_filas: "Queues",
@@ -125,6 +127,7 @@ const TX: Record<Lang, Record<string, string>> = {
     obs_erro_rotas: "Rutas con error",
     obs_lentas_tools: "Herramientas más lentas (p95)",
     obs_erro_tools: "Herramientas con error/unknown",
+    obs_voz: "Voz por etapa (STT · generación · TTS · 1er audio)",
     obs_sem_dados: "Sin muestras en la ventana.",
     obs_banco: "Base",
     obs_filas: "Colas",
@@ -317,6 +320,9 @@ function Observabilidade({
         <section className="space-y-3 rounded-lg border border-border bg-card p-4">
           <MetricTable titulo={x("obs_lentas_tools")} rows={metrics.slowestTools} x={x} />
           <MetricTable titulo={x("obs_erro_tools")} rows={metrics.errorTools} x={x} />
+        </section>
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4">
+          <MetricTable titulo={x("obs_voz")} rows={metrics.voiceStages ?? []} x={x} />
         </section>
       </div>
     </section>

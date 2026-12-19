@@ -10,6 +10,7 @@ import { writeFileSync } from "node:fs";
 import { join, extname } from "node:path";
 import { DATA_DIR, uid } from "./db.js";
 import { getSettings } from "./settings.js";
+import { noteVoiceStage } from "./voice-latency.js";
 
 const ALLOWED = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"];
 
@@ -73,10 +74,12 @@ async function withSlot(fn) {
   const prev = chain;
   let release;
   chain = new Promise((r) => (release = r));
+  const queuedAt = performance.now();
   try {
     await prev;
   } finally {
     waiting -= 1;
+    noteVoiceStage(null, "tts_queue", performance.now() - queuedAt);
   }
   inflight += 1;
   try {
@@ -244,7 +247,20 @@ export function formatForSpeech(markdown, { maxChars = MAX_SPEECH_CHARS } = {}) 
   return truncateForSpeech(out, maxChars);
 }
 
-export async function tts(text, lang, adminId, { signal: clientSignal } = {}) {
+export async function tts(text, lang, adminId, opts = {}) {
+  const started = performance.now();
+  try {
+    const out = await ttsInner(text, lang, adminId, opts);
+    out.latency_ms = Math.round(performance.now() - started);
+    noteVoiceStage(null, "tts_total", performance.now() - started);
+    return out;
+  } catch (error) {
+    noteVoiceStage(null, "tts_total", performance.now() - started, { error: true });
+    throw error;
+  }
+}
+
+async function ttsInner(text, lang, adminId, { signal: clientSignal } = {}) {
   const spokenText =
     formatForSpeech(text) ||
     String(text ?? "")
@@ -259,16 +275,24 @@ export async function tts(text, lang, adminId, { signal: clientSignal } = {}) {
       v.clonedEngine === "elevenlabs" && v.clonedVoiceId
         ? v.clonedVoiceId
         : v.elevenVoiceId || "JBFqnCBsd6RMkjVDRZzb";
-    const r = await fetch(
-      `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
-      {
-        method: "POST",
-        headers: { "xi-api-key": key, "content-type": "application/json" },
-        body: JSON.stringify({ text: spokenText, model_id: "eleven_multilingual_v2" }),
-      },
-    );
-    if (!r.ok) throw new Error(`ElevenLabs ${r.status}: ${await r.text()}`);
-    return { type: "audio/mpeg", data: Buffer.from(await r.arrayBuffer()) };
+    const synthAt = performance.now();
+    try {
+      const r = await fetch(
+        `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
+        {
+          method: "POST",
+          headers: { "xi-api-key": key, "content-type": "application/json" },
+          body: JSON.stringify({ text: spokenText, model_id: "eleven_multilingual_v2" }),
+        },
+      );
+      if (!r.ok) throw new Error(`ElevenLabs ${r.status}: ${await r.text()}`);
+      const data = Buffer.from(await r.arrayBuffer());
+      noteVoiceStage(null, "tts_synth", performance.now() - synthAt);
+      return { type: "audio/mpeg", data };
+    } catch (error) {
+      noteVoiceStage(null, "tts_synth", performance.now() - synthAt, { error: true });
+      throw error;
+    }
   }
   // local engines
   const url = v.localVoiceUrl || "http://127.0.0.1:7778";
@@ -280,6 +304,7 @@ export async function tts(text, lang, adminId, { signal: clientSignal } = {}) {
     const signal = clientSignal
       ? AbortSignal.any([clientSignal, timeoutCtl.signal])
       : timeoutCtl.signal;
+    const synthAt = performance.now();
     try {
       const r = await fetchImpl(`${url}/tts`, {
         method: "POST",
@@ -300,8 +325,10 @@ export async function tts(text, lang, adminId, { signal: clientSignal } = {}) {
       }
       const data = Buffer.from(await r.arrayBuffer());
       warm = true; // só depois de UMA síntese bem-sucedida o serviço é considerado morno
+      noteVoiceStage(null, "tts_synth", performance.now() - synthAt);
       return { type: "audio/wav", data };
     } catch (err) {
+      noteVoiceStage(null, "tts_synth", performance.now() - synthAt, { error: true });
       if (err instanceof VoiceError) throw err;
       if (clientSignal?.aborted) {
         throw new VoiceError("voice_cancelled", "Síntese cancelada pelo cliente.", {

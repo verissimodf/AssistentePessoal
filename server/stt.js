@@ -3,6 +3,8 @@
 // Fase 9 (consolidação): classe de erro PRÓPRIA (antes usava MailError de mail.js —
 // contrato mentiroso que acoplava STT a e-mail). Mesmos códigos estáveis; o choke point
 // de erros do index.js aceita {status, code} via duck-typing.
+import { measureVoiceStage, noteVoiceStage } from "./voice-latency.js";
+
 export class SttError extends Error {
   constructor(status, code) {
     super(code);
@@ -61,7 +63,20 @@ function checkRate(adminId, at = Date.now()) {
   requests.set(adminId, recent);
 }
 
-export async function transcribeAudio(
+export async function transcribeAudio(adminId, file, opts = {}) {
+  const started = performance.now();
+  try {
+    const out = await transcribeInner(adminId, file, opts);
+    out.latency_ms = Math.round(performance.now() - started);
+    noteVoiceStage(null, "stt_total", performance.now() - started);
+    return out;
+  } catch (error) {
+    noteVoiceStage(null, "stt_total", performance.now() - started, { error: true });
+    throw error;
+  }
+}
+
+async function transcribeInner(
   adminId,
   file,
   {
@@ -73,7 +88,7 @@ export async function transcribeAudio(
   } = {},
 ) {
   if (!adminId) throw new SttError(403, "admin_session_required");
-  const { type, bytes } = await validAudio(file);
+  const { type, bytes } = await measureVoiceStage("stt_validate", () => validAudio(file));
   checkRate(adminId);
   if (active) throw new SttError(429, "stt_busy");
   active = true;
@@ -89,13 +104,15 @@ export async function transcribeAudio(
     const lang = ["pt", "en", "es", "auto"].includes(language) ? language : "pt";
     body.append("language", lang);
     body.append("duration", "20000");
-    const response = await fetchFn(`${serviceUrl}/inference`, {
-      method: "POST",
-      body,
-      signal: AbortSignal.timeout(timeoutMs),
+    const result = await measureVoiceStage("stt_service", async () => {
+      const response = await fetchFn(`${serviceUrl}/inference`, {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) throw new SttError(503, "stt_unavailable");
+      return response.json().catch(() => null);
     });
-    if (!response.ok) throw new SttError(503, "stt_unavailable");
-    const result = await response.json().catch(() => null);
     const text = String(result?.text || "")
       .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
       .trim()

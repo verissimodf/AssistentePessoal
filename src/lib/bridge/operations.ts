@@ -103,7 +103,9 @@ export type MetricsSnapshot = {
   totals: {
     routes: { count: number; errors: number; unknown: number; errorRate: number };
     tools: { count: number; errors: number; unknown: number; errorRate: number };
+    voice: { count: number; errors: number; unknown: number; errorRate: number };
   };
+  voiceStages: MetricRow[];
   slowestRoutes: MetricRow[];
   errorRoutes: MetricRow[];
   slowestTools: MetricRow[];
