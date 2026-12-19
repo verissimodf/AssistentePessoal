@@ -2,7 +2,7 @@
 
 [![Version](https://img.shields.io/badge/version-1.16.0-blue.svg?style=flat-square)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
-[![Test Suite](https://img.shields.io/badge/tests-1324%20backend%20%2B%20228%20frontend-success.svg?style=flat-square)](tests/)
+[![Test Suite](https://img.shields.io/badge/tests-1335%20backend%20%2B%20228%20frontend-success.svg?style=flat-square)](tests/)
 [![Schema](https://img.shields.io/badge/schema-47-informational.svg?style=flat-square)](server/migrations.js)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-blueviolet.svg?style=flat-square)](#-segurança-e-privacidade)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
@@ -296,7 +296,6 @@ Estado verificado em 2026-10-26 (sem alterar configuração):
 | Headroom           | **OPERATIONAL**           | `/models` 200, 9 modelos; chat sintético 200 (~6,4 s)                                                  |
 | OmniRoute          | **OPERATIONAL**           | `/models` 200, 268 modelos; chat real 200 (`auto/best-coding` → `Beam-1.0-501B-A23B`, resposta `PONG`) |
 | Hermes             | **PASS-WITH-CONDITIONS**  | `/models` 200, 1 modelo; chat depende do gateway/sessão                                                |
-| OpenClaw           | **BLOCKED-CONFIGURATION** | `/healthz` 200, `/models` 200; `/v1/chat/completions` 404 (endpoint desabilitado no gateway)           |
 | OpenAI / Anthropic | **BLOCKED-CONFIGURATION** | exigem chave configurada; sem teste real                                                               |
 
 ---
@@ -314,9 +313,10 @@ Estado verificado em 2026-10-26 (sem alterar configuração):
   e-mail só pelas ferramentas integradas do servidor (ownership, aprovação D9 e auditoria) e
   pelo arquivo local do Gmail; `.mcp.json`/`opencode.json` locais são ignorados pelo git e
   devem ser apagados se existirem.
-- **Telegram:** conta habilitada com token/chat configurados, mas `getMe` retornou HTTP 404 na
-  auditoria (token inválido ou revogado). Nenhuma mensagem foi enviada. Reconfigure o token no
-  painel antes de usar.
+- **Telegram:** long-polling por administrador com chat pareado; token nas settings cifradas
+  do painel (nunca no `.env`). Token inválido/revogado agora aparece como estado de erro com
+  backoff, sem loop silencioso. Ver [`docs/INTEGRACOES.md`](docs/INTEGRACOES.md) para o estado
+  verdadeiro das integrações e o roteiro de teste real.
 
 ---
 

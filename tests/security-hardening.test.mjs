@@ -186,7 +186,7 @@ test("aprovação sem ação e sem owner não é resolvível (404)", async () =>
 // ---------------------------------------------------------------- send_message: conteúdo
 test("send_message: mudar o TEXTO após o pedido invalida a aprovação", async () => {
   updateSettings(
-    { comms: { telegram: { enabled: true, botToken: "t", chatId: "555" } } },
+    { comms: { telegram: { enabled: true, botToken: "123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", chatId: "555" } } },
     { adminId: admin.id, allowGlobal: false },
   );
   const calls = [];

@@ -118,7 +118,6 @@ JARVIS_TRUSTED_PROVIDER_IPS='{"http://ollama-llm:11434/v1":["172.20.0.5"]}'
 | ------------------------------ | -------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
 | Claude Code / Codex / OpenCode | CLI            | comando com `{prompt}`                                            | depende do CLI instalado/logado                                      |
 | Hermes                         | CLI/HTTP       | gateway local                                                     | `/models` 200; chat depende de sessão/gateway                        |
-| OpenClaw                       | HTTP           | `http://openclaw:18789/v1`                                        | **BLOCKED-CONFIGURATION** — `/healthz`/`/models` 200, chat 404       |
 | Odysseus                       | HTTP           | `http://odysseus:8000/v1`                                         | não exposto como ferramenta de agente                                |
 | OpenHands Agent Canvas         | HTTP local     | `http://openhands:8000` (Docker) / `http://127.0.0.1:8085` (host) | chave de sessão no `.env`; execução segue aprovação humana           |
 | Context7                       | MCP            | `http://127.0.0.1:8000/mcp`                                       | ferramenta `context7_docs`                                           |
@@ -136,16 +135,6 @@ no `PATH` padrão do serviço. Antes de rodar o servidor no host com REA real, i
 ou crie um symlink em um diretório já presente. Sem isso, `spawn("rea", ...)` falha com
 `ENOENT`. O container em execução foi verificado em `/usr/local/bin/rea` com `rea --version`
 = 6.5.0.
-
-### OpenClaw
-
-- O adaptador HTTP (`server/http-integration.js`) já aplica allowlist de integração, Bearer do
-  settings, timeout de 30 s, limite de prompt/resposta e auditoria sem conteúdo.
-- O gateway atual tem `gateway.http.endpoints = null`; `/v1/chat/completions` responde **404**.
-  `gateway.trustedProxies` está restrito a loopback e `auth.mode = token`.
-- Para habilitar: configurar o endpoint de chat no gateway, validar o token e executar um teste
-  autorizado com mensagem sintética. Até lá, a integração deve permanecer **desabilitada para
-  agentes**; não há execução de ferramentas pelo agente remoto.
 
 ### OmniRoute e Headroom
 
@@ -179,7 +168,7 @@ ou crie um symlink em um diretório já presente. Sem isso, `spawn("rea", ...)` 
 
 | Canal              | Configuração                   | Estado 2026-10-26                                                                       |
 | ------------------ | ------------------------------ | --------------------------------------------------------------------------------------- |
-| Telegram           | `botToken` + `chatId`          | token/chat presentes; `getMe` **404** (token inválido/revogado) — BLOCKED-CONFIGURATION |
+| Telegram           | `botToken` + `chatId` (painel) | long-polling com backoff e estado visível; teste real no host pendente — ver `docs/INTEGRACOES.md` |
 | WhatsApp Cloud API | `token`, `phoneNumberId`, `to` | não testado                                                                             |
 | Signal             | `number`, `to` (signal-cli)    | desabilitado                                                                            |
 | Gmail              | `user` + `appPassword`         | conta habilitada; login IMAP real **authenticationFailed**                              |
@@ -191,8 +180,8 @@ ou crie um symlink em um diretório já presente. Sem isso, `spawn("rea", ...)` 
   foi enviada nesta auditoria.
 - Para e-mail real via IMAP: corrigir a senha de app/permissão, definir
   `JARVIS_MAIL_TRANSPORT=imap`, testar leitura e só depois habilitar envio com aprovação humana.
-- Para Telegram: gerar novo token no @BotFather, atualizar no painel e validar `getMe`; não envie
-  mensagens a terceiros sem autorização.
+- Para Telegram: token só no painel (settings cifradas), nunca no `.env` nem no chat; roteiro
+  de teste real em `docs/INTEGRACOES.md`.
 
 ## AgentMail (integração server-side)
 

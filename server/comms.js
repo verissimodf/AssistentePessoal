@@ -3,6 +3,13 @@ import { createHash } from "node:crypto";
 import { getSettings } from "./settings.js";
 import { safeFetch } from "./urlpolicy.js";
 import { audit } from "./db.js";
+import {
+  telegramConfigProblem,
+  sendTelegramMessage,
+  pollTelegramOnce,
+  newTelegramPollState,
+  recordTelegramStatus,
+} from "./telegram.js";
 
 const HOSTS = {
   gmail: { imap: "imap.gmail.com", smtp: "smtp.gmail.com" },
@@ -26,6 +33,10 @@ export function describeSend(adminId, channel, text) {
   }
   const c = getSettings(adminId).comms?.[channel];
   if (!c?.enabled) return { ok: false, reason: `Canal ${channel} não habilitado.` };
+  if (channel === "telegram") {
+    const problem = telegramConfigProblem(c);
+    if (problem) return { ok: false, reason: problem };
+  }
   const destination = channel === "telegram" ? c.chatId : channel === "whatsapp" ? c.to : null;
   if (destination === null || destination === undefined || String(destination) === "") {
     return { ok: false, reason: `Canal ${channel} sem destinatário configurado.` };
@@ -63,20 +74,7 @@ export async function sendMessage(adminId, channel, text, expect) {
   const c = getSettings(adminId).comms[channel];
   audit("send_message", { admin: adminId, channel });
   if (channel === "telegram") {
-    const r = await fetch(`https://api.telegram.org/bot${c.botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: c.chatId, text }),
-    });
-    const raw = await r.text();
-    if (!r.ok) return { output: `Telegram ${r.status}: ${raw.slice(0, 500)}` };
-    let body = null;
-    try {
-      body = JSON.parse(raw);
-    } catch {
-      /* corpo malformado → sem comprovação */
-    }
-    return { output: "Enviado no Telegram.", verify: providerAccepted(body?.result?.message_id) };
+    return sendTelegramMessage(c, text);
   }
   if (channel === "whatsapp") {
     const r = await fetch(`https://graph.facebook.com/v21.0/${c.phoneNumberId}/messages`, {
@@ -187,28 +185,61 @@ export async function readCalendar(adminId, days = 7) {
  * Telegram long-poll, one loop per admin whose PERSONAL settings enable Telegram (P2).
  * The owner comes only from whose configuration holds the bot token; the message content and
  * sender are never trusted for identity. Only the configured chatId is accepted.
+ * Backoff por administrador (token inválido não vira loop quente), offset só avança
+ * após o handler concluir e o estado fica visível via getTelegramStatus (sem segredo).
+ * Devolve uma função para parar os loops (testes/shutdown).
  */
-export function startTelegramPolling(onMessage, listAdmins) {
-  const offsets = new Map();
-  const tick = async () => {
+export function startTelegramPolling(onMessage, listAdmins, deps = {}) {
+  const getCfg = deps.getConfig ?? ((adminId) => getSettings(adminId).comms?.telegram);
+  const states = new Map();
+  const timers = new Set();
+  let stopped = false;
+  const schedule = (adminId, delayMs) => {
+    if (stopped) return;
+    const t = setTimeout(() => {
+      timers.delete(t);
+      void run(adminId);
+    }, delayMs);
+    t.unref?.();
+    timers.add(t);
+  };
+  const run = async (adminId) => {
+    if (stopped) return;
+    const cfg = getCfg(adminId);
+    if (!cfg?.enabled) {
+      recordTelegramStatus(adminId, { state: "disabled" });
+      schedule(adminId, 30_000);
+      return;
+    }
+    if (!states.has(adminId)) states.set(adminId, newTelegramPollState());
+    const state = states.get(adminId);
+    const r = await pollTelegramOnce(cfg, state, (text) => onMessage(adminId, "telegram", text), deps);
+    recordTelegramStatus(adminId, {
+      state: r.problem ? "misconfigured" : r.error ? "error" : "polling",
+      lastError: state.lastError,
+      lastOkAt: state.lastOkAt,
+      failures: state.failures,
+    });
+    schedule(adminId, r.delayMs);
+  };
+  const known = new Set();
+  const discover = () => {
     for (const adminId of listAdmins()) {
-      const c = getSettings(adminId).comms?.telegram;
-      if (!c?.enabled || !c.botToken) continue;
-      try {
-        const r = await fetch(
-          `https://api.telegram.org/bot${c.botToken}/getUpdates?timeout=5&offset=${offsets.get(adminId) || 0}`,
-        );
-        const j = await r.json();
-        for (const u of j.result || []) {
-          offsets.set(adminId, u.update_id + 1);
-          if (u.message?.text && String(u.message.chat.id) === String(c.chatId))
-            await onMessage(adminId, "telegram", u.message.text);
-        }
-      } catch {
-        /* network hiccup */
+      if (!known.has(adminId)) {
+        known.add(adminId);
+        void run(adminId);
       }
     }
-    setTimeout(tick, 3000);
+    if (!stopped) {
+      const t = setTimeout(discover, 30_000);
+      t.unref?.();
+      timers.add(t);
+    }
   };
-  tick();
+  discover();
+  return () => {
+    stopped = true;
+    for (const t of timers) clearTimeout(t);
+    timers.clear();
+  };
 }
