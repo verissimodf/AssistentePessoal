@@ -150,7 +150,14 @@ import {
   TUTORIAL_MAX_UPLOAD_BYTES,
   recoverTutorialJobs,
 } from "./tutorials.js";
-import { remember, recall, updateMemory, resolveApproval, cancelApproval } from "./tools.js";
+import {
+  remember,
+  recall,
+  updateMemory,
+  resolveApproval,
+  cancelApproval,
+  queueApproval,
+} from "./tools.js";
 import {
   listStudioJobs,
   getStudioJob,
@@ -3847,6 +3854,76 @@ route(
   mailArchiveRoute(({ params, principal }) =>
     getMailArchive().readMessage(principal.adminId, params.id, params.messageId),
   ),
+);
+
+// PR-M2: envio aprovado + organização. Preparar envio (sessão humana ou agente)
+// nunca envia: enfileira aprovação D9 com fingerprint; a resolução executa.
+// Organização direta do painel é imediata até o limiar do núcleo; lote grande e
+// lixeira em lote enfileiram aprovação. Estados sent/failed/unknown são listáveis.
+route(
+  "POST",
+  "/api/mail-archive/accounts/:id/send/prepare",
+  "session",
+  mailArchiveRoute(({ params, body, principal }) => {
+    const outgoing = getMailArchive().prepareSend(principal.adminId, params.id, body || {});
+    const summary =
+      `Enviar e-mail Gmail para ${outgoing.to.join(", ")}: ${outgoing.subject}`.slice(0, 500);
+    const approvalId = queueApproval(
+      {
+        command: summary,
+        action: { kind: "gmail_send", outgoingId: outgoing.id, fingerprint: outgoing.fingerprint },
+      },
+      principal.adminId,
+    );
+    return { outgoing, approvalId, state: "pending_approval" };
+  }),
+);
+route(
+  "GET",
+  "/api/mail-archive/accounts/:id/outgoing",
+  "comms:read",
+  mailArchiveRoute(({ params, principal }) =>
+    getMailArchive().listOutgoing(principal.adminId, params.id),
+  ),
+);
+route(
+  "POST",
+  "/api/mail-archive/outgoing/:id/remote-draft",
+  "session",
+  mailArchiveRoute(({ params, principal }) =>
+    getMailArchive().saveRemoteDraft(principal.adminId, params.id),
+  ),
+);
+route(
+  "POST",
+  "/api/mail-archive/outgoing/:id/reconcile",
+  "session",
+  mailArchiveRoute(({ params, principal }) =>
+    getMailArchive().reconcileSend(principal.adminId, params.id),
+  ),
+);
+route(
+  "POST",
+  "/api/mail-archive/accounts/:id/organize",
+  "session",
+  mailArchiveRoute(async ({ params, body, principal }) => {
+    const request = getMailArchive().prepareOrganize(principal.adminId, params.id, body || {});
+    if (!request.requiresApproval)
+      return getMailArchive().executeOrganize(principal.adminId, request.id, request.fingerprint);
+    const summary =
+      `Organizar Gmail: ${request.action} em ${request.count} mensagem(ns)${request.target ? ` → ${request.target}` : ""}`.slice(
+        0,
+        500,
+      );
+    const approvalId = queueApproval(
+      {
+        command: summary,
+        action: { kind: "gmail_organize", requestId: request.id, fingerprint: request.fingerprint },
+      },
+      principal.adminId,
+    );
+    return { ...request, approvalId, state: "pending_approval" };
+  }),
 );
 // Drafts for human approval (D9): created by an agent/bot tool, reviewed and confirmed by a human.
 // The body lives only in process memory (mail-drafts.js) — never persisted, never audited.

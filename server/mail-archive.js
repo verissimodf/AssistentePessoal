@@ -1,4 +1,4 @@
-// PR-M1 (e-mail) — arquivo local completo do Gmail, SOMENTE LEITURA.
+// PR-M1 (e-mail) — arquivo local completo do Gmail, arquivo + envio aprovado + organização (M2).
 //
 // Escopo do M1 (decisões E1–E8): conectar Gmail por IMAP/SMTP com senha de app (sem Google
 // Cloud/OAuth), sincronizar o arquivo local completo de forma retomável, buscar localmente e
@@ -409,8 +409,23 @@ export function createMailArchive({
       .prepare("SELECT * FROM mail_messages WHERE account_id = ? AND dedup_key = ?")
       .get(account.id, dedupKey);
 
-    let messageId = existing?.id;
-    if (!existing) {
+    // Reconciliação do envio local (M2): cópia em Sent sincronizada funde com o
+    // registro local pelo Message-ID, adotando o dedup_key do Gmail sem duplicar.
+    let merged = existing;
+    const rfcId = msg.envelope?.messageId || null;
+    if (!merged && rfcId) {
+      merged = db
+        .prepare("SELECT * FROM mail_messages WHERE account_id = ? AND rfc_message_id = ?")
+        .get(account.id, rfcId);
+      if (merged)
+        db.prepare("UPDATE mail_messages SET dedup_key = ?, updated_at = ? WHERE id = ?").run(
+          dedupKey,
+          ts,
+          merged.id,
+        );
+    }
+    let messageId = merged?.id;
+    if (!merged) {
       messageId = randomUUID();
       const quarantined = raw.length > account.max_message_bytes;
       const parsed = quarantined
@@ -508,7 +523,7 @@ export function createMailArchive({
         db.exec("ROLLBACK");
         throw error;
       }
-    } else if (existing.remote_deleted_at) {
+    } else if (merged.remote_deleted_at) {
       // Reapareceu remotamente (ex.: saiu da lixeira): o acervo volta a ser ativo.
       db.prepare(
         "UPDATE mail_messages SET remote_deleted_at = NULL, updated_at = ? WHERE id = ?",
@@ -540,7 +555,7 @@ export function createMailArchive({
       folder.special_use === "trash" ? 1 : 0,
       ts,
     );
-    return { created: !existing, bytes: raw.length, messageId };
+    return { created: !merged, bytes: raw.length, messageId };
   }
 
   // ---------- orçamento diário ----------
@@ -985,6 +1000,619 @@ export function createMailArchive({
     ].join("\n");
   }
 
+
+  // ---------- PR-M2: envio aprovado, rascunhos remotos e organização ----------
+  // Nada aqui envia sem aprovação humana: prepareSend só persiste a intenção com
+  // fingerprint; executeSend revalida tudo e consome uma única vez. Organização por
+  // agente também passa por aprovação (ferramenta D9); no painel, ação direta do
+  // usuário é imediata até o limiar, lote grande/lixeira em lote pedem aprovação.
+  const SEND_LIMITS = { maxRecipients: 100, maxBytes: 25 * 1024 * 1024, maxSubject: 200 };
+  const ADDRESS_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  const cleanAddresses = (value) => {
+    const list = Array.isArray(value) ? value : String(value || "").split(/[,;]/);
+    const out = list.map((a) => String(a).trim().toLowerCase()).filter(Boolean);
+    for (const a of out)
+      if (a.length > 320 || !ADDRESS_RE.test(a))
+        throw new MailArchiveError(400, "invalid_recipient");
+    return [...new Set(out)];
+  };
+  const sendFingerprint = (o) =>
+    sha256(
+      Buffer.from(
+        JSON.stringify([
+          o.account_id ?? o.accountId,
+          o.to,
+          o.cc,
+          o.bcc,
+          o.subject,
+          o.bodyText,
+          o.bodyHtml || "",
+          (o.attachments || []).map((a) => [a.filename, a.mimeType, a.sizeBytes, a.sha256]),
+          o.inReplyTo || null,
+          o.references || null,
+          o.remoteDraftUid ?? null,
+          o.messageId,
+        ]),
+        "utf8",
+      ),
+    );
+  const outgoingRow = (adminId, id) =>
+    db.prepare("SELECT * FROM mail_outgoing WHERE id = ? AND owner_admin_id = ?").get(id, adminId) ||
+    null;
+  const publicOutgoing = (row) => ({
+    id: row.id,
+    accountId: row.account_id,
+    state: row.state,
+    fingerprint: row.fingerprint,
+    messageId: row.message_id,
+    to: JSON.parse(row.to_json),
+    cc: JSON.parse(row.cc_json),
+    bcc: JSON.parse(row.bcc_json),
+    subject: row.subject,
+    bodyText: row.body_text,
+    attachments: JSON.parse(row.attachments_json).map(({ filename, mimeType, sizeBytes }) => ({
+      filename,
+      mimeType,
+      sizeBytes,
+    })),
+    inReplyTo: row.in_reply_to,
+    remoteDraftUid: row.remote_draft_uid,
+    errorCode: row.error_code,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    sentAt: row.sent_at,
+  });
+
+  function prepareSend(adminId, accountId, input = {}) {
+    const account = mustAccount(adminId, accountId);
+    if (!account.enabled || !account.credential_enc)
+      throw new MailArchiveError(409, "reconnect_required");
+    const to = cleanAddresses(input.to);
+    const cc = cleanAddresses(input.cc);
+    const bcc = cleanAddresses(input.bcc);
+    if (!to.length) throw new MailArchiveError(400, "invalid_recipient");
+    if (to.length + cc.length + bcc.length > SEND_LIMITS.maxRecipients)
+      throw new MailArchiveError(413, "too_many_recipients");
+    const subject = String(input.subject || "")
+      .replace(/[\r\n]+/g, " ")
+      .trim()
+      .slice(0, SEND_LIMITS.maxSubject);
+    const bodyText = String(input.body ?? input.bodyText ?? "");
+    if (!bodyText.trim()) throw new MailArchiveError(400, "invalid_body");
+    const attachments = (input.attachments || []).map((a) => {
+      const content = Buffer.isBuffer(a.content)
+        ? a.content
+        : Buffer.from(String(a.contentBase64 || ""), "base64");
+      if (!content.length) throw new MailArchiveError(400, "invalid_attachment");
+      return {
+        filename: String(a.filename || "anexo").replace(/[\r\n"]/g, "_").slice(0, 255),
+        mimeType: String(a.mimeType || "application/octet-stream").slice(0, 120),
+        sizeBytes: content.length,
+        sha256: storeObject(account, content),
+      };
+    });
+    // Limite do Gmail validado ANTES da aprovação (base64 infla ~37%).
+    const estimated =
+      Buffer.byteLength(bodyText) +
+      attachments.reduce((sum, a) => sum + Math.ceil(a.sizeBytes * 1.37), 0);
+    if (estimated > SEND_LIMITS.maxBytes) throw new MailArchiveError(413, "message_too_large");
+    const messageId = `<${randomUUID()}@${account.address.split("@")[1] || "localhost"}>`;
+    const draft = {
+      accountId: account.id,
+      to,
+      cc,
+      bcc,
+      subject,
+      bodyText,
+      bodyHtml: String(input.bodyHtml || ""),
+      attachments,
+      inReplyTo: input.inReplyTo ? String(input.inReplyTo).slice(0, 500) : null,
+      references: input.references ? String(input.references).slice(0, 2000) : null,
+      remoteDraftUid: input.remoteDraftUid ?? null,
+      messageId,
+    };
+    const id = randomUUID();
+    const ts = now();
+    const expiresAt = new Date(Date.parse(ts) + 24 * 3600 * 1000).toISOString();
+    db.prepare(
+      `INSERT INTO mail_outgoing
+         (id, account_id, owner_admin_id, state, fingerprint, message_id, to_json, cc_json,
+          bcc_json, subject, body_text, body_html, in_reply_to, references_header,
+          remote_draft_uid, attachments_json, created_at, updated_at, expires_at)
+       VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      account.id,
+      adminId,
+      sendFingerprint(draft),
+      messageId,
+      JSON.stringify(to),
+      JSON.stringify(cc),
+      JSON.stringify(bcc),
+      subject,
+      bodyText,
+      draft.bodyHtml,
+      draft.inReplyTo,
+      draft.references,
+      draft.remoteDraftUid,
+      JSON.stringify(attachments),
+      ts,
+      ts,
+      expiresAt,
+    );
+    audit("mail_archive.send_prepared", { account: account.id, adminId, count: to.length });
+    return publicOutgoing(outgoingRow(adminId, id));
+  }
+
+  const listOutgoing = (adminId, accountId) => {
+    const account = mustAccount(adminId, accountId);
+    return db
+      .prepare(
+        "SELECT * FROM mail_outgoing WHERE account_id = ? AND owner_admin_id = ? ORDER BY created_at DESC LIMIT 50",
+      )
+      .all(account.id, adminId)
+      .map(publicOutgoing);
+  };
+
+  function reflectSentLocally(account, row) {
+    // O Gmail arquiva a cópia em Sent sozinho (sem APPEND nosso); o sync posterior
+    // reconcilia pelo Message-ID (ingestMessage funde pelo rfc_message_id, sem duplicar).
+    const existing = db
+      .prepare("SELECT id FROM mail_messages WHERE account_id = ? AND rfc_message_id = ?")
+      .get(account.id, row.message_id);
+    if (existing) return existing.id;
+    const id = randomUUID();
+    const ts = now();
+    db.prepare(
+      `INSERT INTO mail_messages
+         (id, account_id, dedup_key, rfc_message_id, subject, from_json, to_json, cc_json,
+          bcc_json, sent_at, received_at, snippet, body_text, body_html, has_attachments,
+          created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      account.id,
+      `local:${row.message_id}`,
+      row.message_id,
+      row.subject,
+      JSON.stringify([{ name: "", address: account.address }]),
+      row.to_json,
+      row.cc_json,
+      row.bcc_json,
+      ts,
+      ts,
+      row.body_text.replace(/\s+/g, " ").trim().slice(0, 280),
+      row.body_text,
+      row.body_html,
+      JSON.parse(row.attachments_json).length ? 1 : 0,
+      ts,
+      ts,
+    );
+    db.prepare(
+      `INSERT INTO mail_messages_fts
+         (message_id, account_id, subject, sender, recipients, body_text, attachment_names)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      account.id,
+      row.subject,
+      account.address,
+      JSON.parse(row.to_json).join(" "),
+      row.body_text,
+      JSON.parse(row.attachments_json).map((a) => a.filename).join(" "),
+    );
+    return id;
+  }
+
+  async function executeSend(adminId, outgoingId, fingerprint) {
+    const row = outgoingRow(adminId, outgoingId);
+    if (!row) throw new MailArchiveError(404, "outgoing_not_found");
+    const account = mustAccount(adminId, row.account_id);
+    if (row.state !== "pending") throw new MailArchiveError(409, "already_consumed");
+    if (Date.parse(row.expires_at) < Date.parse(now()))
+      throw new MailArchiveError(409, "approval_expired");
+    const recomputed = sendFingerprint({
+      accountId: row.account_id,
+      to: JSON.parse(row.to_json),
+      cc: JSON.parse(row.cc_json),
+      bcc: JSON.parse(row.bcc_json),
+      subject: row.subject,
+      bodyText: row.body_text,
+      bodyHtml: row.body_html,
+      attachments: JSON.parse(row.attachments_json),
+      inReplyTo: row.in_reply_to,
+      references: row.references_header,
+      remoteDraftUid: row.remote_draft_uid,
+      messageId: row.message_id,
+    });
+    if (recomputed !== row.fingerprint || fingerprint !== row.fingerprint)
+      throw new MailArchiveError(409, "fingerprint_mismatch");
+    if (!account.enabled || !account.credential_enc)
+      throw new MailArchiveError(409, "reconnect_required");
+    // Claim atômico: uma única execução, mesmo com aprovações concorrentes.
+    const claimed = db
+      .prepare(
+        "UPDATE mail_outgoing SET state = 'sending', updated_at = ? WHERE id = ? AND state = 'pending'",
+      )
+      .run(now(), row.id).changes;
+    if (!claimed) throw new MailArchiveError(409, "already_consumed");
+    const attachments = JSON.parse(row.attachments_json).map((a) => ({
+      filename: a.filename,
+      contentType: a.mimeType,
+      content: readObject(account, a.sha256),
+    }));
+    let state = "sent";
+    let errorCode = null;
+    try {
+      const transport = await smtpFactory({
+        host: GMAIL.smtp,
+        port: GMAIL.smtpPort,
+        secure: false,
+        requireTLS: true,
+        tls: TLS_OPTIONS,
+        auth: credentials(account),
+      });
+      try {
+        await transport.sendMail({
+          from: account.address,
+          to: JSON.parse(row.to_json),
+          cc: JSON.parse(row.cc_json),
+          bcc: JSON.parse(row.bcc_json),
+          subject: row.subject,
+          text: row.body_text,
+          html: row.body_html || undefined,
+          attachments,
+          messageId: row.message_id,
+          inReplyTo: row.in_reply_to || undefined,
+          references: row.references_header || undefined,
+        });
+      } finally {
+        try {
+          transport.close?.();
+        } catch {
+          /* best effort */
+        }
+      }
+    } catch (error) {
+      errorCode = classifyProviderError(error);
+      // Timeout/reset durante o envio: o Gmail pode ter aceitado. Unknown NUNCA
+      // reexecuta automaticamente; reconcilia em Sent/arquivo pelo Message-ID.
+      state = ["ETIMEDOUT", "ECONNRESET", "EPIPE"].includes(String(error?.code || ""))
+        ? "unknown"
+        : "failed";
+    }
+    const ts = now();
+    db.prepare(
+      "UPDATE mail_outgoing SET state = ?, error_code = ?, sent_at = ?, updated_at = ? WHERE id = ?",
+    ).run(state, errorCode, state === "sent" ? ts : null, ts, row.id);
+    if (state === "sent") reflectSentLocally(account, row);
+    audit("mail_archive.send_executed", { account: account.id, adminId, status: state });
+    return publicOutgoing(outgoingRow(adminId, row.id));
+  }
+
+  /** Unknown → sent só com evidência local (cópia sincronizada com o mesmo Message-ID). */
+  function reconcileSend(adminId, outgoingId) {
+    const row = outgoingRow(adminId, outgoingId);
+    if (!row) throw new MailArchiveError(404, "outgoing_not_found");
+    if (row.state === "unknown") {
+      const found = db
+        .prepare(
+          `SELECT m.id FROM mail_messages m
+             JOIN mail_message_locations l ON l.message_id = m.id
+            WHERE m.account_id = ? AND m.rfc_message_id = ? LIMIT 1`,
+        )
+        .get(row.account_id, row.message_id);
+      if (found)
+        db.prepare(
+          "UPDATE mail_outgoing SET state = 'sent', sent_at = ?, updated_at = ? WHERE id = ?",
+        ).run(now(), now(), row.id);
+    }
+    return publicOutgoing(outgoingRow(adminId, row.id));
+  }
+
+  const rawMimeOf = (account, row) => {
+    const attachments = JSON.parse(row.attachments_json);
+    const boundary = `jarvis-${randomUUID()}`;
+    const headers = [
+      `From: ${account.address}`,
+      `To: ${JSON.parse(row.to_json).join(", ")}`,
+      ...(JSON.parse(row.cc_json).length ? [`Cc: ${JSON.parse(row.cc_json).join(", ")}`] : []),
+      `Subject: ${row.subject}`,
+      `Message-ID: ${row.message_id}`,
+      ...(row.in_reply_to ? [`In-Reply-To: ${row.in_reply_to}`] : []),
+      ...(row.references_header ? [`References: ${row.references_header}`] : []),
+      "MIME-Version: 1.0",
+    ];
+    if (!attachments.length)
+      return Buffer.from(
+        [...headers, "Content-Type: text/plain; charset=utf-8", "", row.body_text].join("\r\n"),
+        "utf8",
+      );
+    const parts = [
+      ...headers,
+      `Content-Type: multipart/mixed; boundary="${boundary}"`,
+      "",
+      `--${boundary}`,
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      row.body_text,
+    ];
+    for (const a of attachments)
+      parts.push(
+        `--${boundary}`,
+        `Content-Type: ${a.mimeType}; name="${a.filename}"`,
+        `Content-Disposition: attachment; filename="${a.filename}"`,
+        "Content-Transfer-Encoding: base64",
+        "",
+        readObject(account, a.sha256).toString("base64"),
+      );
+    parts.push(`--${boundary}--`, "");
+    return Buffer.from(parts.join("\r\n"), "utf8");
+  };
+
+  /** Salva rascunho no Gmail (APPEND em \Drafts + \Draft). Editar = novo + mover o antigo p/ lixeira. */
+  async function saveRemoteDraft(adminId, outgoingId) {
+    const row = outgoingRow(adminId, outgoingId);
+    if (!row) throw new MailArchiveError(404, "outgoing_not_found");
+    const account = mustAccount(adminId, row.account_id);
+    const result = await withImap(account, async (client) => {
+      const mailboxes = await client.list();
+      const drafts = mailboxes.find((m) => specialUseOf(m) === "drafts");
+      const trash = mailboxes.find((m) => specialUseOf(m) === "trash");
+      if (!drafts) throw new MailArchiveError(502, "drafts_not_found");
+      const appended = await client.append(drafts.path, rawMimeOf(account, row), ["\\Draft"]);
+      if (row.remote_draft_uid && trash) {
+        const lock = await client.getMailboxLock(drafts.path);
+        try {
+          await client.messageMove(String(row.remote_draft_uid), trash.path, { uid: true });
+        } finally {
+          lock.release();
+        }
+      }
+      return appended;
+    });
+    db.prepare(
+      "UPDATE mail_outgoing SET remote_draft_uid = ?, updated_at = ? WHERE id = ?",
+    ).run(result?.uid ?? null, now(), row.id);
+    audit("mail_archive.draft_saved", { account: account.id, adminId, count: 1 });
+    return publicOutgoing(outgoingRow(adminId, row.id));
+  }
+
+  // ---------- organização ----------
+  const ORGANIZE_ACTIONS = ["archive", "move", "trash", "mark_read", "mark_unread", "star", "unstar"];
+  const ORGANIZE_BATCH_LIMIT = 20;
+  const organizeFingerprint = (r) =>
+    sha256(Buffer.from(JSON.stringify([r.accountId, r.action, r.target || null, r.refs]), "utf8"));
+
+  function resolveRefs(account, messageIds) {
+    const ids = [...new Set((messageIds || []).map(String))].slice(0, 500);
+    if (!ids.length) throw new MailArchiveError(400, "no_messages");
+    return ids.map((messageId) => {
+      const message = db
+        .prepare("SELECT * FROM mail_messages WHERE id = ? AND account_id = ?")
+        .get(messageId, account.id);
+      if (!message) throw new MailArchiveError(404, "message_not_found");
+      const location = db
+        .prepare(
+          `SELECT l.*, fo.remote_path, fo.special_use, fo.uidvalidity
+             FROM mail_message_locations l JOIN mail_folders fo ON fo.id = l.folder_id
+            WHERE l.message_id = ? ORDER BY (fo.special_use = 'all') DESC LIMIT 1`,
+        )
+        .get(messageId);
+      if (!location || location.remote_uid == null)
+        throw new MailArchiveError(409, "message_not_synced");
+      return {
+        messageId,
+        folderPath: location.remote_path,
+        specialUse: location.special_use,
+        uid: location.remote_uid,
+        uidValidity: location.uidvalidity ?? null,
+        rfcMessageId: message.rfc_message_id,
+      };
+    });
+  }
+
+  function prepareOrganize(adminId, accountId, { action, target, messageIds } = {}) {
+    const account = mustAccount(adminId, accountId);
+    if (!ORGANIZE_ACTIONS.includes(action)) throw new MailArchiveError(400, "invalid_action");
+    if (action === "move" && !String(target || "").trim())
+      throw new MailArchiveError(400, "target_required");
+    const refs = resolveRefs(account, messageIds);
+    const request = {
+      accountId: account.id,
+      action,
+      target: action === "move" ? String(target).trim().slice(0, 300) : null,
+      refs,
+    };
+    const id = randomUUID();
+    const ts = now();
+    // Lote grande e lixeira em lote sempre pedem aprovação; ação única/pequena do
+    // usuário no painel pode ser imediata. Agente sempre aprova (ferramenta D9).
+    const requiresApproval =
+      refs.length > ORGANIZE_BATCH_LIMIT || (action === "trash" && refs.length > 1);
+    db.prepare(
+      `INSERT INTO mail_organize_requests
+         (id, account_id, owner_admin_id, action, target, refs_json, fingerprint, state,
+          requires_approval, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+    ).run(
+      id,
+      account.id,
+      adminId,
+      action,
+      request.target,
+      JSON.stringify(refs),
+      organizeFingerprint(request),
+      requiresApproval ? 1 : 0,
+      ts,
+      ts,
+    );
+    audit("mail_archive.organize_prepared", { account: account.id, adminId, count: refs.length });
+    return {
+      id,
+      accountId: account.id,
+      action,
+      target: request.target,
+      count: refs.length,
+      fingerprint: organizeFingerprint(request),
+      requiresApproval,
+      state: "pending",
+    };
+  }
+
+  async function executeOrganize(adminId, requestId, fingerprint) {
+    const row = db
+      .prepare("SELECT * FROM mail_organize_requests WHERE id = ? AND owner_admin_id = ?")
+      .get(requestId, adminId);
+    if (!row) throw new MailArchiveError(404, "organize_not_found");
+    const account = mustAccount(adminId, row.account_id);
+    if (row.state !== "pending") throw new MailArchiveError(409, "already_consumed");
+    const refs = JSON.parse(row.refs_json);
+    const recomputed = organizeFingerprint({
+      accountId: row.account_id,
+      action: row.action,
+      target: row.target,
+      refs,
+    });
+    if (recomputed !== row.fingerprint || fingerprint !== row.fingerprint)
+      throw new MailArchiveError(409, "fingerprint_mismatch");
+    // Revalidação: UID/pasta de cada mensagem ainda são os aprovados.
+    const current = resolveRefs(
+      account,
+      refs.map((r) => r.messageId),
+    );
+    const changed = refs.some(
+      (r, i) =>
+        current[i].uid !== r.uid ||
+        current[i].folderPath !== r.folderPath ||
+        current[i].uidValidity !== r.uidValidity,
+    );
+    if (changed) throw new MailArchiveError(409, "message_moved");
+    const claimed = db
+      .prepare(
+        "UPDATE mail_organize_requests SET state = 'running', updated_at = ? WHERE id = ? AND state = 'pending'",
+      )
+      .run(now(), row.id).changes;
+    if (!claimed) throw new MailArchiveError(409, "already_consumed");
+    let state = "done";
+    let errorCode = null;
+    try {
+      await withImap(account, async (client) => {
+        const mailboxes = await client.list();
+        const bySpecial = (s) => mailboxes.find((m) => specialUseOf(m) === s);
+        const all = bySpecial("all");
+        const trashBox = bySpecial("trash");
+        const inbox = mailboxes.find((m) => String(m.path).toUpperCase() === "INBOX");
+        const byFolder = new Map();
+        for (const ref of refs) {
+          if (!byFolder.has(ref.folderPath)) byFolder.set(ref.folderPath, []);
+          byFolder.get(ref.folderPath).push(ref);
+        }
+        for (const [folderPath, group] of byFolder) {
+          const uids = group.map((r) => r.uid).join(",");
+          if (row.action === "archive") {
+            // Forma segura e verificável: localizar na INBOX pelo Message-ID e mover
+            // para All Mail (remove o label \Inbox, mantém demais labels). Remoção de
+            // label via X-GM-LABELS não é documentada; o teste real prova este caminho.
+            if (!inbox || !all) throw new MailArchiveError(502, "folder_not_found");
+            const lock = await client.getMailboxLock(inbox.path);
+            try {
+              for (const ref of group) {
+                const found = ref.rfcMessageId
+                  ? await client.search(
+                      { header: { "message-id": ref.rfcMessageId } },
+                      { uid: true },
+                    )
+                  : [];
+                if (found?.length)
+                  await client.messageMove(String(found[0]), all.path, { uid: true });
+              }
+            } finally {
+              lock.release();
+            }
+          } else {
+            const lock = await client.getMailboxLock(folderPath);
+            try {
+              if (row.action === "trash") {
+                if (!trashBox) throw new MailArchiveError(502, "folder_not_found");
+                await client.messageMove(uids, trashBox.path, { uid: true }); // nunca expunge
+              } else if (row.action === "move") {
+                await client.messageMove(uids, row.target, { uid: true });
+              } else if (row.action === "mark_read")
+                await client.messageFlagsAdd(uids, ["\\Seen"], { uid: true });
+              else if (row.action === "mark_unread")
+                await client.messageFlagsRemove(uids, ["\\Seen"], { uid: true });
+              else if (row.action === "star")
+                await client.messageFlagsAdd(uids, ["\\Flagged"], { uid: true });
+              else if (row.action === "unstar")
+                await client.messageFlagsRemove(uids, ["\\Flagged"], { uid: true });
+            } finally {
+              lock.release();
+            }
+          }
+        }
+      });
+      // Reflete no acervo sem baixar corpo de novo.
+      for (const ref of refs) {
+        const locations = db
+          .prepare("SELECT * FROM mail_message_locations WHERE message_id = ?")
+          .all(ref.messageId);
+        for (const loc of locations) {
+          const labels = JSON.parse(loc.labels_json);
+          const flags = JSON.parse(loc.flags_json);
+          const setFlag = (flag, on) => {
+            const i = flags.indexOf(flag);
+            if (on && i < 0) flags.push(flag);
+            if (!on && i >= 0) flags.splice(i, 1);
+          };
+          let isInInbox = loc.is_in_inbox;
+          let isTrashed = loc.is_trashed;
+          if (row.action === "archive") {
+            isInInbox = 0;
+            const i = labels.findIndex((l) => l.toLowerCase() === "\\inbox");
+            if (i >= 0) labels.splice(i, 1);
+          }
+          if (row.action === "trash") {
+            isTrashed = 1;
+            isInInbox = 0;
+          }
+          if (row.action === "move" && !labels.includes(row.target)) labels.push(row.target);
+          if (row.action === "mark_read") setFlag("\\Seen", true);
+          if (row.action === "mark_unread") setFlag("\\Seen", false);
+          if (row.action === "star") setFlag("\\Flagged", true);
+          if (row.action === "unstar") setFlag("\\Flagged", false);
+          db.prepare(
+            `UPDATE mail_message_locations SET labels_json = ?, flags_json = ?,
+               is_in_inbox = ?, is_trashed = ?, is_archived = ?, last_seen_at = ?
+              WHERE message_id = ? AND folder_id = ?`,
+          ).run(
+            JSON.stringify(labels),
+            JSON.stringify(flags),
+            isInInbox,
+            isTrashed,
+            isInInbox ? 0 : 1,
+            now(),
+            ref.messageId,
+            loc.folder_id,
+          );
+        }
+      }
+    } catch (error) {
+      state = "error";
+      errorCode = error instanceof MailArchiveError ? error.code : classifyProviderError(error);
+    }
+    db.prepare(
+      "UPDATE mail_organize_requests SET state = ?, error_code = ?, updated_at = ? WHERE id = ?",
+    ).run(state, errorCode, now(), row.id);
+    audit("mail_archive.organize_executed", {
+      account: account.id,
+      adminId,
+      status: state,
+      count: refs.length,
+    });
+    return { id: row.id, action: row.action, count: refs.length, state, errorCode };
+  }
+
   return {
     createGmailAccount,
     listAccounts,
@@ -997,6 +1625,13 @@ export function createMailArchive({
     readMessage,
     readAttachment,
     searchForAgent,
+    prepareSend,
+    listOutgoing,
+    executeSend,
+    reconcileSend,
+    saveRemoteDraft,
+    prepareOrganize,
+    executeOrganize,
     // expostos para teste/diagnóstico, sem credencial
     _objectsDir: objectsDir,
     _objectPath: objectPath,
