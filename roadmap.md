@@ -31,6 +31,12 @@ escrito; versões, schemas e contagens citados nele referem-se àquela época.
 
 ## Pendências operacionais
 
+- [x] Ensaio automatizado de restauração (Fase 0, item 0.7/D6): `scripts/restore-drill.mjs`
+  restaura o backup em diretório isolado e verifica manifesto de hashes, integridade/FK do
+  SQLite, schema da fonte canônica, `master.key` e `mail-archive/`, medindo o tempo de
+  recuperação; recusa destino em produção e nunca toca dados vivos. Modo CI sintético na
+  suíte backend; modo host real documentado em `deploy/BACKUP-RESTORE.md`. Resta ao operador
+  agendar o ensaio no host (instruções no runbook; nada foi agendado por este PR).
 - [x] Cookie de sessão `Secure` por requisição (Fase 0, item 0.6/D5): modo auto com
   proxy confiável explícito (`JARVIS_TRUSTED_PROXIES`), overrides `=1`/`=0` e aviso de
   boot em produção. Resta ao operador definir o IP/CIDR do Nginx no `.env` após o deploy

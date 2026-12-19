@@ -43,6 +43,86 @@ BK=/opt/laytech-ai/jarvis-data-backups/<stamp>
 sqlite3 "file:$BK/jarvis.db?mode=ro" "PRAGMA user_version; PRAGMA integrity_check;"
 ```
 
+## Ensaio automatizado de restauração (restore drill — Fase 0, item 0.7/D6)
+
+Backup que nunca foi restaurado é hipótese. O ensaio restaura um backup em
+diretório **isolado** e verifica o conjunto, sem tocar nos dados vivos e sem
+parar o container:
+
+```bash
+cd /opt/laytech-ai/AssistentePessoal
+BK=$(ls -1dt /opt/laytech-ai/jarvis-data-backups/*/ | head -1)
+node scripts/restore-drill.mjs --backup "$BK"
+```
+
+O que ele verifica, com relatório em pt-BR e exit code (`0` aprovado, `1`
+reprovado, `2` recusa de segurança):
+
+- hashes de todos os arquivos do manifesto `SHA256SUMS.txt` (ausente = aviso,
+  típico de backup antigo);
+- `PRAGMA integrity_check` e `foreign_key_check` do banco restaurado;
+- schema (`user_version`) igual ao esperado, lido de `server/migrations.js`
+  (maior `version`) — backup de outra release reprova até você confirmar a
+  compatibilidade/migração;
+- `master.key` presente e não vazia (só o tamanho é conferido; o conteúdo
+  nunca é impresso nem decifrado);
+- `mail-archive/` e `voices/` restaurados com a mesma contagem de arquivos
+  do backup, quando existem nele;
+- **tempo de recuperação medido** (cópia + verificações) — é o seu RTO
+  observado para esse backup.
+
+Segurança do ensaio: a origem é somente leitura; o destino padrão é um
+diretório temporário apagado ao final (`--keep` mantém para depuração);
+destino dentro do DATA_DIR de produção, sobreposto ao backup ou existente
+não-vazio sem `--force` é **recusado antes de qualquer escrita**; destino
+informado por você nunca é apagado pelo script.
+
+Etapa opcional — subir o conjunto restaurado num container isolado (rede
+nenhuma, health sondado de dentro) antes de confiar nele:
+
+```bash
+node scripts/restore-drill.mjs --backup "$BK" --keep \
+  --container-image assistente-pessoal:1.16.0
+```
+
+Sem `--container-image`, o relatório marca a etapa como **não executada** —
+nunca como aprovada. No CI, o mesmo ensaio roda em modo sintético
+(`tests/restore-drill.test.mjs`: backup gerado em memória de teste, incluindo
+casos negativos de hash divergente, schema divergente e destino inseguro).
+
+### Frequência e agendamento (ação do operador)
+
+Sugerido: **mensal** e **após toda mudança de schema/release**. Nada é
+agendado automaticamente por este repositório — para agendar no host, por
+exemplo com systemd de usuário (ajuste caminhos e crie as units você mesmo):
+
+```
+# ~/.config/systemd/user/jarvis-restore-drill.service
+[Unit]
+Description=Ensaio de restauração do J.A.R.V.I.S.
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/laytech-ai/AssistentePessoal
+ExecStart=/bin/bash -c 'BK=$(ls -1dt /opt/laytech-ai/jarvis-data-backups/*/ | head -1); node scripts/restore-drill.mjs --backup "$BK"'
+
+# ~/.config/systemd/user/jarvis-restore-drill.timer
+[Unit]
+Description=Ensaio mensal de restauração
+[Timer]
+OnCalendar=monthly
+Persistent=true
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now jarvis-restore-drill.timer
+journalctl --user -u jarvis-restore-drill.service -n 30   # último relatório
+```
+
+Equivalente em cron: `0 4 1 * *` com o mesmo comando do `ExecStart`.
+
 ## Restaurar (procedimento completo)
 
 > O container é o **único escritor** do banco. Sempre pare-o antes de substituir arquivos.
@@ -71,7 +151,7 @@ sqlite3 "file:$BK/jarvis.db?mode=ro" "PRAGMA user_version; PRAGMA integrity_chec
    ```
    Esperado: `integrity_check` = `ok` e `user_version` igual ao schema da versão que gerou o
    backup. Confira o schema da sua versão em `server/migrations.js` (maior `version` das
-   migrações; na release 1.16.0 é **45**). Um backup de release anterior terá valor menor —
+   migrações; na release 1.16.0 é **47**). Um backup de release anterior terá valor menor —
    nesse caso, confirme a compatibilidade/migração antes de subir o container.
 5. **Subir o container**:
    ```bash
