@@ -63,3 +63,7 @@ deploy/studio-sd/runtime/
 # Config local de clientes MCP (pode conter chave; e-mail só pelo servidor, com D9/auditoria)
 .mcp.json
 opencode.json
+
+# Dataset real de avaliação de RAG: somente no host, nunca no repo (Fase 1, item 1.6/F3)
+tests/evals/*.local.json
+rag-eval/

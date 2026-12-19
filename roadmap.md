@@ -21,8 +21,12 @@ correlação, seção no painel de diagnóstico; nada exportado, decisão F2) me
 18/12/2026, junto da integração consolidada das atualizações minor/patch do
 Dependabot com paridade npm/bun. Pacote C (item 1.4 quebra de `src/lib/bridge.ts`
 em módulos por domínio em `src/lib/bridge/<domínio>.ts`, com re-export pela
-superfície pública idêntica e nenhum import de consumidor alterado) preparado para
-revisão.
+superfície pública idêntica e nenhum import de consumidor alterado) mergeado em
+19/12/2026. Pacote E (item 1.6 avaliação de RAG: dataset sintético em pt-BR,
+métricas recall@k/MRR sobre o caminho real de `searchDocuments`, linha de base
+medida da camada offline com trava de regressão na suíte e camada host com
+embeddings reais sobre snapshot somente leitura; amostras reais somente no
+host, decisão F3) preparado para revisão.
 Nenhuma sugestão vira funcionalidade ativa sem validar necessidade, segurança, operação e
 recuperação.
 
