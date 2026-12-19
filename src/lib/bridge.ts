@@ -878,6 +878,86 @@ export async function loadDiagnostics(): Promise<DiagnosticInventory | null> {
   return null;
 }
 
+// --- Fase 1 item 1.5 (Pacote D): observabilidade local (sessão administrativa) ---
+
+export type Readiness = {
+  generatedAt: string;
+  ready: boolean;
+  status: "ok" | "degraded" | "down";
+  attention: string[];
+  uptimeSeconds: number;
+  database: { status: string; schema: number | null; schemaExpected: number | null };
+  queues: {
+    status: string;
+    jobs: {
+      queued: number;
+      running: number;
+      awaitingApproval: number;
+      needsReconciliation: number;
+      failed: number;
+      oldestQueuedAgeSeconds: number | null;
+    } | null;
+    approvals: { pending: number; oldestPendingAgeSeconds: number | null } | null;
+    unknown: number;
+  };
+  providers: Array<{
+    id: string;
+    enabled: boolean;
+    configured: boolean;
+    hasKey: boolean;
+    model: string | null;
+  }>;
+  mailArchive: {
+    status: string;
+    accounts: number;
+    byState: Record<string, number> | null;
+    sync: { running: number; paused: number; pausedBudget: number; error: number } | null;
+    outgoingUnknown: number;
+    lastSyncAgeSeconds: number | null;
+  };
+};
+
+export type MetricRow = {
+  name: string;
+  count: number;
+  errors: number;
+  errorRate: number;
+  unknown: number;
+  avgMs: number;
+  p95Ms: number | null;
+  maxMs: number;
+};
+
+export type MetricsSnapshot = {
+  generatedAt: string;
+  uptimeSeconds: number;
+  windowMinutes: number;
+  totals: {
+    routes: { count: number; errors: number; unknown: number; errorRate: number };
+    tools: { count: number; errors: number; unknown: number; errorRate: number };
+  };
+  slowestRoutes: MetricRow[];
+  errorRoutes: MetricRow[];
+  slowestTools: MetricRow[];
+  errorTools: MetricRow[];
+  seriesCount: number;
+  maxSeries: number;
+  droppedSeries: number;
+  droppedInvalid: number;
+};
+
+/** Readiness + métricas locais (somente leitura; sessão administrativa). */
+export async function loadObservability(
+  windowMinutes: 60 | 1440 = 60,
+): Promise<{ readiness: Readiness; metrics: MetricsSnapshot } | null> {
+  if (!(await ping())) return null;
+  const [readiness, metrics] = await Promise.all([
+    api<Readiness>("/api/readiness"),
+    api<MetricsSnapshot>(`/api/metrics?window=${windowMinutes}`),
+  ]);
+  return { readiness, metrics };
+}
+
 // ---------- P0.1: aprovações, execuções (ledger) e auditoria (fonte de verdade = servidor) ----------
 export type ApprovalRow = { id: string; command: string; status: string; createdAt: string };
 export type BrowserApprovalReview = {

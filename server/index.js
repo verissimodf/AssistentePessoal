@@ -53,6 +53,7 @@ import { setMailTransport } from "./mail-service.js";
 import { startMailArchivePolling } from "./mail-archive-service.js";
 import { setDraftStore } from "./mail-drafts.js";
 import { APP_VERSION, GIT_COMMIT } from "./build-info.js";
+import { newCorrelationId, recordRouteMetric, structuredLog } from "./observability.js";
 
 // Identidade da ÁRVORE construída (injetada no build por `scripts/write-build-info.mjs`).
 // `APP_VERSION` é o manifesto do repositório; o commit vem SÓ do `--build-arg GIT_SHA` e pode
@@ -335,6 +336,32 @@ export function createApp(opts = {}) {
   }
 
   const srv = createServer(async (req, res) => {
+    // Pacote D (1.5): métrica + correlação no choke point único. Só padrão de
+    // rota/método/status/duração — nunca URL, query, corpo ou cabeçalhos.
+    // Coleta fail-open (server/observability.js): medir não quebra a requisição.
+    const startedAt = performance.now();
+    const correlationId = newCorrelationId();
+    let matchedPattern = null;
+    let statusCode = 0;
+    const origWriteHead = res.writeHead.bind(res);
+    res.writeHead = (code, ...rest) => {
+      statusCode = code;
+      return origWriteHead(code, ...rest);
+    };
+    res.setHeader("x-correlation-id", correlationId);
+    res.once("finish", () => {
+      const durationMs = performance.now() - startedAt;
+      if (matchedPattern)
+        recordRouteMetric({ method: req.method, pattern: matchedPattern, status: statusCode, durationMs });
+      if (statusCode >= 500 || durationMs > 2000)
+        structuredLog(statusCode >= 500 ? "error" : "warn", "http.request", {
+          correlationId,
+          method: req.method,
+          pattern: matchedPattern || "unmatched",
+          status: statusCode,
+          durationMs: Math.round(durationMs),
+        });
+    });
     const origin = req.headers.origin;
     if (!(await peerAllowed(req.socket.remoteAddress))) {
       notePeerDenied(req.socket.remoteAddress);
@@ -344,6 +371,7 @@ export function createApp(opts = {}) {
     if (req.method === "OPTIONS") return send(res, 204, "", origin, "text/plain");
     const url = new URL(req.url, "http://127.0.0.1");
     const r = routes.find((x) => x.method === req.method && x.re.test(url.pathname));
+    if (r) matchedPattern = r.pattern;
     if (!r) return send(res, 404, { error: "not_found" }, origin);
     try {
       let principal = null;
@@ -469,7 +497,14 @@ export function createApp(opts = {}) {
           extra,
         );
       }
-      console.error(`[erro] ${req.method} ${url.pathname}: ${e.message}`); // never logs bodies/headers
+      // Log estruturado sem conteúdo: padrão da rota (não a URL com IDs) e só a
+      // classe do erro — mensagem pode conter dado do usuário/provedor.
+      structuredLog("error", "http.internal_error", {
+        correlationId,
+        method: req.method,
+        pattern: r.pattern,
+        errorName: e?.name || "Error",
+      });
       return send(res, 500, { error: "internal_error" }, origin);
     }
   });
