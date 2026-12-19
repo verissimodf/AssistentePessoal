@@ -37,6 +37,7 @@ entrega, especificações superadas e fotografias de releases anteriores estão 
 | [`AVALIACAO-RAG.md`](AVALIACAO-RAG.md) | avaliação de recuperação RAG: dataset sintético, baseline com trava e camada host com embeddings (Fase 1, item 1.6) |
 | [`INTEGRACOES.md`](INTEGRACOES.md) | estado verdadeiro das integrações: OpenClaw removido da declaração, Telegram consertado e roteiro de teste real (Fase 1, item 1.9) |
 | [`CLIENTE-MCP.md`](CLIENTE-MCP.md) | cliente MCP genérico governado: registro pelo admin, quarentena, classificação escopo+D9, fixture local (Fase 1, item 1.8) |
+| [`VOZ-LATENCIA.md`](VOZ-LATENCIA.md) | latência de voz por etapa: mapa do caminho, instrumentação sem conteúdo, roteiro de medição no host e critérios de streaming (Fase 1, item 1.7) |
 | [`RUNBOOK-RELEASE-2026-10-18.md`](RUNBOOK-RELEASE-2026-10-18.md) | runbook de release histórico (1.13.0/schema 41) |
 | [`D_REC.md`](D_REC.md)                                           | recuperação de acesso, titularidade e expurgo                             |
 

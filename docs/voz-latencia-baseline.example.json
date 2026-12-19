@@ -1,0 +1,75 @@
+{
+  "cold_start_turn_first_audio_ms": null,
+  "data": "AAAA-MM-DD",
+  "descricao": "Modelo de registro de linha de base de latência de voz (docs/VOZ-LATENCIA.md). Copie para um arquivo datado e preencha SOMENTE com números agregados medidos no host — nenhum dado pessoal, transcrição ou áudio.",
+  "etapas_ms": {
+    "generation": {
+      "avgMs": null,
+      "count": null,
+      "errors": null,
+      "maxMs": null,
+      "p95Ms": null
+    },
+    "stt_service": {
+      "avgMs": null,
+      "count": null,
+      "errors": null,
+      "maxMs": null,
+      "p95Ms": null
+    },
+    "stt_total": {
+      "avgMs": null,
+      "count": null,
+      "errors": null,
+      "maxMs": null,
+      "p95Ms": null
+    },
+    "stt_validate": {
+      "avgMs": null,
+      "count": null,
+      "errors": null,
+      "maxMs": null,
+      "p95Ms": null
+    },
+    "tts_queue": {
+      "avgMs": null,
+      "count": null,
+      "errors": null,
+      "maxMs": null,
+      "p95Ms": null
+    },
+    "tts_synth": {
+      "avgMs": null,
+      "count": null,
+      "errors": null,
+      "maxMs": null,
+      "p95Ms": null
+    },
+    "tts_total": {
+      "avgMs": null,
+      "count": null,
+      "errors": null,
+      "maxMs": null,
+      "p95Ms": null
+    },
+    "turn_first_audio": {
+      "avgMs": null,
+      "count": null,
+      "errors": null,
+      "maxMs": null,
+      "p95Ms": null
+    }
+  },
+  "host": "descrição genérica do hardware (ex.: GPU/modelo, sem identificadores)",
+  "interacoes": {
+    "fria": 1,
+    "morna": 20
+  },
+  "janela": "1h",
+  "motores": {
+    "llm": "provedor/modelo",
+    "stt": "whisper.cpp (modelo)",
+    "tts": "xtts|kokoro|elevenlabs"
+  },
+  "observacoes": "etapa dominante e decisão de próximo passo"
+}

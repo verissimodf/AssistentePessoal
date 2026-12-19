@@ -36,7 +36,14 @@ local: registro stdio pelo admin em sessão humana, descoberta em quarentena,
 classificação com escopo existente + decisão D9 e hash de definição com
 re-quarentena automática, execução pelo mesmo despachante com saída delimitada
 como dado não confiável e unknown sem retry, schema 48, rotas 389/7 públicas)
-preparado para revisão; servidor externo real exige aprovação separada.
+mergeado em 19/12/2026; servidor externo real exige aprovação separada.
+Pacote F (item 1.7 voz, decisão F4 medir antes de otimizar: instrumentação de
+latência por etapa — STT validação/serviço, geração, fila/síntese de TTS e
+total até o primeiro áudio do servidor — sobre a observabilidade do Pacote D,
+sem conteúdo e fail-open, tabela no diagnóstico, roteiro de medição real no
+host e critérios para o pacote de streaming; nenhuma latência real declarada
+antes da medição do operador) preparado para revisão, fechando os pacotes da
+Fase 1.
 Nenhuma sugestão vira funcionalidade ativa sem validar necessidade, segurança, operação e
 recuperação.
 

@@ -18,6 +18,7 @@ import { assignNew, owns, tx } from "./ownership.js";
 import { transcribeAudio } from "./stt.js";
 import { tts, VoiceError } from "./voice.js";
 import { chatExchange, validateMessage } from "./conversations.js";
+import { completeVoiceTurn, dropVoiceTurn, noteVoiceStage } from "./voice-latency.js";
 
 export const MM_LIMITS = {
   max_turns_per_session: 200,
@@ -252,14 +253,16 @@ export async function submitAudio(
   if (turn && turn.session_id !== s.id) throw new MmError("not_found");
   if (!turn) turn = createTurn(adminId, s, "audio", "listening");
   if (!["listening", "idle"].includes(turn.state)) throw new MmError("mm_turn_not_listening");
-  const started = Date.now();
+  const started = performance.now();
   setTurnState(turn.id, "transcribing");
   try {
     const result = await transcribeAudio(adminId, file, {
       language,
       ...(fetchFn ? { fetchFn } : {}),
     });
-    const ms = Date.now() - started;
+    const ms = Math.round(performance.now() - started);
+    // Amostra stt_total já registrada em stt.js; aqui só acumula no turno.
+    noteVoiceStage(turn.id, "stt_total", result.latency_ms ?? ms, { record: false });
     attachTranscriptRow(turn.id, result.text, { ...result, corrected: false, latency_ms: ms });
     const view = turnView(db.prepare("SELECT * FROM mm_turns WHERE id = ?").get(turn.id));
     addEvent(s.id, turn.id, "transcription.completed", {
@@ -321,6 +324,7 @@ function setTurnState(turnId, state) {
 }
 
 function failTurn(turnId, code) {
+  dropVoiceTurn(turnId);
   db.prepare("UPDATE mm_turns SET state='failed', error_code = ?, updated_at = ? WHERE id = ?").run(
     clean(code, 64),
     now(),
@@ -351,7 +355,7 @@ export async function sendTurn(adminId, turnId, run) {
     t.id,
   );
   addEvent(s.id, t.id, "response.started", { turn_id: t.id });
-  const started = Date.now();
+  const started = performance.now();
   setTurnState(t.id, "generating");
   try {
     const ax = await chatExchange(
@@ -366,9 +370,12 @@ export async function sendTurn(adminId, turnId, run) {
     );
     // Obsolescência: interrupção durante a geração descarta o resultado (evento tardio).
     const cur = db.prepare("SELECT state FROM mm_turns WHERE id = ?").get(t.id);
-    if (cur?.state === "interrupted")
+    if (cur?.state === "interrupted") {
+      dropVoiceTurn(t.id);
       return turnView(db.prepare("SELECT * FROM mm_turns WHERE id = ?").get(t.id));
-    const ms = Date.now() - started;
+    }
+    const ms = Math.round(performance.now() - started);
+    noteVoiceStage(t.id, "generation", ms);
     db.prepare(
       "UPDATE mm_turns SET reply_message_id = ?, output_text = ?, state='completed', latency_json = ?, updated_at = ? WHERE id = ?",
     ).run(
@@ -385,9 +392,12 @@ export async function sendTurn(adminId, turnId, run) {
     });
     return turnView(db.prepare("SELECT * FROM mm_turns WHERE id = ?").get(t.id));
   } catch (e) {
+    noteVoiceStage(t.id, "generation", performance.now() - started, { error: true });
     const cur = db.prepare("SELECT state FROM mm_turns WHERE id = ?").get(t.id);
-    if (cur?.state === "interrupted")
+    if (cur?.state === "interrupted") {
+      dropVoiceTurn(t.id);
       return turnView(db.prepare("SELECT * FROM mm_turns WHERE id = ?").get(t.id));
+    }
     failTurn(t.id, e?.code || "mm_generation_failed");
     addEvent(s.id, t.id, "session.error", {
       turn_id: t.id,
@@ -405,18 +415,22 @@ export async function speakTurn(adminId, turnId, { lang = "pt-BR" } = {}) {
   if (t.state !== "completed" || !t.output_text) throw new MmError("mm_turn_not_speakable");
   setTurnState(t.id, "speaking");
   addEvent(t.session_id, t.id, "response.speaking", { turn_id: t.id });
-  const started = Date.now();
+  const started = performance.now();
   const ctl = new AbortController();
   inflightTts.set(t.id, ctl);
   try {
     const a = await tts(t.output_text, lang, adminId, { signal: ctl.signal });
-    const ms = Date.now() - started;
+    const ms = Math.round(performance.now() - started);
+    // Amostra tts_total já registrada em voice.js; aqui acumula e fecha o turno
+    // com o total até o primeiro áudio (soma do processamento, sem espera humana).
+    noteVoiceStage(t.id, "tts_total", a.latency_ms ?? ms, { record: false });
+    const voiceLatency = completeVoiceTurn(t.id);
     // Metadados apenas: tipo MIME e tamanho. O áudio NÃO é persistido (ADR-MM-003).
     db.prepare(
       "UPDATE mm_turns SET audio_meta_json = ?, latency_json = ?, state='completed', updated_at = ? WHERE id = ?",
     ).run(
       JSON.stringify({ type: a.type, bytes: a.data.length, tts_ms: ms }),
-      JSON.stringify({ ...parseJson(t.latency_json, {}), tts_ms: ms }),
+      JSON.stringify({ ...parseJson(t.latency_json, {}), tts_ms: ms, ...(voiceLatency || {}) }),
       now(),
       t.id,
     );
@@ -448,6 +462,7 @@ export function interruptTurn(adminId, turnId) {
   if (!ACTIVE_TURN_STATES.has(t.state) && t.state !== "completed")
     throw new MmError("mm_turn_not_interruptible");
   inflightTts.get(t.id)?.abort();
+  dropVoiceTurn(t.id);
   setTurnState(t.id, "interrupted");
   db.prepare("UPDATE mm_turns SET error_code = 'mm_interrupted', updated_at = ? WHERE id = ?").run(
     now(),
