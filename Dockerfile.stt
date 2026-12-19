@@ -1,7 +1,7 @@
 # whisper.cpp com CUDA, commit fixo. O build usa a imagem devel e o runtime usa a
 # imagem CUDA enxuta correspondente; a GPU entra por CDI (`nvidia.com/gpu=all`).
 # CUDA_ARCH=86 cobre a RTX 3060 (Ampere); ajuste o build arg para outra GPU.
-FROM nvidia/cuda:13.5.0-devel-ubuntu24.04 AS build
+FROM nvidia/cuda:13.5.1-devel-ubuntu24.04 AS build
 ARG WHISPER_COMMIT=21ba6d269a02c14309355cb96822db6058d4cf48
 ARG CUDA_ARCH=86
 ENV DEBIAN_FRONTEND=noninteractive
@@ -15,7 +15,7 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DW
       -DCMAKE_EXE_LINKER_FLAGS="-L/usr/local/cuda/lib64/stubs -Wl,-rpath-link,/usr/local/cuda/lib64/stubs" \
  && cmake --build build --config Release --target whisper-server -j4
 
-FROM nvidia/cuda:13.5.0-runtime-ubuntu24.04
+FROM nvidia/cuda:13.5.1-runtime-ubuntu24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg libgomp1 && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin whisper
