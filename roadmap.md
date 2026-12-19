@@ -31,6 +31,14 @@ escrito; versões, schemas e contagens citados nele referem-se àquela época.
 
 ## Pendências operacionais
 
+- [x] Curadoria das skills vendorizadas (Fase 0, item 0.8/D7): inventário em
+  `skills/vendor/CATALOGO.json` (28 ativas = 4 embutidas + 24 vendorizadas de 4 fontes
+  revisadas; 231 arquivos `SKILL.md` somente-referência de 255 vendorizados, mantidos como
+  referência de agentes especializados, sem remoção e sem ativação). Proveniência do
+  `claude-red` corrigida (commit zero virou desconhecido/não verificado; manifest/checksums
+  alinhados aos 76 arquivos reais) e trava `scripts/check-skills-catalog.mjs` na suíte
+  backend contra ativação sem revisão, proveniência inválida e contagem defasada. Com isso
+  a Fase 0 (0.1–0.8) fica completa no código; deploy continua decisão do operador.
 - [x] Ensaio automatizado de restauração (Fase 0, item 0.7/D6): `scripts/restore-drill.mjs`
   restaura o backup em diretório isolado e verifica manifesto de hashes, integridade/FK do
   SQLite, schema da fonte canônica, `master.key` e `mail-archive/`, medindo o tempo de

@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "regra": "D7 (Fase 0, item 0.8): skill vendorizada mantida como referência não é skill ativa. Ativar uma fonte exige revisão registrada neste arquivo (campo revisao) e inclusão em scripts/setup-global-skills.mjs; a trava scripts/check-skills-catalog.mjs falha se os dois divergirem.",
+  "contagens": {
+    "arquivosSkillMdSomenteReferencia": 231,
+    "arquivosSkillMdVendorizados": 255,
+    "skillsEmbutidas": 4,
+    "skillsVendorizadasAtivas": 24,
+    "totalCatalogoAtivo": 28
+  },
+  "fontesAtivas": [
+    {
+      "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+      "diretorio": "addyosmani-agent-skills",
+      "licenca": "MIT",
+      "repo": "https://github.com/addyosmani/agent-skills",
+      "revisao": "aprovada: manifest.json + PROVENANCE.md + SHA256SUMS na pasta; provisionada por BUNDLED_SKILL_SOURCES",
+      "skills": 7
+    },
+    {
+      "commit": "a2feb2104981a375ffd4f87ee04f4f5344ac43c6",
+      "diretorio": "jakeschincariol-youtube",
+      "licenca": "MIT",
+      "repo": "Jakeschincariol/youtube-agent-skill",
+      "revisao": "aprovada: manifest.json + PROVENANCE.md + SHA256SUMS na pasta; provisionada por BUNDLED_SKILL_SOURCES",
+      "skills": 4
+    },
+    {
+      "commit": "d03c56bb598be770c60b201f94237e5d1a4268a6",
+      "diretorio": "jakeschincariol-instagram",
+      "licenca": "MIT",
+      "repo": "Jakeschincariol/instagram-agent-skill",
+      "revisao": "aprovada: manifest.json + PROVENANCE.md + SHA256SUMS na pasta; provisionada por BUNDLED_SKILL_SOURCES",
+      "skills": 2
+    },
+    {
+      "commit": "77c9436fb3d18c3d58169efb8caf4fe906b0dc51",
+      "diretorio": "jakeschincariol-replica",
+      "licenca": "MIT",
+      "repo": "Jakeschincariol/replica-skill",
+      "revisao": "aprovada: manifest.json + PROVENANCE.md + SHA256SUMS na pasta; provisionada por BUNDLED_SKILL_SOURCES",
+      "skills": 11
+    }
+  ],
+  "somenteReferencia": [
+    {
+      "arquivosSkillMd": 152,
+      "diretorio": "claude-red",
+      "proveniencia": "SnailSploit/Claude-Red, licença MIT declarada; commit upstream desconhecido/não verificado (manifest declarava commit zero; corrigido para commit null + commitStatus unknown). 76 skills únicas em Skills/Skills/, duplicadas nas pastas de categoria dentro do pacote.",
+      "tipo": "pacote"
+    },
+    {
+      "arquivosSkillMd": 1,
+      "diretorio": "agent-reach",
+      "proveniencia": "desconhecida/não verificada: sem manifest.json nem PROVENANCE.md na pasta",
+      "tipo": "skill-avulsa"
+    },
+    {
+      "arquivosSkillMd": 1,
+      "diretorio": "lemo-opuscar",
+      "proveniencia": "desconhecida/não verificada: sem manifest.json nem PROVENANCE.md na pasta",
+      "tipo": "skill-avulsa"
+    },
+    {
+      "arquivosSkillMd": 1,
+      "diretorio": "openfilm-film",
+      "proveniencia": "desconhecida/não verificada: sem manifest.json nem PROVENANCE.md; o próprio SKILL.md declara que não se provisiona nem é descoberta automaticamente",
+      "tipo": "skill-avulsa"
+    },
+    {
+      "arquivosSkillMd": 0,
+      "diretorio": "workflows",
+      "proveniencia": "desconhecida/não verificada: apenas workflows de CI (codeql.yml, python-publish.yml, skill-optimize-apply.yml, skill-preview.yml), nenhuma skill",
+      "tipo": "arquivos-upstream"
+    }
+  ],
+  "copiasReferenciaNaRaiz": {
+    "arquivosSkillMd": 76,
+    "descricao": "Pastas de categoria na raiz de skills/vendor/ com cópias das mesmas 76 skills do claude-red (terceira cópia). Mantidas por decisão D7; não provisionadas.",
+    "diretorios": [
+      "active-directory",
+      "ai",
+      "api",
+      "auth",
+      "cicd",
+      "cloud",
+      "container",
+      "crypto",
+      "exploit-dev",
+      "forensics",
+      "fuzzing",
+      "infrastructure",
+      "iot",
+      "mobile",
+      "network",
+      "post-exploitation",
+      "privesc",
+      "recon",
+      "social-engineering",
+      "supply-chain",
+      "utility",
+      "web",
+      "wireless"
+    ]
+  }
+}
