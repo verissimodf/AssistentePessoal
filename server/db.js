@@ -163,6 +163,18 @@ export const AUDIT_REASONS = new Set([
   "definition_disabled",
   "tool_not_permitted",
   "scope_revoked",
+  // Cliente MCP governado (Fase 1, item 1.8): códigos constantes do núcleo,
+  // nunca texto do servidor remoto/usuário.
+  "mcp_unknown",
+  "mcp_spawn_failed",
+  "mcp_remote_error",
+  "mcp_protocol_error",
+  "mcp_protocol_unsupported",
+  "mcp_response_too_large",
+  "mcp_too_many_tools",
+  "mcp_concurrency_limit",
+  "mcp_discovery_failed",
+  "mcp_call_failed",
 ]);
 export const AUDIT_AGENTS = new Set([
   "cli_agent",
@@ -218,6 +230,9 @@ const AUDIT_FIELDS = {
   verification: "code",
   verifiedBy: "code",
   inputHash: "code",
+  // Cliente MCP governado: id do servidor + duração — nunca argumentos/saída.
+  server: "code",
+  durationMs: "num",
 };
 function cleanAuditValue(kind, v) {
   if (kind === "num") return Number.isFinite(v) ? v : undefined;

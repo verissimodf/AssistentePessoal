@@ -27,6 +27,7 @@ import { ProvenancePanel } from "@/components/ProvenancePanel";
 import { useAuthText } from "@/components/AuthGate";
 import { OAuthConnectionsPanel } from "@/components/OAuthConnectionsPanel";
 import { MailArchivePanel } from "@/components/MailArchivePanel";
+import { McpClientPanel } from "@/components/McpClientPanel";
 
 export const Route = createFileRoute("/configuracoes")({
   head: () => ({
@@ -241,6 +242,7 @@ function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="agents" className="grid gap-3 md:grid-cols-2">
+          <McpClientPanel />
           {AGENT_INTEGRATIONS.map((a) => {
             const v = s.integrations?.[a.id] || {};
             return (

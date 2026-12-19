@@ -162,7 +162,11 @@ function toolSchemas(names, defs) {
         properties: Object.fromEntries(
           Object.keys(defs[n].params).map((k) => [k, { type: "string" }]),
         ),
-        required: Object.keys(defs[n].params),
+        // Ferramentas MCP governadas declaram required do schema remoto;
+        // internas mantêm o comportamento histórico (todos os params).
+        required: Array.isArray(defs[n].required)
+          ? defs[n].required
+          : Object.keys(defs[n].params),
       },
     }));
 }
@@ -883,7 +887,17 @@ export async function runAgent({
   ]
     .filter(Boolean)
     .join("\n\n");
-  const tools = toolSchemas(agent.tools || [], TOOL_DEFS);
+  // Cliente MCP governado (item 1.8): só ferramentas CLASSIFICADAS pelo admin
+  // dono (servidor habilitado) entram no catálogo — quarentena é invisível.
+  // O agente ainda precisa listar o nome público (mcp__...) nas suas tools.
+  let mcpDefs = {};
+  try {
+    const { governedMcpToolDefs } = await import("./mcp-client.js");
+    mcpDefs = governedMcpToolDefs(adminId);
+  } catch {
+    mcpDefs = {}; // catálogo MCP indisponível nunca derruba o run
+  }
+  const tools = toolSchemas(agent.tools || [], { ...TOOL_DEFS, ...mcpDefs });
   // Memória vai em turno de USUÁRIO delimitado, nunca no prompt de sistema: conteúdo
   // gravado via `remember` (que pode ter vindo de página/e-mail) não pode virar política.
   const memoryBlock = mem.length ? memoryContextBlock(mem) : null;

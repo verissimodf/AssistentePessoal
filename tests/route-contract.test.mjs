@@ -7,6 +7,7 @@
 // Health: GET /api/health já existe, é pública e mínima (contrato de campos em
 // tests/http-auth.test.mjs). Pacote D (1.5) somou GET /api/readiness e
 // GET /api/metrics, ambas "session" — públicas continuam exatamente 7.
+// Pacote G (1.8) somou /api/mcp/* (10 rotas, todas "session").
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -63,8 +64,9 @@ test("inventário cobre toda chamada route() (parser não fica para trás)", () 
 
 test("total de rotas registradas é o esperado (mudança é deliberada)", () => {
   // 371 literais + 8 da fábrica CRUD (agents/bots). +2 do Pacote D
-  // (/api/readiness, /api/metrics, sessão admin). Atualizar junto da rota nova.
-  assert.equal(routes.length, 379);
+  // (/api/readiness, /api/metrics, sessão admin). +10 do Pacote G
+  // (/api/mcp/*, sessão admin). Atualizar junto da rota nova.
+  assert.equal(routes.length, 389);
 });
 
 test("nenhuma rota duplicada (método + padrão)", () => {

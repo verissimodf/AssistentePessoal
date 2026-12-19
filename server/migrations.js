@@ -4289,6 +4289,90 @@ CREATE INDEX IF NOT EXISTS idx_mail_organize_account
       },
     ],
   },
+  {
+    // Fase 1, item 1.8 (Pacote G): cliente MCP genérico governado. Servidores
+    // registrados pelo admin dono (stdio nesta rodada), ferramentas descobertas
+    // em quarentena até classificação com escopo + decisão D9, e registro de
+    // chamadas SEM conteúdo (nunca argumentos/segredos/saída).
+    version: 48,
+    name: "cliente MCP governado: servidores, ferramentas em quarentena/classificadas e chamadas sem conteúdo (mcp_servers/mcp_tools/mcp_calls)",
+    sql: () => `
+CREATE TABLE IF NOT EXISTS mcp_servers (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  transport TEXT NOT NULL DEFAULT 'stdio' CHECK (transport IN ('stdio')),
+  command TEXT NOT NULL,
+  args_json TEXT NOT NULL DEFAULT '[]',
+  env_secret_encrypted TEXT,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  protocol_version TEXT,
+  server_info_json TEXT,
+  last_discovery_at TEXT,
+  last_error_code TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (owner_admin_id, slug)
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_servers_owner ON mcp_servers(owner_admin_id, created_at);
+
+CREATE TABLE IF NOT EXISTS mcp_tools (
+  id TEXT PRIMARY KEY,
+  server_id TEXT NOT NULL REFERENCES mcp_servers(id) ON DELETE CASCADE,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  remote_name TEXT NOT NULL,
+  public_name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  input_schema_json TEXT NOT NULL DEFAULT '{}',
+  definition_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'quarantine' CHECK (status IN ('quarantine','classified')),
+  scope TEXT,
+  requires_approval INTEGER NOT NULL DEFAULT 0,
+  classified_at TEXT,
+  discovered_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (server_id, remote_name)
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_tools_owner_status
+  ON mcp_tools(owner_admin_id, status, public_name);
+
+CREATE TABLE IF NOT EXISTS mcp_calls (
+  id TEXT PRIMARY KEY,
+  owner_admin_id TEXT NOT NULL REFERENCES admins(id),
+  server_id TEXT NOT NULL REFERENCES mcp_servers(id) ON DELETE CASCADE,
+  tool_id TEXT NOT NULL REFERENCES mcp_tools(id) ON DELETE CASCADE,
+  public_name TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  outcome TEXT NOT NULL
+    CHECK (outcome IN ('success','error','unknown','denied','approval_requested')),
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  approval_id TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_calls_owner ON mcp_calls(owner_admin_id, created_at DESC);
+`,
+    expect: [
+      {
+        table: "mcp_servers",
+        type: "table",
+        columns: ["id", "owner_admin_id", "name", "slug", "transport", "command", "enabled"],
+        primaryKey: ["id"],
+      },
+      {
+        table: "mcp_tools",
+        type: "table",
+        columns: ["id", "server_id", "owner_admin_id", "remote_name", "public_name", "definition_hash", "status", "scope"],
+        primaryKey: ["id"],
+      },
+      {
+        table: "mcp_calls",
+        type: "table",
+        columns: ["id", "owner_admin_id", "server_id", "tool_id", "public_name", "outcome", "duration_ms"],
+        primaryKey: ["id"],
+      },
+    ],
+  },
 ];
 
 const tableExists = (db, t) =>
