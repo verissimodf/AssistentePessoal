@@ -4362,13 +4362,30 @@ CREATE INDEX IF NOT EXISTS idx_mcp_calls_owner ON mcp_calls(owner_admin_id, crea
       {
         table: "mcp_tools",
         type: "table",
-        columns: ["id", "server_id", "owner_admin_id", "remote_name", "public_name", "definition_hash", "status", "scope"],
+        columns: [
+          "id",
+          "server_id",
+          "owner_admin_id",
+          "remote_name",
+          "public_name",
+          "definition_hash",
+          "status",
+          "scope",
+        ],
         primaryKey: ["id"],
       },
       {
         table: "mcp_calls",
         type: "table",
-        columns: ["id", "owner_admin_id", "server_id", "tool_id", "public_name", "outcome", "duration_ms"],
+        columns: [
+          "id",
+          "owner_admin_id",
+          "server_id",
+          "tool_id",
+          "public_name",
+          "outcome",
+          "duration_ms",
+        ],
         primaryKey: ["id"],
       },
     ],
@@ -4468,8 +4485,7 @@ export function snapshotContent(db) {
 const snapshot = (db) =>
   JSON.stringify({ counts: snapshotCounts(db), content: snapshotContent(db) });
 export const currentVersion = (db) => db.prepare("PRAGMA user_version").get().user_version;
-export const targetVersion = () =>
-  /** @type {{ version: number }} */ (MIGRATIONS.at(-1)).version;
+export const targetVersion = () => /** @type {{ version: number }} */ (MIGRATIONS.at(-1)).version;
 
 /** Copy the live database with VACUUM INTO and prove the copy is readable and complete. */
 export function backupAndVerify(db, dataDir, label) {

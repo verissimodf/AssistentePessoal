@@ -2,7 +2,16 @@
 // Extraído de server/index.js no Pacote B da Fase 1 (item 1.2), sem mudança de
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
-import { createSocialPost, deleteSocialPost, getSocialPost, listSocialCatalog, listSocialPosts, refreshSocialMetrics, updateSocialPost, verifySocialMediaToken } from "../social.js";
+import {
+  createSocialPost,
+  deleteSocialPost,
+  getSocialPost,
+  listSocialCatalog,
+  listSocialPosts,
+  refreshSocialMetrics,
+  updateSocialPost,
+  verifySocialMediaToken,
+} from "../social.js";
 import { callTool } from "../tools.js";
 import { socialErr, streamLocalMedia } from "./media-helpers.js";
 
@@ -66,4 +75,5 @@ export function registerSocialRoutes(route, ctx) {
     if (!verified) notFound();
     streamLocalMedia(req, res, verified.file, { cacheControl: "no-store", trusted });
     return { __stream: true };
-  });}
+  });
+}

@@ -3,7 +3,17 @@
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
-import { observe as ciObserve, closeSession, executePlan, getSession, listProcedures, openSession, planActions, recordProcedure, reuseProcedure } from "../computer.js";
+import {
+  observe as ciObserve,
+  closeSession,
+  executePlan,
+  getSession,
+  listProcedures,
+  openSession,
+  planActions,
+  recordProcedure,
+  reuseProcedure,
+} from "../computer.js";
 import { db } from "../db.js";
 import { owns } from "../ownership.js";
 
@@ -92,4 +102,5 @@ export function registerComputerRoutes(route, ctx) {
     const out = reuseProcedure(me(principal), params.id);
     if (out.error) throw ciError(new Error(out.error));
     return out;
-  });}
+  });
+}

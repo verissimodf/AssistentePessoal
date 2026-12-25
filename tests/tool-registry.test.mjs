@@ -36,9 +36,12 @@ test("escopo declarado bate com TOOL_SCOPES (autoridade em runtime)", () => {
 });
 
 test("capacidade D9 declarada bate com D9_CAPABLE_TOOLS (policies.js)", () => {
-  for (const tool of TOOL_REGISTRY) assert.equal(tool.d9, D9_CAPABLE_TOOLS.has(tool.name), tool.name);
+  for (const tool of TOOL_REGISTRY)
+    assert.equal(tool.d9, D9_CAPABLE_TOOLS.has(tool.name), tool.name);
   assert.deepEqual(
-    TOOL_REGISTRY.filter((t) => t.d9).map((t) => t.name).sort(),
+    TOOL_REGISTRY.filter((t) => t.d9)
+      .map((t) => t.name)
+      .sort(),
     [...D9_CAPABLE_TOOLS].sort(),
   );
 });
@@ -47,12 +50,18 @@ test("escopos sem ferramenta no registro são só as engineering_* (despacho pr�
   const registered = new Set(TOOL_REGISTRY.map((t) => t.name));
   const orphan = Object.keys(TOOL_SCOPES).filter((n) => !registered.has(n));
   assert.ok(orphan.length > 0);
-  assert.ok(orphan.every((n) => n.startsWith("engineering_")), orphan.join(","));
+  assert.ok(
+    orphan.every((n) => n.startsWith("engineering_")),
+    orphan.join(","),
+  );
 });
 
 test("despachante genérico: desconhecida e sem escopo falham como antes", async () => {
   const ctx = { principal: { type: "admin", adminId: "admin-teste", scopes: ["*"] }, pending: [] };
-  assert.equal(await callTool("ferramenta_que_nao_existe", {}, ctx), "Ferramenta desconhecida: ferramenta_que_nao_existe");
+  assert.equal(
+    await callTool("ferramenta_que_nao_existe", {}, ctx),
+    "Ferramenta desconhecida: ferramenta_que_nao_existe",
+  );
   const semEscopo = { principal: { type: "bot", adminId: "admin-teste", scopes: [] }, pending: [] };
   assert.match(await callTool("web_search", { query: "x" }, semEscopo), /Permissão negada/);
 });

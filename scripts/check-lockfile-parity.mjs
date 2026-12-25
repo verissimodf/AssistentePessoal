@@ -147,9 +147,7 @@ export function runCheck({ root: base = root, log = console.log, error = console
         if (!version)
           problem(`${label}/package-lock.json: dependência direta ${name} ausente do lock`);
         else if (!satisfies(spec, version))
-          problem(
-            `${label}/package-lock.json: ${name} resolve ${version}, fora do spec ${spec}`,
-          );
+          problem(`${label}/package-lock.json: ${name} resolve ${version}, fora do spec ${spec}`);
       }
     }
 
@@ -184,8 +182,7 @@ export function runCheck({ root: base = root, log = console.log, error = console
         for (const [name, spec] of Object.entries(specs)) {
           const version = bunResolved(bunLock, name);
           resolvedByManager.bun[name] = version;
-          if (!version)
-            problem(`${label}/bun.lock: dependência direta ${name} ausente do lock`);
+          if (!version) problem(`${label}/bun.lock: dependência direta ${name} ausente do lock`);
           else if (!satisfies(spec, version))
             problem(`${label}/bun.lock: ${name} resolve ${version}, fora do spec ${spec}`);
         }

@@ -12,7 +12,12 @@ export const studioErr = (e) => (e instanceof StudioError ? new AuthError(e.stat
 export const socialErr = (e) => (e instanceof SocialError ? new AuthError(e.status, e.code) : e);
 
 /** Serve arquivo local com Range (vídeos precisam de seek; o provedor pode pedir ranges). */
-export function streamLocalMedia(req, res, file, { cacheControl = "private, no-store", trusted } = {}) {
+export function streamLocalMedia(
+  req,
+  res,
+  file,
+  { cacheControl = "private, no-store", trusted } = {},
+) {
   const origin = req.headers.origin;
   // Sem CORS o painel em outra porta/origem (dev :8080 → API :7777) não consegue
   // reproduzir imagem/vídeo: o fetch autenticado é bloqueado pelo navegador.

@@ -3,7 +3,19 @@
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
-import { cancelWorkforceRun, createDefinition, deleteDefinition, getDefinition, getRun, listDefinitions, listTemplates, listRuns as listWorkforceRuns, reconcileRun, startRun, updateDefinition } from "../workforce.js";
+import {
+  cancelWorkforceRun,
+  createDefinition,
+  deleteDefinition,
+  getDefinition,
+  getRun,
+  listDefinitions,
+  listTemplates,
+  listRuns as listWorkforceRuns,
+  reconcileRun,
+  startRun,
+  updateDefinition,
+} from "../workforce.js";
 
 export function registerWorkforceRoutes(route, ctx) {
   const { me, notFound } = ctx;
@@ -98,4 +110,5 @@ export function registerWorkforceRoutes(route, ctx) {
     if (out.error === "not_found") notFound();
     if (out.error) throw workforceError(new Error(out.error));
     return out;
-  });}
+  });
+}

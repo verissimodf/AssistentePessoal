@@ -3,7 +3,27 @@
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
-import { approveDecision, cancelInvestigation, createDecision, createEngineeringProject, createInvestigation, createLearning, deleteEngineeringProject, getDecision, getEngineeringProject, getEvidence, getInvestigation, getLearning, listDecisions, listEngineeringProjects, listEvidenceByInvestigation, listInvestigations, listLearnings, promoteLearning, runInvestigation } from "../engineering.js";
+import {
+  approveDecision,
+  cancelInvestigation,
+  createDecision,
+  createEngineeringProject,
+  createInvestigation,
+  createLearning,
+  deleteEngineeringProject,
+  getDecision,
+  getEngineeringProject,
+  getEvidence,
+  getInvestigation,
+  getLearning,
+  listDecisions,
+  listEngineeringProjects,
+  listEvidenceByInvestigation,
+  listInvestigations,
+  listLearnings,
+  promoteLearning,
+  runInvestigation,
+} from "../engineering.js";
 
 export function registerEngineeringRoutes(route, ctx) {
   const { me, notFound } = ctx;
@@ -63,11 +83,16 @@ export function registerEngineeringRoutes(route, ctx) {
   route("GET", "/api/engineering/investigations", "engineering:read", ({ principal, query }) => ({
     investigations: listInvestigations(me(principal), query?.project_id),
   }));
-  route("GET", "/api/engineering/investigations/:id", "engineering:read", ({ params, principal }) => {
-    const inv = getInvestigation(me(principal), params.id);
-    if (!inv) notFound();
-    return { investigation: inv };
-  });
+  route(
+    "GET",
+    "/api/engineering/investigations/:id",
+    "engineering:read",
+    ({ params, principal }) => {
+      const inv = getInvestigation(me(principal), params.id);
+      if (!inv) notFound();
+      return { investigation: inv };
+    },
+  );
   route(
     "POST",
     "/api/engineering/investigations/:id/cancel",
@@ -183,4 +208,5 @@ export function registerEngineeringRoutes(route, ctx) {
       const decision = getDecision(adminId, params.id);
       return { ok: true, decision };
     },
-  );}
+  );
+}

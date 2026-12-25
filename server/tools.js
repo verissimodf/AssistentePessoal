@@ -1,12 +1,25 @@
-
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { db, now, uid, audit, kvGet, kvSet, DATA_DIR, approvalCorrelation, recordEvidence } from "./db.js";
+import {
+  db,
+  now,
+  uid,
+  audit,
+  kvGet,
+  kvSet,
+  DATA_DIR,
+  approvalCorrelation,
+  recordEvidence,
+} from "./db.js";
 import { getSettings } from "./settings.js";
 import { createPendingApproval, isFreshApproval, forgetFreshApproval } from "./approval-queue.js";
-import { approvalProofValid, workflowApprovalBinding, recordWorkflowResolution } from "./approval-proof.js";
+import {
+  approvalProofValid,
+  workflowApprovalBinding,
+  recordWorkflowResolution,
+} from "./approval-proof.js";
 import { neutralizePromptData } from "./text-normalize.js";
 import { can, isVerifiedAdmin, TOOL_SCOPES, AuthError } from "./auth.js";
 import { embed, cosine } from "./llm.js";
@@ -16,10 +29,20 @@ import { sendMessage, describeSend } from "./comms.js";
 import { safeFetch, assertPublicHost } from "./urlpolicy.js";
 import { getMailArchive } from "./mail-archive-service.js";
 import { runBrowserAction } from "./browser.js";
-import { isBrowserWrite, protectBrowserAction, unprotectBrowserAction, browserHostAllowed } from "./browser-approval.js";
+import {
+  isBrowserWrite,
+  protectBrowserAction,
+  unprotectBrowserAction,
+  browserHostAllowed,
+} from "./browser-approval.js";
 import { describeAgentMailSend, sendAgentMailApproved } from "./agentmail.js";
 import { verifyTaskOwnership } from "./moneyprinter.js";
-import { createMediaTask, updateMediaTask, getMediaTaskByExternalId, mediaTaskOwnedBy } from "./media-tasks.js";
+import {
+  createMediaTask,
+  updateMediaTask,
+  getMediaTaskByExternalId,
+  mediaTaskOwnedBy,
+} from "./media-tasks.js";
 import { cancelPendingPost, publishSocialPost, SocialError } from "./social.js";
 import { createCoreTools } from "./tools/core.js";
 import { createMailTools } from "./tools/mail.js";
@@ -966,11 +989,11 @@ export function classifyOutcome(kind, result) {
   if (kind === "send_message") {
     if (/^Enviado no /m.test(o)) return "confirmed";
     if (
-      /cancelad|desabilitad|sem destinatário|sem proprietário|Canal .* não habilitado|Telegram \d+|WhatsApp \d+/i.test(
+      /cancelad|desabilitad|sem destinatário|sem proprietário|sem token|sem chat pareado|formato inválido|Canal .* não habilitado|Telegram \d+|Telegram respondeu HTTP \d+|Telegram recusou o token|Telegram limitou as chamadas|WhatsApp \d+/i.test(
         o,
       )
     )
-      return /cancelad|desabilitad|sem destinatário|sem proprietário|Canal .* não habilitado/i.test(
+      return /cancelad|desabilitad|sem destinatário|sem proprietário|sem token|sem chat pareado|formato inválido|Canal .* não habilitado/i.test(
         o,
       )
         ? "denied"
@@ -1120,7 +1143,35 @@ export function mptTaskSnapshot(taskId, adminId = null) {
 // Cada domínio em server/tools/*.js declara nome, escopo, capacidade D9, definição
 // pública e handler. Adicionar ferramenta = adicionar entrada no domínio, sem tocar
 // no despachante. A ordem abaixo é a ordem histórica do catálogo (TOOL_DEFS).
-const toolDeps = { GB_DURABILITY, GB_REMEMBER_TARGETS, GB_TARGETS, REA_INTEGRATION_ID, context7Docs, corr, crawlPage, ctxCorrelation, fetchUrl, gbFormatRecall, gbRun, gbShort, mptTaskOwnedBy, mptTaskSnapshot, openhandsFingerprint, queueApproval, reaCommandOk, reaFingerprint, reaResolvePath, recall, remember, rememberMptTask, resultText, runShell, sanitizeDocumentSnippet, webSearch, who };
+const toolDeps = {
+  GB_DURABILITY,
+  GB_REMEMBER_TARGETS,
+  GB_TARGETS,
+  REA_INTEGRATION_ID,
+  context7Docs,
+  corr,
+  crawlPage,
+  ctxCorrelation,
+  fetchUrl,
+  gbFormatRecall,
+  gbRun,
+  gbShort,
+  mptTaskOwnedBy,
+  mptTaskSnapshot,
+  openhandsFingerprint,
+  queueApproval,
+  reaCommandOk,
+  reaFingerprint,
+  reaResolvePath,
+  recall,
+  remember,
+  rememberMptTask,
+  resultText,
+  runShell,
+  sanitizeDocumentSnippet,
+  webSearch,
+  who,
+};
 export const TOOL_REGISTRY = [
   ...createCoreTools(toolDeps),
   ...createMailTools(toolDeps),
@@ -1508,19 +1559,19 @@ export async function resolveApproval(id, approve, principal, review = {}) {
                 : kind === "gmail_send" || kind === "gmail_organize" || kind === "mcp_call"
                   ? null // conta/classificação/hash/fingerprint revalidados na execução do núcleo
                   : kind === "browser_action"
-                  ? s.integrations?.browser?.enabled &&
-                    (!action?.params?.url ||
-                      browserHostAllowed(
-                        action.params.url,
-                        s.integrations.browser.allowedHosts || [],
-                      ))
-                    ? null
-                    : "integration_disabled"
-                  : kind === "social_publish"
-                    ? // A conexão/estado do post é revalidada dentro de publishSocialPost; aqui
-                      // não há configuração local que possa "abrir" a publicação.
-                      null
-                    : "unknown_action";
+                    ? s.integrations?.browser?.enabled &&
+                      (!action?.params?.url ||
+                        browserHostAllowed(
+                          action.params.url,
+                          s.integrations.browser.allowedHosts || [],
+                        ))
+                      ? null
+                      : "integration_disabled"
+                    : kind === "social_publish"
+                      ? // A conexão/estado do post é revalidada dentro de publishSocialPost; aqui
+                        // não há configuração local que possa "abrir" a publicação.
+                        null
+                      : "unknown_action";
   const next = !approve || gate ? "denied" : "running";
   // Claim atômico com revalidação: dentro de BEGIN IMMEDIATE reconfere comando, ação congelada,
   // owner e prova HMAC antes do UPDATE condicional — adulteração entre leitura e claim não passa.
@@ -1699,8 +1750,7 @@ export async function resolveApproval(id, approve, principal, review = {}) {
             : `Organização Gmail falhou: ${r.errorCode || "erro"}.`,
         state: r.state === "done" ? "completed" : "failed",
       };
-    }
-    else if (kind === "mcp_call") {
+    } else if (kind === "mcp_call") {
       const { executeMcpCall } = await import("./mcp-client.js");
       result = await executeMcpCall(adminId, action, { approvalId: id });
     } else if (kind === "browser_action") {

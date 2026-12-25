@@ -130,9 +130,7 @@ function validateRegistration(body = {}) {
   const envEntries = Object.entries(env);
   if (
     envEntries.length > 16 ||
-    envEntries.some(
-      ([k, v]) => !ENV_NAME_RE.test(k) || typeof v !== "string" || v.length > 4096,
-    )
+    envEntries.some(([k, v]) => !ENV_NAME_RE.test(k) || typeof v !== "string" || v.length > 4096)
   )
     fail("mcp_env_invalid");
   return { name, slug: slugify(name), transport, command, args, env };
@@ -297,9 +295,7 @@ function acquire(serverId) {
  * envio é efeito incerto (unknown), nunca retry automático.
  */
 function stdioSession(server, { timeoutMs }) {
-  const env = server.env_secret_encrypted
-    ? JSON.parse(decrypt(server.env_secret_encrypted))
-    : {};
+  const env = server.env_secret_encrypted ? JSON.parse(decrypt(server.env_secret_encrypted)) : {};
   const cwd = join(DATA_DIR, "mcp", server.id);
   mkdirSync(cwd, { recursive: true, mode: 0o700 });
   const child = spawn(server.command, JSON.parse(server.args_json), {
@@ -307,7 +303,10 @@ function stdioSession(server, { timeoutMs }) {
     cwd,
     // Ambiente mínimo: nada do processo pai além do registrado pelo admin
     // (SystemRoot é exigido pelo Windows para spawn; não carrega segredo).
-    env: { ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot } : {}), ...env },
+    env: {
+      ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot } : {}),
+      ...env,
+    },
     stdio: ["pipe", "pipe", "pipe"],
     detached: process.platform !== "win32",
     windowsHide: true,
@@ -732,23 +731,42 @@ export async function executeMcpCall(adminId, action, opts = {}) {
   const started = performance.now();
   const entry = resolveGovernedMcpTool(adminId, action?.publicName);
   if (!entry || entry.toolId !== action.toolId || entry.serverId !== action.serverId)
-    return { output: "Ferramenta MCP não está mais classificada/habilitada; nada foi executado.", state: "failed" };
+    return {
+      output: "Ferramenta MCP não está mais classificada/habilitada; nada foi executado.",
+      state: "failed",
+    };
   if (entry.definitionHash !== action.definitionHash)
     return {
-      output: "Definição da ferramenta MCP mudou desde a classificação; voltou para quarentena e nada foi executado.",
+      output:
+        "Definição da ferramenta MCP mudou desde a classificação; voltou para quarentena e nada foi executado.",
       state: "failed",
     };
   if (mcpArgsFingerprint(action.args) !== action.fingerprint)
-    return { output: "Fingerprint dos argumentos MCP não confere; nada foi executado.", state: "failed" };
+    return {
+      output: "Fingerprint dos argumentos MCP não confere; nada foi executado.",
+      state: "failed",
+    };
   const server = serverRow(adminId, entry.serverId);
   try {
-    const result = await withSession(server, opts.timeoutMs ?? MCP_LIMITS.callTimeoutMs, (session) =>
-      session.request("tools/call", { name: entry.remoteName, arguments: action.args ?? {} }),
+    const result = await withSession(
+      server,
+      opts.timeoutMs ?? MCP_LIMITS.callTimeoutMs,
+      (session) =>
+        session.request("tools/call", { name: entry.remoteName, arguments: action.args ?? {} }),
     );
     const isError = !!result?.isError;
-    recordCall(adminId, entry, isError ? "error" : "success", performance.now() - started, opts.approvalId);
+    recordCall(
+      adminId,
+      entry,
+      isError ? "error" : "success",
+      performance.now() - started,
+      opts.approvalId,
+    );
     return {
-      output: delimitOutput(entry, resultText(result) || (isError ? "[erro do servidor MCP]" : "[sem conteúdo]")),
+      output: delimitOutput(
+        entry,
+        resultText(result) || (isError ? "[erro do servidor MCP]" : "[sem conteúdo]"),
+      ),
       state: isError ? "failed" : "completed",
     };
   } catch (e) {

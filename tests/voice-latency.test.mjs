@@ -68,7 +68,8 @@ test("tracker: soma stt+geração+tts no primeiro áudio, sem conteúdo nas amos
   });
   assert.equal(tracker.size(), 0);
   // Amostras só têm etapa/duração/erro — nada de texto, áudio ou ID.
-  for (const s of samples) assert.deepEqual(Object.keys(s).sort(), ["durationMs", "error", "stage"]);
+  for (const s of samples)
+    assert.deepEqual(Object.keys(s).sort(), ["durationMs", "error", "stage"]);
   assert.ok(samples.some((s) => s.stage === "turn_first_audio" && s.durationMs === 3000));
   t += 1;
 });
@@ -87,7 +88,12 @@ test("tracker: turno de texto falado soma geração+tts com stt_ms null", () => 
 
 test("tracker: sem geração ou sem tts não inventa primeiro áudio; TTL e teto limitam memória", () => {
   let t = 0;
-  const tracker = createVoiceLatencyTracker({ now: () => t, record: () => {}, maxTurns: 2, ttlMs: 100 });
+  const tracker = createVoiceLatencyTracker({
+    now: () => t,
+    record: () => {},
+    maxTurns: 2,
+    ttlMs: 100,
+  });
   tracker.note("a", "generation", 10);
   assert.equal(tracker.complete("a"), null);
   tracker.note("b", "generation", 10);
@@ -159,7 +165,10 @@ test("stt: etapas registradas e latency_ms devolvido, sem texto na métrica", as
   assert.ok(Number.isFinite(out.latency_ms) && out.latency_ms >= 0);
   const stages = metrics.snapshot(60).voiceStages;
   for (const name of ["stt_validate", "stt_service", "stt_total"])
-    assert.ok(stages.some((r) => r.name === name && r.count >= 1), name);
+    assert.ok(
+      stages.some((r) => r.name === name && r.count >= 1),
+      name,
+    );
   assert.equal(stages.find((r) => r.name === "stt_total").count, before + 1);
   assert.ok(!JSON.stringify(stages).includes("olá"));
 });

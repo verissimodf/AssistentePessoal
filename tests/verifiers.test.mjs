@@ -186,7 +186,15 @@ test("classifyOutcome preserva os contratos documentados", () => {
 // ---------- sendMessage: pós-condição real do provedor ----------
 const setTelegram = () =>
   updateSettings(
-    { comms: { telegram: { enabled: true, botToken: "tok-teste", chatId: "42" } } },
+    {
+      comms: {
+        telegram: {
+          enabled: true,
+          botToken: "123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          chatId: "42",
+        },
+      },
+    },
     { adminId: A.adminId, allowGlobal: false },
   );
 const setWhatsapp = () =>
@@ -204,6 +212,7 @@ test("telegram: 2xx com message_id → verificador comprovado", async () => {
   globalThis.fetch = async () => ({
     ok: true,
     status: 200,
+    json: async () => ({ ok: true, result: { message_id: 777 } }),
     text: async () => JSON.stringify({ ok: true, result: { message_id: 777 } }),
   });
   const r = await sendMessage(A.adminId, "telegram", "olá", undefined);
@@ -216,6 +225,9 @@ test("telegram: 2xx SEM identificador (corpo vazio/malformado) → não comprova
   globalThis.fetch = async () => ({
     ok: true,
     status: 200,
+    json: async () => {
+      throw new SyntaxError("Unexpected token <");
+    },
     text: async () => "<html>200 OK</html>",
   });
   const r = await sendMessage(A.adminId, "telegram", "olá", undefined);
@@ -227,18 +239,24 @@ test("telegram: 2xx SEM identificador (corpo vazio/malformado) → não comprova
   globalThis.fetch = async () => ({
     ok: true,
     status: 200,
+    json: async () => ({ ok: true }),
     text: async () => JSON.stringify({ ok: true }),
   });
   const r2 = await sendMessage(A.adminId, "telegram", "olá", undefined);
   assert.deepEqual(r2.verify, { verifier: "http_status", ok: false });
 });
 
-test("telegram: erro HTTP → sem verificador e mensagem de falha", async () => {
+test("telegram: erro HTTP → verificador falso e mensagem de falha", async () => {
   setTelegram();
-  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => "Bad Request" });
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 400,
+    json: async () => ({ ok: false, description: "Bad Request" }),
+    text: async () => "Bad Request",
+  });
   const r = await sendMessage(A.adminId, "telegram", "olá", undefined);
-  assert.equal(r.verify, undefined);
-  assert.match(r.output, /Telegram 400/);
+  assert.deepEqual(r.verify, { verifier: "http_status", ok: false });
+  assert.match(r.output, /Telegram.*400/);
 });
 
 test("whatsapp: 2xx com messages[0].id → comprovado; sem id → não comprovado", async () => {
@@ -257,9 +275,17 @@ test("whatsapp: 2xx com messages[0].id → comprovado; sem id → não comprovad
 
 test("sendMessage nunca vaza token/segredo no output", async () => {
   setTelegram();
-  globalThis.fetch = async () => ({ ok: false, status: 401, text: async () => "unauthorized" });
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 401,
+    json: async () => ({ ok: false, description: "unauthorized" }),
+    text: async () => "unauthorized",
+  });
   const r = await sendMessage(A.adminId, "telegram", "olá", undefined);
-  assert.ok(!String(r.output).includes("tok-teste"), "token fora do output");
+  assert.ok(
+    !String(r.output).includes("123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+    "token fora do output",
+  );
   assert.ok(!JSON.stringify(r).includes("tok-wa"));
 });
 
@@ -284,6 +310,7 @@ test("integração: envio comprovado pelo provedor grava verification=verified",
   globalThis.fetch = async () => ({
     ok: true,
     status: 200,
+    json: async () => ({ ok: true, result: { message_id: 9001 } }),
     text: async () => JSON.stringify({ ok: true, result: { message_id: 9001 } }),
   });
   const c = ctx();
@@ -303,6 +330,7 @@ test("integração: 2xx SEM identificador fica unverified — nunca verified", a
   globalThis.fetch = async () => ({
     ok: true,
     status: 200,
+    json: async () => ({ ok: true }),
     text: async () => JSON.stringify({ ok: true }),
   });
   const c = ctx();
@@ -315,7 +343,12 @@ test("integração: 2xx SEM identificador fica unverified — nunca verified", a
 });
 
 test("integração: falha HTTP grava verification=failed e status error", async () => {
-  globalThis.fetch = async () => ({ ok: false, status: 403, text: async () => "forbidden" });
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 403,
+    json: async () => ({ ok: false, description: "forbidden" }),
+    text: async () => "forbidden",
+  });
   const c = ctx();
   await callTool("send_message", { channel: "telegram", text: "vai falhar" }, c);
   const id = c.pending[0].id;

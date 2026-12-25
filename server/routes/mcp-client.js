@@ -28,8 +28,7 @@ export function registerMcpClientRoutes(route, ctx) {
             ? 429
             : e.code === "mcp_server_exists"
               ? 409
-              : e.code.startsWith("mcp_") &&
-                  /(invalid|unsupported|owner_required)/.test(e.code)
+              : e.code.startsWith("mcp_") && /(invalid|unsupported|owner_required)/.test(e.code)
                 ? 400
                 : 502;
         throw new AuthError(status, e.code);
@@ -38,7 +37,12 @@ export function registerMcpClientRoutes(route, ctx) {
     }
   };
 
-  route("GET", "/api/mcp/servers", "session", wrap(({ principal }) => listMcpServers(me(principal))));
+  route(
+    "GET",
+    "/api/mcp/servers",
+    "session",
+    wrap(({ principal }) => listMcpServers(me(principal))),
+  );
   route(
     "POST",
     "/api/mcp/servers",

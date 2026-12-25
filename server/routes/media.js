@@ -5,10 +5,41 @@
 import { AuthError } from "../auth.js";
 import { MPT_MAX_BYTES, fetchMoneyPrinterFile, getMoneyPrinterClient } from "../moneyprinter.js";
 import { getSettings } from "../settings.js";
-import { cancelVideoJob, clearFailedVideoJobs, createVideoJob, deleteVideoJob, getVideoJob, listVideoJobs, retryVideoJob, startVideoJob, trimStudioAsset, videoStatus } from "../studio-video.js";
-import { cancelStudioJob, clearFailedStudioJobs, createStudioJob, deleteStudioAsset, deleteStudioJob, getStudioJob, listStudioAssets, listStudioJobs, saveStudioUpload, startStudioJob, studioAssetFile, studioStatus } from "../studio.js";
+import {
+  cancelVideoJob,
+  clearFailedVideoJobs,
+  createVideoJob,
+  deleteVideoJob,
+  getVideoJob,
+  listVideoJobs,
+  retryVideoJob,
+  startVideoJob,
+  trimStudioAsset,
+  videoStatus,
+} from "../studio-video.js";
+import {
+  cancelStudioJob,
+  clearFailedStudioJobs,
+  createStudioJob,
+  deleteStudioAsset,
+  deleteStudioJob,
+  getStudioJob,
+  listStudioAssets,
+  listStudioJobs,
+  saveStudioUpload,
+  startStudioJob,
+  studioAssetFile,
+  studioStatus,
+} from "../studio.js";
 import { mptTaskOwnedBy, mptTaskSnapshot, rememberMptTask } from "../tools.js";
-import { getTutorialJob, listTutorialJobs, saveTutorialUpload, startTutorialPipeline, tutorialSourceFile, tutorialThumbnailFile } from "../tutorials.js";
+import {
+  getTutorialJob,
+  listTutorialJobs,
+  saveTutorialUpload,
+  startTutorialPipeline,
+  tutorialSourceFile,
+  tutorialThumbnailFile,
+} from "../tutorials.js";
 import { streamLocalMedia, studioErr, videoErr } from "./media-helpers.js";
 import { createReadStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
@@ -202,10 +233,7 @@ export function registerMediaRoutes(route, ctx) {
   // Estúdio de imagem (local) e publicação social com D9.
   // ---------------------------------------------------------------------------
 
-
-
   /** Serve arquivo local com Range (vídeos precisam de seek; o provedor pode pedir ranges). */
-
 
   route("GET", "/api/studio/status", "media:read", () => ({ studio: studioStatus() }));
   route("GET", "/api/studio/jobs", "media:read", ({ principal }) => ({
@@ -285,7 +313,6 @@ export function registerMediaRoutes(route, ctx) {
   // ---------------------------------------------------------------------------
   // Estúdio de vídeo (WanGP local, opcional). Sem worker o provedor fica desligado.
   // ---------------------------------------------------------------------------
-
 
   route("GET", "/api/studio/video/status", "media:read", async () => ({
     video: await videoStatus(),
@@ -506,4 +533,5 @@ export function registerMediaRoutes(route, ctx) {
         fallback: "deterministic_local_mock",
       };
     }
-  });}
+  });
+}

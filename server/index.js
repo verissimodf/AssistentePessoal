@@ -1,4 +1,3 @@
-
 import { initTelemetry, shutdownTelemetry } from "./telemetry.js";
 import { registerKnowledgeGraphRoutes } from "./routes/knowledge-graph.js";
 import { registerHarnessRoutes } from "./routes/harness.js";
@@ -34,7 +33,12 @@ import { db, auth, audit, DATA_DIR } from "./db.js";
 import { runAuditRetention } from "./audit-retention.js";
 import { AuthError, can, isVerifiedAdmin } from "./auth.js";
 import { createRateLimiter, limitsFromEnv, routeClass } from "./rate-limit.js";
-import { SESSION_COOKIE, cookieBootWarning, cookieConfigFromEnv, sessionCookieHeader } from "./session-cookie.js";
+import {
+  SESSION_COOKIE,
+  cookieBootWarning,
+  cookieConfigFromEnv,
+  sessionCookieHeader,
+} from "./session-cookie.js";
 import { getSettings } from "./settings.js";
 import { runAgent } from "./llm.js";
 import { cleanupCrawls, recoverCrawls } from "./crawler.js";
@@ -239,7 +243,16 @@ const notFound = () => {
   throw new AuthError(404, "not_found");
 };
 const numParam = (v) => (v === null || v === "" ? undefined : Number(v));
-const routeCtx = { me, notFound, numParam, trusted, cookieHeader, readCookie, VERSION, BUILD_COMMIT };
+const routeCtx = {
+  me,
+  notFound,
+  numParam,
+  trusted,
+  cookieHeader,
+  readCookie,
+  VERSION,
+  BUILD_COMMIT,
+};
 registerCoreRoutes(route, routeCtx);
 registerMediaRoutes(route, routeCtx);
 registerSocialRoutes(route, routeCtx);
@@ -354,7 +367,12 @@ export function createApp(opts = {}) {
     res.once("finish", () => {
       const durationMs = performance.now() - startedAt;
       if (matchedPattern)
-        recordRouteMetric({ method: req.method, pattern: matchedPattern, status: statusCode, durationMs });
+        recordRouteMetric({
+          method: req.method,
+          pattern: matchedPattern,
+          status: statusCode,
+          durationMs,
+        });
       if (statusCode >= 500 || durationMs > 2000)
         structuredLog(statusCode >= 500 ? "error" : "warn", "http.request", {
           correlationId,

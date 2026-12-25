@@ -6,17 +6,17 @@
 // sendo can()/TOOL_SCOPES re-checados em callTool.
 
 export function createReachFilmTools(deps) {
-  const {  } = deps;
+  const {} = deps;
   return [
     {
       name: "reach_search",
       scope: "web",
       d9: false,
       def: {
-          description:
-            "Pesquisa multi-canal na internet aberta (YouTube, GitHub, Reddit, V2EX, Bilibili, Xueqiu, Web) sem custos de API. Retorna envelope v1 padronizado.",
-          params: { channel: "string", query: "string", limit: "number" },
-        },
+        description:
+          "Pesquisa multi-canal na internet aberta (YouTube, GitHub, Reddit, V2EX, Bilibili, Xueqiu, Web) sem custos de API. Retorna envelope v1 padronizado.",
+        params: { channel: "string", query: "string", limit: "number" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const channel = String(input.channel || "web").toLowerCase();
         const query = String(input.query || "");
@@ -56,10 +56,10 @@ export function createReachFilmTools(deps) {
       scope: "web",
       d9: false,
       def: {
-          description:
-            "Lê e extrai dados limpos ou transcrições de uma URL com detecção automática de plataforma (YouTube, GitHub, Reddit, V2EX, Bilibili, Web).",
-          params: { url: "string" },
-        },
+        description:
+          "Lê e extrai dados limpos ou transcrições de uma URL com detecção automática de plataforma (YouTube, GitHub, Reddit, V2EX, Bilibili, Web).",
+        params: { url: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const url = String(input.url || "");
         const { reachRead } = await import("../reach.js");
@@ -71,9 +71,9 @@ export function createReachFilmTools(deps) {
       scope: "web",
       d9: false,
       def: {
-          description: "Diagnostica a saúde e prontidão operacional dos canais do Agent Reach.",
-          params: {},
-        },
+        description: "Diagnostica a saúde e prontidão operacional dos canais do Agent Reach.",
+        params: {},
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { reachDoctor } = await import("../reach.js");
         return JSON.stringify(await reachDoctor());
@@ -84,10 +84,10 @@ export function createReachFilmTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Lista os estilos cinematográficos em código disponíveis (Lemo-Opuscar): paletas, gramática de movimento e direção.",
-          params: {},
-        },
+        description:
+          "Lista os estilos cinematográficos em código disponíveis (Lemo-Opuscar): paletas, gramática de movimento e direção.",
+        params: {},
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { listOpuscarStyles } = await import("../video/opuscar.js");
         const styles = listOpuscarStyles();
@@ -99,10 +99,10 @@ export function createReachFilmTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Gera filme determinístico em código (Canvas/WebGL) com mapa de sincronização Q-Map, legendas e normalização a -14 LUFS.",
-          params: { qmap: "object", code: "string" },
-        },
+        description:
+          "Gera filme determinístico em código (Canvas/WebGL) com mapa de sincronização Q-Map, legendas e normalização a -14 LUFS.",
+        params: { qmap: "object", code: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { createOpuscarFilm } = await import("../video/opuscar.js");
         try {
@@ -122,10 +122,10 @@ export function createReachFilmTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Lista os pipelines e modelos de cena do OpenMontage (screen-demo, animated-explainer, cinematic, documentary-montage, clip-factory).",
-          params: {},
-        },
+        description:
+          "Lista os pipelines e modelos de cena do OpenMontage (screen-demo, animated-explainer, cinematic, documentary-montage, clip-factory).",
+        params: {},
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { listMontagePipelines } = await import("../montage.js");
         return JSON.stringify(listMontagePipelines(), null, 2);
@@ -136,10 +136,10 @@ export function createReachFilmTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Gera ou valida uma timeline estruturada de cortes e cenas do OpenMontage a partir de um tópico e pipeline selecionado.",
-          params: { topic: "string", pipelineId: "string", durationSeconds: "number" },
-        },
+        description:
+          "Gera ou valida uma timeline estruturada de cortes e cenas do OpenMontage a partir de um tópico e pipeline selecionado.",
+        params: { topic: "string", pipelineId: "string", durationSeconds: "number" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { generateMontageTimeline } = await import("../montage.js");
         try {
@@ -159,10 +159,10 @@ export function createReachFilmTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Enfileira a renderização determinística de um vídeo OpenMontage a partir de uma timeline estruturada de cenas.",
-          params: { timeline: "object", pipelineId: "string", title: "string" },
-        },
+        description:
+          "Enfileira a renderização determinística de um vídeo OpenMontage a partir de uma timeline estruturada de cenas.",
+        params: { timeline: "object", pipelineId: "string", title: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { createMontageRenderJob } = await import("../montage.js");
         try {
@@ -183,10 +183,10 @@ export function createReachFilmTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Audita uma timeline do OpenMontage contra o piso de qualidade (Craft Floor), safe areas de redes sociais (TikTok, Reels, Shorts), contraste WCAG e tempos de leitura.",
-          params: { timeline: "object", platform: "string" },
-        },
+        description:
+          "Audita uma timeline do OpenMontage contra o piso de qualidade (Craft Floor), safe areas de redes sociais (TikTok, Reels, Shorts), contraste WCAG e tempos de leitura.",
+        params: { timeline: "object", platform: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { verifyCraftFloor } = await import("../montage.js");
         try {
@@ -202,10 +202,10 @@ export function createReachFilmTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Alinha temporalmente os cortes de uma timeline aos limites de palavras de uma transcrição falada (Speech-Sync).",
-          params: { timeline: "object", transcript: "object" },
-        },
+        description:
+          "Alinha temporalmente os cortes de uma timeline aos limites de palavras de uma transcrição falada (Speech-Sync).",
+        params: { timeline: "object", transcript: "object" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { alignTimelineToSpeech } = await import("../montage.js");
         try {
@@ -221,10 +221,10 @@ export function createReachFilmTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Exporta uma timeline do OpenMontage como rascunho oficial do CapCut (draft_content.json) com faixas editáveis separadas para vídeo, texto e áudio.",
-          params: { timeline: "object", pipelineId: "string", title: "string" },
-        },
+        description:
+          "Exporta uma timeline do OpenMontage como rascunho oficial do CapCut (draft_content.json) com faixas editáveis separadas para vídeo, texto e áudio.",
+        params: { timeline: "object", pipelineId: "string", title: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { exportMontageToCapCut } = await import("../montage.js");
         try {
@@ -245,10 +245,10 @@ export function createReachFilmTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Despacha um comando estruturado para o worker MoneyPrinterTurbo (create_project, plan_pipeline, render_final, etc.).",
-          params: { command: "string", params: "object" },
-        },
+        description:
+          "Despacha um comando estruturado para o worker MoneyPrinterTurbo (create_project, plan_pipeline, render_final, etc.).",
+        params: { command: "string", params: "object" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { dispatchMoneyPrinterCommand } = await import("../moneyprinter.js");
         try {
@@ -268,10 +268,10 @@ export function createReachFilmTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Consulta o status e o progresso de uma tarefa de renderização do MoneyPrinterTurbo.",
-          params: { taskId: "string" },
-        },
+        description:
+          "Consulta o status e o progresso de uma tarefa de renderização do MoneyPrinterTurbo.",
+        params: { taskId: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { getMoneyPrinterTask } = await import("../moneyprinter.js");
         const task = getMoneyPrinterTask(adminId, input.taskId);
@@ -283,10 +283,10 @@ export function createReachFilmTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Lista os artefatos de vídeo e áudio gerados pelo MoneyPrinterTurbo pertencentes ao administrador.",
-          params: {},
-        },
+        description:
+          "Lista os artefatos de vídeo e áudio gerados pelo MoneyPrinterTurbo pertencentes ao administrador.",
+        params: {},
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { listMoneyPrinterTasks } = await import("../moneyprinter.js");
         return JSON.stringify(listMoneyPrinterTasks(adminId), null, 2);
@@ -297,10 +297,10 @@ export function createReachFilmTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Cria um projeto OpenFilm local: pasta com film.html (esqueleto válido com uma cena), scenes/, assets/ e exports/, sob data/films/ com ownership do administrador.",
-          params: {},
-        },
+        description:
+          "Cria um projeto OpenFilm local: pasta com film.html (esqueleto válido com uma cena), scenes/, assets/ e exports/, sob data/films/ com ownership do administrador.",
+        params: {},
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { createProject, OpenFilmError } = await import("../openfilm.js");
         try {
@@ -315,17 +315,21 @@ export function createReachFilmTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Solicita ao media-worker a renderização de um projeto OpenFilm (fail-closed sem worker configurado; nunca executa render local).",
-          params: { id: "string" },
-        },
+        description:
+          "Solicita ao media-worker a renderização de um projeto OpenFilm (fail-closed sem worker configurado; nunca executa render local).",
+        params: { id: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // Revalidação no choke point: ownership (404 para alheio) + worker configurado são
         // checados de novo em requestRender no momento da execução — nem bots, nem caminhos
         // indiretos (MCP/Telegram) podem pular o portão apenas porque a rota existe.
         const { requestRender, OpenFilmError } = await import("../openfilm.js");
         try {
-          return JSON.stringify(await requestRender(ctx.principal, String(input.id || "")), null, 2);
+          return JSON.stringify(
+            await requestRender(ctx.principal, String(input.id || "")),
+            null,
+            2,
+          );
         } catch (e) {
           if (e instanceof OpenFilmError)
             return `Erro OpenFilm (${e.code}): ${e.code === "render_disabled" ? "media-worker não configurado — render falhou fechado." : e.code === "not_found" ? "projeto não encontrado." : "falha ao solicitar render ao worker."}`;
@@ -338,10 +342,10 @@ export function createReachFilmTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Lista os projetos OpenFilm do administrador com a mídia renderizada (exports) disponível.",
-          params: {},
-        },
+        description:
+          "Lista os projetos OpenFilm do administrador com a mídia renderizada (exports) disponível.",
+        params: {},
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { listProjects, OpenFilmError } = await import("../openfilm.js");
         try {
@@ -356,9 +360,9 @@ export function createReachFilmTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description: "Lista a mídia renderizada (exports) de um projeto OpenFilm do administrador.",
-          params: { id: "string" },
-        },
+        description: "Lista a mídia renderizada (exports) de um projeto OpenFilm do administrador.",
+        params: { id: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const { listExports, OpenFilmError } = await import("../openfilm.js");
         try {

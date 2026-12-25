@@ -58,10 +58,7 @@ test("enqueue é idempotente por ocorrência e guarda payload cifrado", () => {
 test("enqueue de bot sem dono não cria job (ownership explícita)", () => {
   const bot = addBot("jq-sem-dono", { owned: false });
   assert.equal(jobs.enqueueScheduledBot(bot, "x", "daily", "2026-12-19"), null);
-  assert.equal(
-    db.prepare("SELECT COUNT(*) n FROM durable_jobs WHERE bot_id = ?").get(bot.id).n,
-    0,
-  );
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM durable_jobs WHERE bot_id = ?").get(bot.id).n, 0);
 });
 
 test("processamento com sucesso marca succeeded e lista só para o dono", async () => {

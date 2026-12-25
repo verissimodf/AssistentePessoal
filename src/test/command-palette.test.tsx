@@ -99,9 +99,9 @@ describe("CommandPalette Component (Ctrl+K / Cmd+K)", () => {
     expect(screen.getByText("Sincronizar Vetores RAG Pendentes")).toBeInTheDocument();
     expect(screen.getByText("Kayla Command")).toBeInTheDocument();
 
-    // Verifica que todas as 27 rotas de HUBS estão indexadas
+    // Verifica que todas as 28 rotas de HUBS estão indexadas
     const routeItems = document.querySelectorAll("[data-route-path]");
-    expect(routeItems.length).toBe(27);
+    expect(routeItems.length).toBe(28);
 
     // Digita filtro para ação de sincronização RAG
     const input = screen.getByTestId("input-command-palette");

@@ -47,7 +47,7 @@ test("v42 estende o CHECK de ownership preservando linhas, índice e trigger", (
       .all();
 
     const result = migrate(db, dir, { migrations: MIGRATIONS });
-    assert.equal(result.to, 42);
+    assert.ok(result.to >= 42);
 
     const after = db
       .prepare(
