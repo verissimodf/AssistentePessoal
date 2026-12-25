@@ -32,7 +32,14 @@ for (const [file, service] of specs) {
           {
             cwd: dir,
             encoding: "utf8",
-            env: { PATH: process.env.PATH, HOME: dir, ...extra },
+            env: {
+              PATH: process.env.PATH,
+              HOME: dir,
+              ...(process.env.USERPROFILE ? { USERPROFILE: process.env.USERPROFILE } : {}),
+              ...(process.env.ProgramData ? { ProgramData: process.env.ProgramData } : {}),
+              ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+              ...extra,
+            },
           },
         );
         assert.equal(result.status, 0, result.stderr);

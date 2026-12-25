@@ -116,7 +116,8 @@ function validateRegistration(body = {}) {
   if (transport !== "stdio") fail("mcp_transport_unsupported");
   const command = String(body.command ?? "").trim();
   // Sem shell e sem interpolação: caminho absoluto, sem metacaracteres.
-  if (!isAbsolute(command) || /[\s;&|<>$`"'\\]/.test(command.replace(/^[a-zA-Z]:/, "")))
+  const forbidden = process.platform === "win32" ? /[;&|<>$`"'\0\r\n]/ : /[\s;&|<>$`"'\\]/;
+  if (!isAbsolute(command) || forbidden.test(command.replace(/^[a-zA-Z]:/, "")))
     fail("mcp_command_invalid");
   const args = body.args ?? [];
   if (
