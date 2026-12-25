@@ -3,10 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import {
-  parseJUnitDurations,
-  summarizeDurations,
-} from "../scripts/report-test-durations.mjs";
+import { parseJUnitDurations, summarizeDurations } from "../scripts/report-test-durations.mjs";
 
 const XML = `<?xml version="1.0" encoding="utf-8"?>
 <testsuites>

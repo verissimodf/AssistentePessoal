@@ -47,7 +47,9 @@ test("registro nasce desabilitado, segredo cifrado e mascarado na API", async ()
   assert.equal(server.enabled, false);
   assert.deepEqual(server.envNames, ["FIXTURE_SECRET"]);
   assert.ok(!JSON.stringify(server).includes(SECRET));
-  const row = db.prepare("SELECT env_secret_encrypted FROM mcp_servers WHERE id = ?").get(server.id);
+  const row = db
+    .prepare("SELECT env_secret_encrypted FROM mcp_servers WHERE id = ?")
+    .get(server.id);
   assert.ok(row.env_secret_encrypted.startsWith("enc:"));
   assert.ok(!row.env_secret_encrypted.includes(SECRET));
   // Comando arbitrário com shell/interpolação é recusado.
@@ -75,7 +77,10 @@ test("descoberta coloca tudo em quarentena: invisível e inexequível", async ()
 
 test("classificação exige escopo existente e não proibido", async () => {
   await setup();
-  assert.throws(() => mcp.classifyMcpTool(ADMIN, tools.fixture_read.id, { scope: "nada" }), /mcp_scope_invalid/);
+  assert.throws(
+    () => mcp.classifyMcpTool(ADMIN, tools.fixture_read.id, { scope: "nada" }),
+    /mcp_scope_invalid/,
+  );
   assert.throws(
     () => mcp.classifyMcpTool(ADMIN, tools.fixture_read.id, { scope: "host:run" }),
     /mcp_scope_invalid/,
@@ -122,7 +127,8 @@ test("D9 classificado enfileira aprovação com fingerprint e não executa", asy
   assert.match(out, /aprovação do usuário \(D9\)/);
   assert.equal(pending.length, 1);
   const action = JSON.parse(
-    db.prepare("SELECT action FROM approval_actions WHERE approval_id = ?").get(pending[0].id).action,
+    db.prepare("SELECT action FROM approval_actions WHERE approval_id = ?").get(pending[0].id)
+      .action,
   );
   assert.equal(action.kind, "mcp_call");
   assert.equal(action.fingerprint, mcp.mcpArgsFingerprint({ value: "v1" }));

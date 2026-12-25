@@ -38,7 +38,8 @@ export const VOICE_STAGES = Object.freeze([
   "turn_first_audio",
 ]);
 const PROVIDER_ID_RE = /^[a-z][a-z0-9_-]{0,31}$/;
-const SENSITIVE_KEY_RE = /key|token|password|secret|cookie|authorization|credential|body|content|prompt|email|address/i;
+const SENSITIVE_KEY_RE =
+  /key|token|password|secret|cookie|authorization|credential|body|content|prompt|email|address/i;
 
 /**
  * @typedef {{ count: number, errors: number, unknown: number, sumMs: number,
@@ -59,7 +60,10 @@ const emptyBucket = () => ({
  * Coletor de métricas em memória. Relógio injetável para teste determinístico.
  * @param {{ now?: () => number, maxSeries?: number }} [opts]
  */
-export function createMetrics({ now = () => Date.now(), maxSeries = METRIC_LIMITS.maxSeries } = {}) {
+export function createMetrics({
+  now = () => Date.now(),
+  maxSeries = METRIC_LIMITS.maxSeries,
+} = {}) {
   /** @type {Map<string, Series>} */
   const series = new Map();
   const startedAt = now();
@@ -226,9 +230,15 @@ export function createMetrics({ now = () => Date.now(), maxSeries = METRIC_LIMIT
       // Ordem canônica das etapas (não por p95): leitura do funil de voz.
       voiceStages: VOICE_STAGES.map((name) => voice.find((r) => r.name === name)).filter(Boolean),
       slowestRoutes: [...routes].sort(byP95).slice(0, 10),
-      errorRoutes: routes.filter((r) => Number(r.errors) > 0).sort(byErrors).slice(0, 10),
+      errorRoutes: routes
+        .filter((r) => Number(r.errors) > 0)
+        .sort(byErrors)
+        .slice(0, 10),
       slowestTools: [...tools].sort(byP95).slice(0, 10),
-      errorTools: tools.filter((t) => Number(t.errors) > 0 || Number(t.unknown) > 0).sort(byErrors).slice(0, 10),
+      errorTools: tools
+        .filter((t) => Number(t.errors) > 0 || Number(t.unknown) > 0)
+        .sort(byErrors)
+        .slice(0, 10),
       seriesCount: series.size,
       maxSeries,
       droppedSeries,
@@ -480,7 +490,14 @@ export function collectReadiness({
       lastSyncAgeSeconds: ageSeconds(lastSyncAt, nowMs),
     };
   } catch {
-    mailArchive = { status: "error", accounts: 0, byState: null, sync: null, outgoingUnknown: 0, lastSyncAgeSeconds: null };
+    mailArchive = {
+      status: "error",
+      accounts: 0,
+      byState: null,
+      sync: null,
+      outgoingUnknown: 0,
+      lastSyncAgeSeconds: null,
+    };
     attention.push("email_arquivo_indisponivel");
   }
 

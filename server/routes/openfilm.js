@@ -38,10 +38,15 @@ export function registerOpenfilmRoutes(route, ctx) {
     },
   );
 
-  route("GET", "/api/openfilm/projects/:id/exports", "media:read", async ({ params, principal }) => {
-    const { listExports } = await import("../openfilm.js");
-    return { exports: listExports(me(principal), String(params.id || "")) };
-  });
+  route(
+    "GET",
+    "/api/openfilm/projects/:id/exports",
+    "media:read",
+    async ({ params, principal }) => {
+      const { listExports } = await import("../openfilm.js");
+      return { exports: listExports(me(principal), String(params.id || "")) };
+    },
+  );
 
   route(
     "GET",
@@ -57,4 +62,5 @@ export function registerOpenfilmRoutes(route, ctx) {
       );
       return { __stream: true };
     },
-  );}
+  );
+}

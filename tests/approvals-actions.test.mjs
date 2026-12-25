@@ -187,25 +187,42 @@ test("send_message: canal não configurado permanece inócuo, sem aprovação", 
 
 test("send_message: canal habilitado sem destinatário é inócuo", async () => {
   updateSettings(
-    { comms: { telegram: { enabled: true, botToken: "x" } } },
+    {
+      comms: {
+        telegram: { enabled: true, botToken: "123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+      },
+    },
     { adminId: admin.id, allowGlobal: false },
   );
   const c = ctx();
   const out = await callTool("send_message", { channel: "telegram", text: "oi" }, c);
-  assert.match(out, /sem destinatário/);
+  assert.match(out, /sem chat pareado|sem destinatário/);
   assert.equal(c.pending.length, 0);
 });
 
 test("send_message: nada é enviado antes da aprovação; aprovar envia uma vez", async () => {
   updateSettings(
-    { comms: { telegram: { enabled: true, botToken: "token-de-teste", chatId: "999" } } },
+    {
+      comms: {
+        telegram: {
+          enabled: true,
+          botToken: "123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          chatId: "999",
+        },
+      },
+    },
     { adminId: admin.id, allowGlobal: false },
   );
   const calls = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), body: init?.body });
-    return { ok: true, status: 200, text: async () => "{}" };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, result: { message_id: 1 } }),
+      text: async () => JSON.stringify({ ok: true, result: { message_id: 1 } }),
+    };
   };
   try {
     const c = ctx();
@@ -232,7 +249,12 @@ test("send_message: negar não envia", async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => {
     calls.push(1);
-    return { ok: true, status: 200, text: async () => "{}" };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, result: { message_id: 1 } }),
+      text: async () => JSON.stringify({ ok: true, result: { message_id: 1 } }),
+    };
   };
   try {
     const c = ctx();
@@ -249,14 +271,27 @@ test("send_message: mudar o destinatário após o pedido invalida a aprovação"
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => {
     calls.push(1);
-    return { ok: true, status: 200, text: async () => "{}" };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, result: { message_id: 1 } }),
+      text: async () => JSON.stringify({ ok: true, result: { message_id: 1 } }),
+    };
   };
   try {
     const c = ctx();
     await callTool("send_message", { channel: "telegram", text: "conteudo original" }, c);
     // O destinatário muda entre o pedido e a aprovação.
     updateSettings(
-      { comms: { telegram: { enabled: true, botToken: "token-de-teste", chatId: "111" } } },
+      {
+        comms: {
+          telegram: {
+            enabled: true,
+            botToken: "123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            chatId: "111",
+          },
+        },
+      },
       { adminId: admin.id, allowGlobal: false },
     );
     const r = await resolveApproval(c.pending[0].id, true, principal);

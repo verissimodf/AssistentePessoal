@@ -95,17 +95,19 @@ export function classifyProviderError(error) {
  *   createSmtpTransport?: (opts: Record<string, unknown>) => Promise<any>,
  *   now?: () => string, batchSize?: number }} opts
  */
-export function createMailArchive({
-  db,
-  dataDir,
-  encrypt,
-  decrypt,
-  audit = () => {},
-  createImapClient,
-  createSmtpTransport,
-  now = () => new Date().toISOString(),
-  batchSize = BATCH_SIZE,
-} = /** @type {any} */ ({})) {
+export function createMailArchive(
+  {
+    db,
+    dataDir,
+    encrypt,
+    decrypt,
+    audit = () => {},
+    createImapClient,
+    createSmtpTransport,
+    now = () => new Date().toISOString(),
+    batchSize = BATCH_SIZE,
+  } = /** @type {any} */ ({}),
+) {
   if (!db || !dataDir || !encrypt || !decrypt)
     throw new Error("createMailArchive: db, dataDir, encrypt e decrypt são obrigatórios");
   const imapFactory = createImapClient ?? (async (opts) => new (await loadImapFlow())(opts));
@@ -457,12 +459,8 @@ export function createMailArchive({
       const from = /** @type {{ name: string, address: string }[]} */ (
         parseAddressList(headers.from)
       );
-      const to = /** @type {{ name: string, address: string }[]} */ (
-        parseAddressList(headers.to)
-      );
-      const cc = /** @type {{ name: string, address: string }[]} */ (
-        parseAddressList(headers.cc)
-      );
+      const to = /** @type {{ name: string, address: string }[]} */ (parseAddressList(headers.to));
+      const cc = /** @type {{ name: string, address: string }[]} */ (parseAddressList(headers.cc));
       const received = msg.internalDate
         ? new Date(msg.internalDate).toISOString()
         : msg.envelope?.date
@@ -1019,7 +1017,6 @@ export function createMailArchive({
     ].join("\n");
   }
 
-
   // ---------- PR-M2: envio aprovado, rascunhos remotos e organização ----------
   // Nada aqui envia sem aprovação humana: prepareSend só persiste a intenção com
   // fingerprint; executeSend revalida tudo e consome uma única vez. Organização por
@@ -1056,8 +1053,9 @@ export function createMailArchive({
       ),
     );
   const outgoingRow = (adminId, id) =>
-    db.prepare("SELECT * FROM mail_outgoing WHERE id = ? AND owner_admin_id = ?").get(id, adminId) ||
-    null;
+    db
+      .prepare("SELECT * FROM mail_outgoing WHERE id = ? AND owner_admin_id = ?")
+      .get(id, adminId) || null;
   const publicOutgoing = (row) => ({
     id: row.id,
     accountId: row.account_id,
@@ -1104,7 +1102,9 @@ export function createMailArchive({
         : Buffer.from(String(a.contentBase64 || ""), "base64");
       if (!content.length) throw new MailArchiveError(400, "invalid_attachment");
       return {
-        filename: String(a.filename || "anexo").replace(/[\r\n"]/g, "_").slice(0, 255),
+        filename: String(a.filename || "anexo")
+          .replace(/[\r\n"]/g, "_")
+          .slice(0, 255),
         mimeType: String(a.mimeType || "application/octet-stream").slice(0, 120),
         sizeBytes: content.length,
         sha256: storeObject(account, content),
@@ -1218,7 +1218,9 @@ export function createMailArchive({
       account.address,
       JSON.parse(row.to_json).join(" "),
       row.body_text,
-      JSON.parse(row.attachments_json).map((a) => a.filename).join(" "),
+      JSON.parse(row.attachments_json)
+        .map((a) => a.filename)
+        .join(" "),
     );
     return id;
   }
@@ -1390,15 +1392,25 @@ export function createMailArchive({
       }
       return appended;
     });
-    db.prepare(
-      "UPDATE mail_outgoing SET remote_draft_uid = ?, updated_at = ? WHERE id = ?",
-    ).run(result?.uid ?? null, now(), row.id);
+    db.prepare("UPDATE mail_outgoing SET remote_draft_uid = ?, updated_at = ? WHERE id = ?").run(
+      result?.uid ?? null,
+      now(),
+      row.id,
+    );
     audit("mail_archive.draft_saved", { account: account.id, adminId, count: 1 });
     return publicOutgoing(outgoingRow(adminId, row.id));
   }
 
   // ---------- organização ----------
-  const ORGANIZE_ACTIONS = ["archive", "move", "trash", "mark_read", "mark_unread", "star", "unstar"];
+  const ORGANIZE_ACTIONS = [
+    "archive",
+    "move",
+    "trash",
+    "mark_read",
+    "mark_unread",
+    "star",
+    "unstar",
+  ];
   const ORGANIZE_BATCH_LIMIT = 20;
   const organizeFingerprint = (r) =>
     sha256(Buffer.from(JSON.stringify([r.accountId, r.action, r.target || null, r.refs]), "utf8"));
@@ -1434,7 +1446,8 @@ export function createMailArchive({
   /** @param {string} adminId @param {string} accountId @param {{ action?: string, target?: string, messageIds?: string[] }} [opts] */
   function prepareOrganize(adminId, accountId, { action, target, messageIds } = {}) {
     const account = mustAccount(adminId, accountId);
-    if (!ORGANIZE_ACTIONS.includes(String(action))) throw new MailArchiveError(400, "invalid_action");
+    if (!ORGANIZE_ACTIONS.includes(String(action)))
+      throw new MailArchiveError(400, "invalid_action");
     if (action === "move" && !String(target || "").trim())
       throw new MailArchiveError(400, "target_required");
     const refs = resolveRefs(account, messageIds);

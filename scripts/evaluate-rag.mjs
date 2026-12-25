@@ -22,7 +22,14 @@
 // via --dataset <caminho-externo>; caminho dentro do repo é recusado.
 // Linha de base da camada offline: tests/evals/rag-baseline.json, com trava
 // de regressão na suíte backend (tests/rag-eval.test.mjs).
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -277,7 +284,12 @@ export async function runRagEval({ dataset, embedFn, limit = 10 }) {
         modes: [...new Set(results.map((r) => r.search_mode))],
       });
     }
-    return { metrics: computeMetrics(cases), cases, hybridDocs, documents: dataset.documents.length };
+    return {
+      metrics: computeMetrics(cases),
+      cases,
+      hybridDocs,
+      documents: dataset.documents.length,
+    };
   } finally {
     for (const savedId of savedIdByDatasetId.values()) {
       try {
@@ -331,7 +343,9 @@ async function main() {
   const summary = validateDataset(dataset);
 
   if (args.writeBaseline && (args.embeddings || !usingDefaultDataset)) {
-    throw new Error("--write-baseline só vale para a camada offline com o dataset sintético do repo");
+    throw new Error(
+      "--write-baseline só vale para a camada offline com o dataset sintético do repo",
+    );
   }
   if (args.embeddings && (!args.hostDataDir || !args.adminId)) {
     throw new Error(

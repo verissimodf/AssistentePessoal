@@ -189,7 +189,10 @@ export function McpClientPanel() {
             await registerMcpServer({
               name: form.name,
               command: form.command,
-              args: form.args.split("\n").map((a) => a.trim()).filter(Boolean),
+              args: form.args
+                .split("\n")
+                .map((a) => a.trim())
+                .filter(Boolean),
             });
             setForm({ name: "", command: "", args: "" });
           })
@@ -215,10 +218,20 @@ export function McpClientPanel() {
                 onCheckedChange={(v) => run(() => setMcpServerEnabled(s.id, v))}
               />
             </label>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => discoverMcpServer(s.id))}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => run(() => discoverMcpServer(s.id))}
+            >
               {x("discover")}
             </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => deleteMcpServer(s.id))}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => run(() => deleteMcpServer(s.id))}
+            >
               {x("remove")}
             </Button>
           </div>

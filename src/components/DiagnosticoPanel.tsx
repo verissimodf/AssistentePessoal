@@ -264,9 +264,7 @@ function Observabilidade({
           {readiness.status}
           {readiness.attention.length ? ` · ${readiness.attention.join(", ")}` : ""}
         </span>
-        <span className="text-[11px] text-muted-foreground">
-          {x("obs_janela")}:
-        </span>
+        <span className="text-[11px] text-muted-foreground">{x("obs_janela")}:</span>
         {([60, 1440] as const).map((j) => (
           <Button
             key={j}
@@ -281,16 +279,16 @@ function Observabilidade({
       <div className="grid gap-3 md:grid-cols-2">
         <section className="space-y-1 rounded-lg border border-border bg-card p-4 font-mono text-[11px] text-muted-foreground">
           <p>
-            {x("obs_banco")}: {readiness.database.status} · schema {readiness.database.schema ?? "?"}
-            /{readiness.database.schemaExpected ?? "?"} · uptime{" "}
+            {x("obs_banco")}: {readiness.database.status} · schema{" "}
+            {readiness.database.schema ?? "?"}/{readiness.database.schemaExpected ?? "?"} · uptime{" "}
             {Math.round(readiness.uptimeSeconds / 60)}min
           </p>
           <p>
             {x("obs_filas")}: jobs fila={q.jobs?.queued ?? "—"} rodando={q.jobs?.running ?? "—"}{" "}
             aguardando-aprovação={q.jobs?.awaitingApproval ?? "—"} needs_reconciliation=
-            {q.jobs?.needsReconciliation ?? "—"} mais-antigo={idade(q.jobs?.oldestQueuedAgeSeconds ?? null)}{" "}
-            · aprovações pendentes={q.approvals?.pending ?? "—"} (
-            {idade(q.approvals?.oldestPendingAgeSeconds ?? null)})
+            {q.jobs?.needsReconciliation ?? "—"} mais-antigo=
+            {idade(q.jobs?.oldestQueuedAgeSeconds ?? null)} · aprovações pendentes=
+            {q.approvals?.pending ?? "—"} ({idade(q.approvals?.oldestPendingAgeSeconds ?? null)})
           </p>
           <p>
             {x("obs_email")}: contas={mail.accounts} estados=

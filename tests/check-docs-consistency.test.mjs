@@ -132,7 +132,10 @@ test("falha em divergência de schema", () => {
     write("docs/INDICE.md", "# Índice\n\nAtualizado (release **2.3.4**; schema **6**).\n");
     const r = execute(root);
     assert.equal(r.status, 1);
-    assert.match(r.output, /docs\/INDICE\.md: cabeçalho .* divergente; esperado release \*\*2\.3\.4\*\*; schema \*\*7\*\*/);
+    assert.match(
+      r.output,
+      /docs\/INDICE\.md: cabeçalho .* divergente; esperado release \*\*2\.3\.4\*\*; schema \*\*7\*\*/,
+    );
   });
 });
 
@@ -144,16 +147,16 @@ test("falha em versão suportada divergente no SECURITY", () => {
     );
     const r = execute(root);
     assert.equal(r.status, 1);
-    assert.match(r.output, /SECURITY\.md: tabela de versões suportadas divergente; esperado somente "\| 2\.3\.x/);
+    assert.match(
+      r.output,
+      /SECURITY\.md: tabela de versões suportadas divergente; esperado somente "\| 2\.3\.x/,
+    );
   });
 });
 
 test("falha em badge de testes divergente e diz o número esperado", () => {
   withFixture((root, write) => {
-    write(
-      "tests/extra.test.mjs",
-      'test("quatro", () => {});\n',
-    );
+    write("tests/extra.test.mjs", 'test("quatro", () => {});\n');
     const r = execute(root);
     assert.equal(r.status, 1);
     assert.match(r.output, /badge de testes divergente/);

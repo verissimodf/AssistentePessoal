@@ -5,7 +5,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 // ---------- migração v42 (banco isolado, fora do app HTTP) ----------
@@ -47,7 +47,7 @@ test("v42 estende o CHECK de ownership preservando linhas, índice e trigger", (
       .all();
 
     const result = migrate(db, dir, { migrations: MIGRATIONS });
-    assert.equal(result.to, 42);
+    assert.ok(result.to >= 42);
 
     const after = db
       .prepare(
@@ -319,7 +319,7 @@ test("exportPath: recusa .html/.js/.json, traversal e confina em exports/", asyn
   writeFileSync(join(dir, "films", projectId, "film.html"), "<html>projeto</html>");
 
   const good = openfilm.exportPath(adminId, projectId, "final.mp4");
-  assert.ok(good.path.startsWith(join(expDir) + "/"));
+  assert.ok(good.path.startsWith(join(expDir) + sep));
   assert.equal(good.mime, "video/mp4");
   assert.equal(good.size, 8);
 

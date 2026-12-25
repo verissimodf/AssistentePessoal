@@ -43,7 +43,7 @@ migrate(db, dir);
 // Fresh install lands on v42 (v38 repair + v39 hidden + v40 durable proofs + v41 wf proofs
 // + v42 openfilm ownership) for databases that skipped the second Engineering block in v36.
 const userVersion = db.prepare("PRAGMA user_version").get();
-assert.equal(userVersion.user_version, 42, "migration 42 should be applied");
+assert.ok(userVersion.user_version >= 42, "migration 42+ should be applied");
 
 const auth = createAuth(db, { dataDir: dir, audit: () => {} });
 

@@ -10,17 +10,32 @@ import { audit, uid } from "../db.js";
 import { loadSkill, matchSkillsForPrompt } from "../skills.js";
 
 export function createIntegrationTools(deps) {
-  const { GB_DURABILITY, GB_REMEMBER_TARGETS, GB_TARGETS, REA_INTEGRATION_ID, corr, ctxCorrelation, gbFormatRecall, gbRun, gbShort, queueApproval, reaCommandOk, reaFingerprint, reaResolvePath, who } = deps;
+  const {
+    GB_DURABILITY,
+    GB_REMEMBER_TARGETS,
+    GB_TARGETS,
+    REA_INTEGRATION_ID,
+    corr,
+    ctxCorrelation,
+    gbFormatRecall,
+    gbRun,
+    gbShort,
+    queueApproval,
+    reaCommandOk,
+    reaFingerprint,
+    reaResolvePath,
+    who,
+  } = deps;
   return [
     {
       name: "rea_analyze",
       scope: "host:run",
       d9: true,
       def: {
-          description:
-            "Static analysis (REA) of a JavaScript/Electron/ASAR app directory: investigation graph, imports, and IPC boundaries with Evidence. Saves the full result in data/rea/.",
-          params: { path: "string" },
-        },
+        description:
+          "Static analysis (REA) of a JavaScript/Electron/ASAR app directory: investigation graph, imports, and IPC boundaries with Evidence. Saves the full result in data/rea/.",
+        params: { path: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // Análise estática com comando FIXED (argv sem shell). Como toda execução de programa,
         // só corre depois da aprovação humana — e config/caminho/fingerprint são reavaliados
@@ -70,10 +85,10 @@ export function createIntegrationTools(deps) {
       scope: "memories:read",
       d9: false,
       def: {
-          description:
-            "Search the persistent shared local memory (Gigabrain) for prior decisions, context or preferences. Return candidate evidence, cite source.",
-          params: { query: "string", target: "string", limit: "number" },
-        },
+        description:
+          "Search the persistent shared local memory (Gigabrain) for prior decisions, context or preferences. Return candidate evidence, cite source.",
+        params: { query: "string", target: "string", limit: "number" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // Memória compartilhada Gigabrain (leitura). Consulta é um argumento único no MCP
         // (sem shell); resultado é EVIDÊNCIA CANDIDATA — o modelo confirma antes de agir.
@@ -100,10 +115,10 @@ export function createIntegrationTools(deps) {
       scope: "memories:write",
       d9: false,
       def: {
-          description:
-            "Save an explicit durable fact in the shared local memory (Gigabrain). Only when the user clearly asks to remember.",
-          params: { content: "string", target: "string", type: "string", durability: "string" },
-        },
+        description:
+          "Save an explicit durable fact in the shared local memory (Gigabrain). Only when the user clearly asks to remember.",
+        params: { content: "string", target: "string", type: "string", durability: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const content = String(input.content ?? "").slice(0, 4000);
         if (!content.trim()) return "Informe o conteúdo a lembrar na memória Gigabrain.";
@@ -123,10 +138,10 @@ export function createIntegrationTools(deps) {
       scope: "skills:read",
       d9: false,
       def: {
-          description:
-            "Carrega instruções e diretrizes especializadas de uma skill do Hub Global (.agent-skills) sob demanda.",
-          params: { skill: "string" },
-        },
+        description:
+          "Carrega instruções e diretrizes especializadas de uma skill do Hub Global (.agent-skills) sob demanda.",
+        params: { skill: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const skillQuery = String(input.skill || "").trim();
         if (!skillQuery) return "Identificador da skill é obrigatório.";
@@ -167,16 +182,16 @@ export function createIntegrationTools(deps) {
       scope: "web",
       d9: true,
       def: {
-          description:
-            "Automação de navegador (Playwright). Operações permitidas: navigate, extract, click, fill, wait_for, screenshot. Sem shell e sem download; destino validado por política de rede; exige aprovação humana.",
-          params: {
-            op: "string",
-            url: "string",
-            selector: "string",
-            text: "string",
-            timeoutMs: "number",
-          },
+        description:
+          "Automação de navegador (Playwright). Operações permitidas: navigate, extract, click, fill, wait_for, screenshot. Sem shell e sem download; destino validado por política de rede; exige aprovação humana.",
+        params: {
+          op: "string",
+          url: "string",
+          selector: "string",
+          text: "string",
+          timeoutMs: "number",
         },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // Navegador: integração opt-in + APROVAÇÃO HUMANA (mesma classe de rea_analyze/cli_agent).
         // O pedido é validado (lista fechada de operações e destino permitido) ANTES de virar

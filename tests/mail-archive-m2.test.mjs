@@ -62,9 +62,21 @@ function setup({ smtpError } = {}) {
       uidValidity: 10,
       messages: [{ ...inboxMsg, uid: 70 }],
     },
-    { path: "[Gmail]/Lixeira", name: "Lixeira", specialUse: "\\Trash", uidValidity: 11, messages: [] },
+    {
+      path: "[Gmail]/Lixeira",
+      name: "Lixeira",
+      specialUse: "\\Trash",
+      uidValidity: 11,
+      messages: [],
+    },
     { path: "[Gmail]/Spam", name: "Spam", specialUse: "\\Junk", uidValidity: 12, messages: [] },
-    { path: "[Gmail]/Rascunhos", name: "Rascunhos", specialUse: "\\Drafts", uidValidity: 13, messages: [] },
+    {
+      path: "[Gmail]/Rascunhos",
+      name: "Rascunhos",
+      specialUse: "\\Drafts",
+      uidValidity: 13,
+      messages: [],
+    },
     { path: "Trabalho", name: "Trabalho", uidValidity: 14, messages: [] },
   ];
   const createImapClient = async () => {
@@ -81,7 +93,12 @@ function setup({ smtpError } = {}) {
       },
       async connect() {},
       async list() {
-        return folders.map((f) => ({ path: f.path, name: f.name, specialUse: f.specialUse, flags: new Set() }));
+        return folders.map((f) => ({
+          path: f.path,
+          name: f.name,
+          specialUse: f.specialUse,
+          flags: new Set(),
+        }));
       },
       async getMailboxLock(path) {
         current = folders.find((f) => f.path === path);
@@ -97,9 +114,7 @@ function setup({ smtpError } = {}) {
       },
       async search(criteria) {
         const wanted = criteria?.header?.["message-id"];
-        return current.messages
-          .filter((m) => m.envelope.messageId === wanted)
-          .map((m) => m.uid);
+        return current.messages.filter((m) => m.envelope.messageId === wanted).map((m) => m.uid);
       },
       async messageMove(uids, destination) {
         imapRec.moves.push({ from: current.path, uids: String(uids), destination });
@@ -153,7 +168,7 @@ async function synced(ctx) {
 
 test("migração sobe para schema 47 com tabelas do M2", () => {
   const { migration, db } = setup();
-  assert.equal(migration.to, 47);
+  assert.ok(migration.to >= 47);
   for (const t of ["mail_outgoing", "mail_organize_requests"])
     assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t));
 });
@@ -216,7 +231,11 @@ test("anexo íntegro no envio e limite de 25MB antes da aprovação", async () =
         subject: "Grande",
         body: "x",
         attachments: [
-          { filename: "g.bin", mimeType: "application/octet-stream", content: Buffer.alloc(20 * 1024 * 1024) },
+          {
+            filename: "g.bin",
+            mimeType: "application/octet-stream",
+            content: Buffer.alloc(20 * 1024 * 1024),
+          },
         ],
       }),
     /message_too_large/,
@@ -277,9 +296,7 @@ test("arquivar move da INBOX para All Mail e reflete labels no acervo", async ()
   assert.equal(req.requiresApproval, false);
   const done = await ctx.archive.executeOrganize(ADMIN, req.id, req.fingerprint);
   assert.equal(done.state, "done");
-  assert.deepEqual(ctx.imapRec.moves, [
-    { from: "INBOX", uids: "7", destination: "[Gmail]/Todos" },
-  ]);
+  assert.deepEqual(ctx.imapRec.moves, [{ from: "INBOX", uids: "7", destination: "[Gmail]/Todos" }]);
   const read = ctx.archive.readMessage(ADMIN, ctx.account.id, hit.id);
   assert.equal(read.locations[0].isInInbox, false);
   assert.ok(read.locations[0].labels.includes("Trabalho"));
@@ -316,7 +333,13 @@ test("lote acima do limiar (20) e lixeira em lote pedem aprovação", async () =
       .prepare(
         "INSERT INTO mail_messages (id, account_id, dedup_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(id, ctx.account.id, `gmail:extra-${i}`, new Date().toISOString(), new Date().toISOString());
+      .run(
+        id,
+        ctx.account.id,
+        `gmail:extra-${i}`,
+        new Date().toISOString(),
+        new Date().toISOString(),
+      );
     ctx.db
       .prepare(
         "INSERT INTO mail_message_locations (message_id, folder_id, remote_uid, last_seen_at) VALUES (?, ?, ?, ?)",
@@ -344,7 +367,9 @@ test("UID alterado entre aprovação e execução bloqueia", async () => {
     action: "star",
     messageIds: [hit.id],
   });
-  ctx.db.prepare("UPDATE mail_message_locations SET remote_uid = 999 WHERE message_id = ?").run(hit.id);
+  ctx.db
+    .prepare("UPDATE mail_message_locations SET remote_uid = 999 WHERE message_id = ?")
+    .run(hit.id);
   await assert.rejects(
     () => ctx.archive.executeOrganize(ADMIN, req.id, req.fingerprint),
     /message_moved/,

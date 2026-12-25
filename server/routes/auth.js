@@ -7,7 +7,13 @@ import { AuthError, isVerifiedAdmin } from "../auth.js";
 import { browserActionReview } from "../browser-approval.js";
 import { audit, auth, db, listApprovals, listEvidence, listExecutions } from "../db.js";
 import { finalizeReaInvestigation } from "../engineering.js";
-import { OAuthError, beginOAuth, completeOAuth, disconnectOAuth, listOAuthConnections } from "../oauth.js";
+import {
+  OAuthError,
+  beginOAuth,
+  completeOAuth,
+  disconnectOAuth,
+  listOAuthConnections,
+} from "../oauth.js";
 import { owns } from "../ownership.js";
 import { getSessionFocus, updateSessionFocus } from "../session-focus.js";
 import { cancelApproval, resolveApproval } from "../tools.js";
@@ -199,4 +205,5 @@ export function registerAuthRoutes(route, ctx) {
          ORDER BY id DESC LIMIT 200`,
       )
       .all(...AUDIT_OWNER_FIELDS.map(() => adminId));
-  });}
+  });
+}

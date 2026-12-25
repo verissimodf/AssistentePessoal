@@ -9,16 +9,27 @@ import { audit } from "../db.js";
 import { decide } from "../hostpolicy.js";
 
 export function createCoreTools(deps) {
-  const { corr, ctxCorrelation, fetchUrl, queueApproval, recall, remember, resultText, runShell, webSearch, who } = deps;
+  const {
+    corr,
+    ctxCorrelation,
+    fetchUrl,
+    queueApproval,
+    recall,
+    remember,
+    resultText,
+    runShell,
+    webSearch,
+    who,
+  } = deps;
   return [
     {
       name: "web_search",
       scope: "web",
       d9: false,
       def: {
-          description: "Search the internet. Returns titles, links and snippets.",
-          params: { query: "string" },
-        },
+        description: "Search the internet. Returns titles, links and snippets.",
+        params: { query: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         return webSearch(input.query);
       },
@@ -28,9 +39,9 @@ export function createCoreTools(deps) {
       scope: "web",
       d9: false,
       def: {
-          description: "Download a web page and return its readable text.",
-          params: { url: "string" },
-        },
+        description: "Download a web page and return its readable text.",
+        params: { url: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         return fetchUrl(input.url);
       },
@@ -40,9 +51,9 @@ export function createCoreTools(deps) {
       scope: "memories:write",
       d9: false,
       def: {
-          description: "Save a fact or note to long-term memory.",
-          params: { content: "string", tags: "string" },
-        },
+        description: "Save a fact or note to long-term memory.",
+        params: { content: "string", tags: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         await remember(input.content, input.tags, adminId);
         return "Memória salva.";
@@ -53,9 +64,9 @@ export function createCoreTools(deps) {
       scope: "memories:read",
       d9: false,
       def: {
-          description: "Search long-term memory for relevant facts.",
-          params: { query: "string" },
-        },
+        description: "Search long-term memory for relevant facts.",
+        params: { query: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const r = await recall(input.query, 6, adminId);
         return r.length
@@ -68,9 +79,9 @@ export function createCoreTools(deps) {
       scope: "host:run",
       d9: true,
       def: {
-          description: "Run a shell command on the host computer (Windows or Linux).",
-          params: { command: "string" },
-        },
+        description: "Run a shell command on the host computer (Windows or Linux).",
+        params: { command: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const verdict = decide(input.command, {
           enabled: !!s.host?.enabled,
@@ -110,16 +121,17 @@ export function createCoreTools(deps) {
       scope: "host:run",
       d9: true,
       def: {
-          description:
-            "Delegate a task to an external coding agent: claude_code, codex, opencode, hermes.",
-          params: { agent: "string", prompt: "string" },
-        },
+        description:
+          "Delegate a task to an external coding agent: claude_code, codex, opencode, hermes.",
+        params: { agent: "string", prompt: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // External agents run arbitrary work on the host and have no validated policy of their own,
         // so EVERY delegation needs human approval, whatever the autonomy (confirm, safe or full).
         // decide() is still consulted so a disabled host or a destructive command is refused.
         const cfg = s.integrations?.[input.agent];
-        if (!cfg?.enabled) return `Integração "${input.agent}" não está habilitada em Configurações.`;
+        if (!cfg?.enabled)
+          return `Integração "${input.agent}" não está habilitada em Configurações.`;
         const command = String(cfg.command || "").replace(
           "{prompt}",
           JSON.stringify(String(input.prompt ?? "")),
@@ -153,9 +165,9 @@ export function createCoreTools(deps) {
       scope: "comms:send",
       d9: false,
       def: {
-          description: "Send a message via telegram, whatsapp or signal.",
-          params: { channel: "string", text: "string" },
-        },
+        description: "Send a message via telegram, whatsapp or signal.",
+        params: { channel: "string", text: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // Canal não habilitado → comportamento inócuo, sem aprovação. Canal habilitado → o envio
         // só ocorre após aprovação vinculada a canal + destinatário + conteúdo.

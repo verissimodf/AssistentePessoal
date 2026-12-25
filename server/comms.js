@@ -213,7 +213,12 @@ export function startTelegramPolling(onMessage, listAdmins, deps = {}) {
     }
     if (!states.has(adminId)) states.set(adminId, newTelegramPollState());
     const state = states.get(adminId);
-    const r = await pollTelegramOnce(cfg, state, (text) => onMessage(adminId, "telegram", text), deps);
+    const r = await pollTelegramOnce(
+      cfg,
+      state,
+      (text) => onMessage(adminId, "telegram", text),
+      deps,
+    );
     recordTelegramStatus(adminId, {
       state: r.problem ? "misconfigured" : r.error ? "error" : "polling",
       lastError: state.lastError,

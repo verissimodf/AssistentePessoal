@@ -4,14 +4,28 @@
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError, can, isVerifiedAdmin } from "../auth.js";
 import { triggerByText } from "../bots.js";
-import { chatExchange, createConversation, deleteConversation, getConversation, listConversations, switchAssistantMessageVersion } from "../conversations.js";
+import {
+  chatExchange,
+  createConversation,
+  deleteConversation,
+  getConversation,
+  listConversations,
+  switchAssistantMessageVersion,
+} from "../conversations.js";
 import { uid } from "../db.js";
 import { runAgent, runConselho, testProvider } from "../llm.js";
 import { videoSlashCommand } from "../moneyprinter.js";
 import { evaluateReflex } from "../reflex.js";
 import { publicSettings, settingsProvenance, updateSettings } from "../settings.js";
 import { callTool, reaSlashCommand } from "../tools.js";
-import { TUTORIAL_MAX_UPLOAD_BYTES, getTutorialJob, saveTutorialUpload, startTutorialPipeline, tutorialInbox, tutorialSlashCommand } from "../tutorials.js";
+import {
+  TUTORIAL_MAX_UPLOAD_BYTES,
+  getTutorialJob,
+  saveTutorialUpload,
+  startTutorialPipeline,
+  tutorialInbox,
+  tutorialSlashCommand,
+} from "../tutorials.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 
@@ -141,7 +155,6 @@ export function registerSettingsChatRoutes(route, ctx) {
       };
     }
   }
-
 
   route("GET", "/api/settings", "settings:read", ({ principal }) => publicSettings(me(principal)));
   route("PUT", "/api/settings", "settings:write", ({ body, principal }) =>
@@ -393,4 +406,5 @@ export function registerSettingsChatRoutes(route, ctx) {
         messageId: params.messageId,
         versionId: body?.versionId,
       }),
-  );}
+  );
+}

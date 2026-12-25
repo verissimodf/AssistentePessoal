@@ -116,7 +116,10 @@ export async function sendTelegramMessage(cfg, text, deps = {}) {
     /* sem comprovação */
   }
   if (!r.ok || body?.ok !== true) {
-    return { output: classify(r.status || 502).message, verify: { verifier: "http_status", ok: false } };
+    return {
+      output: classify(r.status || 502).message,
+      verify: { verifier: "http_status", ok: false },
+    };
   }
   const id = body?.result?.message_id;
   return {

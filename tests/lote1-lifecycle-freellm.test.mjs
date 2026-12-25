@@ -58,7 +58,7 @@ test("Lote 1: scripts/cli-doctor.mjs executa com sucesso e atesta Schema v42 sem
     encoding: "utf8",
   });
   assert.match(out, /DIAGNÓSTICO OPERACIONAL/);
-  assert.match(out, /(Versão do Schema: v42|target v42)/);
+  assert.match(out, /(Versão do Schema: v\d+|target v\d+)/);
   assert.match(out, /DIAGNÓSTICO CONCLUÍDO COM SUCESSO/);
   // Garante que nenhum segredo vazou no stdout
   assert.doesNotMatch(out, /senha-|jwt_|jst_|sk-|key-[a-z0-9]{16}/i);

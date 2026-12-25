@@ -4,7 +4,22 @@
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
 import { runAgent } from "../llm.js";
-import { MmError, attachTranscript as mmAttachTranscript, closeSession as mmCloseSession, getSession as mmGetSession, interruptTurn as mmInterruptTurn, listEvents as mmListEvents, listSessions as mmListSessions, openSession as mmOpenSession, sendTurn as mmSendTurn, speakTurn as mmSpeakTurn, startCapture as mmStartCapture, stopCapture as mmStopCapture, submitAudio as mmSubmitAudio, submitText as mmSubmitText } from "../multimodal.js";
+import {
+  MmError,
+  attachTranscript as mmAttachTranscript,
+  closeSession as mmCloseSession,
+  getSession as mmGetSession,
+  interruptTurn as mmInterruptTurn,
+  listEvents as mmListEvents,
+  listSessions as mmListSessions,
+  openSession as mmOpenSession,
+  sendTurn as mmSendTurn,
+  speakTurn as mmSpeakTurn,
+  startCapture as mmStartCapture,
+  stopCapture as mmStopCapture,
+  submitAudio as mmSubmitAudio,
+  submitText as mmSubmitText,
+} from "../multimodal.js";
 import { evaluateReflex } from "../reflex.js";
 import { VoiceError } from "../voice.js";
 
@@ -150,4 +165,5 @@ export function registerMultimodalRoutes(route, ctx) {
     });
     if (!out) notFound();
     return out;
-  });}
+  });
+}

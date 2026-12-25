@@ -5,7 +5,18 @@
 import { AuthError } from "../auth.js";
 import { audit, auth, uid } from "../db.js";
 import { cancelRun } from "../llm.js";
-import { ClaimError, cancelPurge, claimLegacy, inactiveAdminInventory, legacyInventory, listPurgeJobs, owns, purgeResources, resumePurge, transferResources } from "../ownership.js";
+import {
+  ClaimError,
+  cancelPurge,
+  claimLegacy,
+  inactiveAdminInventory,
+  legacyInventory,
+  listPurgeJobs,
+  owns,
+  purgeResources,
+  resumePurge,
+  transferResources,
+} from "../ownership.js";
 import { claimLegacySettings, legacySettingsInventory, updateSettings } from "../settings.js";
 import { transcribeAudio } from "../stt.js";
 import { VoiceError, cloneVoice, tts } from "../voice.js";
@@ -122,4 +133,5 @@ export function registerAdminVoiceRoutes(route, ctx) {
       if (e instanceof ClaimError) throw new AuthError(e.status, e.code);
       throw e;
     }
-  });}
+  });
+}

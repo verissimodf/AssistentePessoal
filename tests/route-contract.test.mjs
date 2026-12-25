@@ -18,7 +18,8 @@ import { SCOPES } from "../server/auth.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROUTE_RE = /route\(\s*"(GET|POST|PUT|PATCH|DELETE)"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"/g;
 // Fábrica CRUD dinâmica em index.js: agents/bots × GET/POST/PUT/DELETE.
-const DYNAMIC_RE = /route\(\s*"(GET|POST|PUT|DELETE)"\s*,\s*`\/api\/\$\{name\}(\/:id)?`\s*,\s*`\$\{name\}:(read|write)`/g;
+const DYNAMIC_RE =
+  /route\(\s*"(GET|POST|PUT|DELETE)"\s*,\s*`\/api\/\$\{name\}(\/:id)?`\s*,\s*`\$\{name\}:(read|write)`/g;
 const DYNAMIC_RESOURCES = ["agents", "bots"];
 
 function inventory() {

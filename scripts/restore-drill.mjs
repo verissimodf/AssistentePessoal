@@ -69,7 +69,9 @@ export function productionDirs(env = process.env) {
 
 // Schema esperado a partir da fonte canônica: maior `version:` de
 // server/migrations.js (mesma leitura da trava de docs).
-export function expectedSchemaFromMigrations(migrationsPath = join(repoRoot, "server", "migrations.js")) {
+export function expectedSchemaFromMigrations(
+  migrationsPath = join(repoRoot, "server", "migrations.js"),
+) {
   const content = readFileSync(migrationsPath, "utf8");
   const versions = [...content.matchAll(/^\s*version:\s*(\d+),/gm)].map((m) => Number(m[1]));
   if (!versions.length) throw new Error(`nenhuma versão de migração em ${migrationsPath}`);
@@ -103,7 +105,9 @@ function checkManifest(restoredDir) {
       detail: "ausente no backup (backup antigo?); hashes não verificados",
     };
   }
-  const lines = readFileSync(manifestPath, "utf8").split("\n").filter((l) => l.trim());
+  const lines = readFileSync(manifestPath, "utf8")
+    .split("\n")
+    .filter((l) => l.trim());
   const problems = [];
   for (const line of lines) {
     const match = line.match(/^([0-9a-f]{64})[ \t]+\*?(.+)$/);
@@ -144,7 +148,10 @@ function checkDatabase(restoredDir, expectedSchema) {
     ];
   }
   try {
-    const integrity = db.prepare("PRAGMA integrity_check").all().map((r) => Object.values(r)[0]);
+    const integrity = db
+      .prepare("PRAGMA integrity_check")
+      .all()
+      .map((r) => Object.values(r)[0]);
     checks.push(
       integrity.length === 1 && integrity[0] === "ok"
         ? { name: "integridade SQLite (integrity_check)", status: "ok", detail: "ok" }
@@ -171,7 +178,8 @@ function checkDatabase(restoredDir, expectedSchema) {
         : {
             name: "schema (user_version)",
             status: "fail",
-            detail: `restaurado ${userVersion}, esperado ${expectedSchema} (server/migrations.js); ` +
+            detail:
+              `restaurado ${userVersion}, esperado ${expectedSchema} (server/migrations.js); ` +
               "backup de outra release exige confirmar compatibilidade/migração antes de subir",
           },
     );
@@ -199,7 +207,11 @@ function checkMasterKey(restoredDir) {
 function checkOptionalDir(backupDir, restoredDir, name, label) {
   const inBackup = existsSync(join(backupDir, name));
   if (!inBackup) {
-    return { name: label, status: "warn", detail: "ausente no backup (backup anterior ao recurso?)" };
+    return {
+      name: label,
+      status: "warn",
+      detail: "ausente no backup (backup anterior ao recurso?)",
+    };
   }
   const restored = join(restoredDir, name);
   if (!existsSync(restored)) {
@@ -208,7 +220,11 @@ function checkOptionalDir(backupDir, restoredDir, name, label) {
   const expected = countFiles(join(backupDir, name));
   const actual = countFiles(restored);
   return actual === expected
-    ? { name: label, status: "ok", detail: `${actual} arquivo(s) restaurado(s); conteúdo não decifrado` }
+    ? {
+        name: label,
+        status: "ok",
+        detail: `${actual} arquivo(s) restaurado(s); conteúdo não decifrado`,
+      }
     : {
         name: label,
         status: "fail",
@@ -219,10 +235,17 @@ function checkOptionalDir(backupDir, restoredDir, name, label) {
 // Etapa opcional: container isolado com o conjunto restaurado. Só roda com
 // --container-image; sem Docker ou sem imagem, reporta como não executada
 // (warn), nunca como aprovada.
-function checkContainer(restoredDir, { containerImage, dockerBin = "docker", healthPort = 17777 } = {}) {
+function checkContainer(
+  restoredDir,
+  { containerImage, dockerBin = "docker", healthPort = 17777 } = {},
+) {
   const name = "container isolado (/api/health)";
   if (!containerImage) {
-    return { name, status: "warn", detail: "não executado (use --container-image <imagem> no host)" };
+    return {
+      name,
+      status: "warn",
+      detail: "não executado (use --container-image <imagem> no host)",
+    };
   }
   const version = spawnSync(dockerBin, ["--version"], { encoding: "utf8" });
   if (version.error || version.status !== 0) {
@@ -232,19 +255,31 @@ function checkContainer(restoredDir, { containerImage, dockerBin = "docker", hea
   const run = spawnSync(
     dockerBin,
     [
-      "run", "-d", "--rm",
-      "--name", containerName,
-      "--network", "none",
-      "-v", `${restoredDir}:/app/data`,
-      "-e", "JARVIS_DATA_DIR=/app/data",
-      "-e", "JARVIS_PORT=7777",
-      "-e", "JARVIS_BIND_IP=0.0.0.0",
+      "run",
+      "-d",
+      "--rm",
+      "--name",
+      containerName,
+      "--network",
+      "none",
+      "-v",
+      `${restoredDir}:/app/data`,
+      "-e",
+      "JARVIS_DATA_DIR=/app/data",
+      "-e",
+      "JARVIS_PORT=7777",
+      "-e",
+      "JARVIS_BIND_IP=0.0.0.0",
       containerImage,
     ],
     { encoding: "utf8", timeout: 60_000 },
   );
   if (run.status !== 0) {
-    return { name, status: "fail", detail: `docker run falhou: ${(run.stderr || "").trim().slice(0, 200)}` };
+    return {
+      name,
+      status: "fail",
+      detail: `docker run falhou: ${(run.stderr || "").trim().slice(0, 200)}`,
+    };
   }
   try {
     const deadline = Date.now() + 60_000;
@@ -253,13 +288,17 @@ function checkContainer(restoredDir, { containerImage, dockerBin = "docker", hea
       const probe = spawnSync(
         dockerBin,
         [
-          "exec", containerName, "node", "-e",
+          "exec",
+          containerName,
+          "node",
+          "-e",
           `fetch("http://127.0.0.1:${healthPort}/api/health").then(async r=>{` +
             `const t=await r.text();process.exit(r.ok&&t.includes('"ok":true')?0:1)}).catch(()=>process.exit(1))`,
         ],
         { encoding: "utf8", timeout: 5_000 },
       );
-      if (probe.status === 0) return { name, status: "ok", detail: "health ok no container isolado" };
+      if (probe.status === 0)
+        return { name, status: "ok", detail: "health ok no container isolado" };
       lastError = "health ainda não ok";
       spawnSync(process.execPath, ["-e", "setTimeout(()=>{},1000)"]);
     }
@@ -305,7 +344,9 @@ export function runRestoreDrill({
   };
   if (dest === sep) refuse("destino recusado: raiz do sistema de arquivos");
   if (isInside(dest, backupReal) || isInside(backupReal, dest)) {
-    refuse(`destino recusado: ${dest} se sobrepõe ao backup ${backupReal} (origem é somente leitura)`);
+    refuse(
+      `destino recusado: ${dest} se sobrepõe ao backup ${backupReal} (origem é somente leitura)`,
+    );
   }
   for (const prod of prodDirs) {
     if (isInside(dest, prod) || isInside(prod, dest)) {
@@ -342,7 +383,9 @@ export function runRestoreDrill({
     checks.push(checkManifest(dest));
     checks.push(...checkDatabase(dest, expectedSchema ?? expectedSchemaFromMigrations()));
     checks.push(checkMasterKey(dest));
-    checks.push(checkOptionalDir(backup, dest, "mail-archive", "arquivo de e-mail (mail-archive/)"));
+    checks.push(
+      checkOptionalDir(backup, dest, "mail-archive", "arquivo de e-mail (mail-archive/)"),
+    );
     checks.push(checkOptionalDir(backup, dest, "voices", "vozes (voices/)"));
     checks.push(checkContainer(dest, { containerImage, dockerBin }));
   } finally {

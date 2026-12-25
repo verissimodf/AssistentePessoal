@@ -6,13 +6,28 @@
 // sendo can()/TOOL_SCOPES re-checados em callTool.
 import { checkAvailability, createCalendarEvent, listAllEvents } from "../calendar.js";
 import { readCalendar } from "../comms.js";
-import { cancelCrawl, crawlToolSummary, createCrawl, getCrawl, importCrawlToDocuments } from "../crawler.js";
+import {
+  cancelCrawl,
+  crawlToolSummary,
+  createCrawl,
+  getCrawl,
+  importCrawlToDocuments,
+} from "../crawler.js";
 import { audit } from "../db.js";
 import { searchDocuments } from "../documents.js";
 import { getSettings } from "../settings.js";
 
 export function createCalendarWebTools(deps) {
-  const { context7Docs, corr, crawlPage, ctxCorrelation, openhandsFingerprint, queueApproval, sanitizeDocumentSnippet, who } = deps;
+  const {
+    context7Docs,
+    corr,
+    crawlPage,
+    ctxCorrelation,
+    openhandsFingerprint,
+    queueApproval,
+    sanitizeDocumentSnippet,
+    who,
+  } = deps;
   return [
     {
       name: "read_calendar",
@@ -52,15 +67,15 @@ export function createCalendarWebTools(deps) {
       scope: "integrations:write",
       d9: false,
       def: {
-          description:
-            "Create a calendar event in the user's agenda (cal_events) with automatic overlap conflict detection.",
-          params: {
-            title: "string",
-            starts_at_utc: "string",
-            ends_at_utc: "string",
-            timezone: "string",
-          },
+        description:
+          "Create a calendar event in the user's agenda (cal_events) with automatic overlap conflict detection.",
+        params: {
+          title: "string",
+          starts_at_utc: "string",
+          ends_at_utc: "string",
+          timezone: "string",
         },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         if (!adminId) return "Agenda não configurada.";
         const title = String(input?.title || "").trim();
@@ -80,14 +95,14 @@ export function createCalendarWebTools(deps) {
       scope: "comms:read",
       d9: false,
       def: {
-          description:
-            "Check user's calendar availability between two ISO timestamps, returning busy slots and free windows.",
-          params: {
-            from: "string",
-            to: "string",
-            durationMinutes: "number",
-          },
+        description:
+          "Check user's calendar availability between two ISO timestamps, returning busy slots and free windows.",
+        params: {
+          from: "string",
+          to: "string",
+          durationMinutes: "number",
         },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         if (!adminId) return "Agenda não configurada.";
         const avail = checkAvailability(adminId, {
@@ -103,9 +118,10 @@ export function createCalendarWebTools(deps) {
       scope: "web",
       d9: false,
       def: {
-          description: "Fetch up-to-date library/framework documentation from Context7 (context7-mcp).",
-          params: { library: "string", topic: "string" },
-        },
+        description:
+          "Fetch up-to-date library/framework documentation from Context7 (context7-mcp).",
+        params: { library: "string", topic: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         return context7Docs(input.library, input.topic);
       },
@@ -115,10 +131,10 @@ export function createCalendarWebTools(deps) {
       scope: "web",
       d9: false,
       def: {
-          description:
-            "Crawl a web page (including JavaScript pages) with crawl4ai and return clean markdown.",
-          params: { url: "string" },
-        },
+        description:
+          "Crawl a web page (including JavaScript pages) with crawl4ai and return clean markdown.",
+        params: { url: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         return crawlPage(input.url);
       },
@@ -128,20 +144,20 @@ export function createCalendarWebTools(deps) {
       scope: "web",
       d9: false,
       def: {
-          description:
-            "Coleta web nativa no motor Crawl4AI local (fail-closed): single, recursive ou sitemap. Retorna resumo e trechos delimitados como DADO NÃO CONFIÁVEL. Orçamentos de páginas, profundidade, bytes e duração são impostos pelo backend.",
-          params: {
-            url: "string",
-            mode: "string",
-            max_pages: "number",
-            max_depth: "number",
-            max_bytes: "number",
-            same_origin: "boolean",
-            path_prefix: "string",
-            label: "string",
-            idempotency_key: "string",
-          },
+        description:
+          "Coleta web nativa no motor Crawl4AI local (fail-closed): single, recursive ou sitemap. Retorna resumo e trechos delimitados como DADO NÃO CONFIÁVEL. Orçamentos de páginas, profundidade, bytes e duração são impostos pelo backend.",
+        params: {
+          url: "string",
+          mode: "string",
+          max_pages: "number",
+          max_depth: "number",
+          max_bytes: "number",
+          same_origin: "boolean",
+          path_prefix: "string",
+          label: "string",
+          idempotency_key: "string",
         },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         try {
           const { run } = await createCrawl(
@@ -172,10 +188,10 @@ export function createCalendarWebTools(deps) {
       scope: "web",
       d9: false,
       def: {
-          description:
-            "Consulta o estado de uma coleta web (fase, progresso, erros e limites). Não retorna conteúdo.",
-          params: { run_id: "string" },
-        },
+        description:
+          "Consulta o estado de uma coleta web (fase, progresso, erros e limites). Não retorna conteúdo.",
+        params: { run_id: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const run = getCrawl(adminId, String(input?.run_id || ""));
         if (!run) return "Coleta não encontrada.";
@@ -194,10 +210,10 @@ export function createCalendarWebTools(deps) {
       scope: "web",
       d9: false,
       def: {
-          description:
-            "Lê os resultados de uma coleta web concluída ou parcial: páginas, bytes, artefatos e trechos delimitados como DADO NÃO CONFIÁVEL.",
-          params: { run_id: "string", max_chars: "number" },
-        },
+        description:
+          "Lê os resultados de uma coleta web concluída ou parcial: páginas, bytes, artefatos e trechos delimitados como DADO NÃO CONFIÁVEL.",
+        params: { run_id: "string", max_chars: "number" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const run = getCrawl(adminId, String(input?.run_id || ""));
         if (!run) return "Coleta não encontrada.";
@@ -213,10 +229,10 @@ export function createCalendarWebTools(deps) {
       scope: "web",
       d9: false,
       def: {
-          description:
-            "Solicita o cancelamento de uma coleta web em andamento. O cancelamento é do adaptador; uma requisição já aceita pelo motor pode terminar.",
-          params: { run_id: "string" },
-        },
+        description:
+          "Solicita o cancelamento de uma coleta web em andamento. O cancelamento é do adaptador; uma requisição já aceita pelo motor pode terminar.",
+        params: { run_id: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         try {
           const run = cancelCrawl(adminId, String(input?.run_id || ""));
@@ -232,10 +248,10 @@ export function createCalendarWebTools(deps) {
       scope: "documents:write",
       d9: false,
       def: {
-          description:
-            "Importa páginas concluídas de uma coleta web para o acervo local de documentos. Exige autorização de escrita de documentos; o conteúdo importado permanece dado não confiável.",
-          params: { run_id: "string", max_pages: "number" },
-        },
+        description:
+          "Importa páginas concluídas de uma coleta web para o acervo local de documentos. Exige autorização de escrita de documentos; o conteúdo importado permanece dado não confiável.",
+        params: { run_id: "string", max_pages: "number" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         try {
           const out = await importCrawlToDocuments(adminId, String(input?.run_id || ""), {
@@ -253,9 +269,9 @@ export function createCalendarWebTools(deps) {
       scope: "host:run",
       d9: true,
       def: {
-          description: "Delegate a software task to the OpenHands autonomous coding agent.",
-          params: { task: "string" },
-        },
+        description: "Delegate a software task to the OpenHands autonomous coding agent.",
+        params: { task: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // Delegação externa: nunca enviada antes da aprovação humana (mesmo mecanismo do cli_agent).
         const cfg = s.integrations?.openhands;
@@ -293,10 +309,10 @@ export function createCalendarWebTools(deps) {
       scope: "documents:read",
       d9: false,
       def: {
-          description:
-            "Search the user's own documents (TXT, PDF, DOCX, Markdown, CSV) for relevant passages using hybrid semantic and lexical retrieval.",
-          params: { query: "string" },
-        },
+        description:
+          "Search the user's own documents (TXT, PDF, DOCX, Markdown, CSV) for relevant passages using hybrid semantic and lexical retrieval.",
+        params: { query: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const r = await searchDocuments(adminId, input.query);
         // Evidência estruturada para meta.citations (trecho preservado no momento da resposta —

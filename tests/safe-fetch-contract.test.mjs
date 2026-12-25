@@ -13,7 +13,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
       delete env.NODE_TEST_CONTEXT;
       const result = spawnSync(
         process.execPath,
-        ["--experimental-test-module-mocks", "--test", import.meta.filename],
+        ["--experimental-test-module-mocks", "--test", "--test-reporter=tap", import.meta.filename],
         { encoding: "utf8", env },
       );
       assert.equal(result.status, 0, result.stdout + result.stderr);

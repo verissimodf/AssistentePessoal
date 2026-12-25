@@ -4,8 +4,29 @@
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
 import { db } from "../db.js";
-import { addJournalEntry, createLearningProject, deleteLearningProject, generateActivities as generateLearningActivities, generateLearningPath, getLearningProject, learningProgress, listJournal, listActivities as listLearningActivities, listLearningProjects, submitAttempt as submitLearningAttempt, tutorAsk } from "../learning.js";
-import { createResearch, deepenResearch, deleteResearch, executeResearch as executeResearchProject, generatePlan as generateResearchPlan, getResearch, listResearch } from "../research.js";
+import {
+  addJournalEntry,
+  createLearningProject,
+  deleteLearningProject,
+  generateActivities as generateLearningActivities,
+  generateLearningPath,
+  getLearningProject,
+  learningProgress,
+  listJournal,
+  listActivities as listLearningActivities,
+  listLearningProjects,
+  submitAttempt as submitLearningAttempt,
+  tutorAsk,
+} from "../learning.js";
+import {
+  createResearch,
+  deepenResearch,
+  deleteResearch,
+  executeResearch as executeResearchProject,
+  generatePlan as generateResearchPlan,
+  getResearch,
+  listResearch,
+} from "../research.js";
 
 export function registerResearchLearnRoutes(route, ctx) {
   const { me, notFound } = ctx;
@@ -51,12 +72,17 @@ export function registerResearchLearnRoutes(route, ctx) {
     if (out.error) throw researchError(new Error(out.error));
     return out;
   });
-  route("POST", "/api/research/:id/deepen", "research:write", async ({ params, body, principal }) => {
-    const out = await deepenResearch(me(principal), params.id, body?.question);
-    if (out.error === "not_found") notFound();
-    if (out.error) throw researchError(new Error(out.error));
-    return out;
-  });
+  route(
+    "POST",
+    "/api/research/:id/deepen",
+    "research:write",
+    async ({ params, body, principal }) => {
+      const out = await deepenResearch(me(principal), params.id, body?.question);
+      if (out.error === "not_found") notFound();
+      if (out.error) throw researchError(new Error(out.error));
+      return out;
+    },
+  );
   route("GET", "/api/research/:id/report", "research:read", ({ params, principal }) => {
     const proj = getResearch(me(principal), params.id);
     if (!proj) notFound();
@@ -144,7 +170,9 @@ export function registerResearchLearnRoutes(route, ctx) {
     "/api/learn/lessons/:id/activities",
     "learn:write",
     async ({ params, body, principal }) => {
-      const out = await generateLearningActivities(me(principal), params.id, { count: body?.count });
+      const out = await generateLearningActivities(me(principal), params.id, {
+        count: body?.count,
+      });
       if (out.error === "not_found") notFound();
       if (out.error) throw learnError(new Error(out.error));
       return out;
@@ -169,4 +197,5 @@ export function registerResearchLearnRoutes(route, ctx) {
         throw learnError(e);
       }
     },
-  );}
+  );
+}
