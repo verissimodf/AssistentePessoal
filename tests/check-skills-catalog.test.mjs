@@ -16,7 +16,11 @@ function write(root, rel, content) {
   writeFileSync(full, content);
 }
 
-function fixture({ provisioned = ["pack-ativo"], catalogOverrides = {}, manifestCommit = COMMIT } = {}) {
+function fixture({
+  provisioned = ["pack-ativo"],
+  catalogOverrides = {},
+  manifestCommit = COMMIT,
+} = {}) {
   const root = mkdtempSync(join(tmpdir(), "skills-catalog-"));
   write(
     root,
@@ -28,11 +32,15 @@ function fixture({ provisioned = ["pack-ativo"], catalogOverrides = {}, manifest
       ),
     ].join("\n"),
   );
-  write(root, "skills/vendor/pack-ativo/manifest.json", JSON.stringify({
-    schema: 1,
-    upstream: { repo: "https://example.invalid/pack", commit: manifestCommit, license: "MIT" },
-    skills: [{ id: "skill-a", path: "skill-a/SKILL.md" }],
-  }));
+  write(
+    root,
+    "skills/vendor/pack-ativo/manifest.json",
+    JSON.stringify({
+      schema: 1,
+      upstream: { repo: "https://example.invalid/pack", commit: manifestCommit, license: "MIT" },
+      skills: [{ id: "skill-a", path: "skill-a/SKILL.md" }],
+    }),
+  );
   write(root, "skills/vendor/pack-ativo/PROVENANCE.md", "# Proveniência\n");
   write(root, "skills/vendor/pack-ativo/skill-a/SKILL.md", "# Skill A\n");
   write(root, "skills/vendor/pack-referencia/skill-b/SKILL.md", "# Skill B\n");

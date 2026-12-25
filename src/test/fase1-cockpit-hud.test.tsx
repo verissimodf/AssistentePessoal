@@ -348,7 +348,7 @@ describe("Fase 1 — Cockpit HUD, Streaming, ContextDrawer, 27-Route CommandPale
     });
   });
 
-  it("4. CommandPalette indexes all 27 routes derived from HUBS with Kayla branding", async () => {
+  it("4. CommandPalette indexes all 28 routes derived from HUBS with Kayla branding", async () => {
     render(
       <I18nProvider>
         <CommandPalette />
@@ -361,7 +361,7 @@ describe("Fase 1 — Cockpit HUD, Streaming, ContextDrawer, 27-Route CommandPale
     });
 
     const routeNodes = document.querySelectorAll("[data-route-path]");
-    expect(routeNodes.length).toBe(27);
+    expect(routeNodes.length).toBe(28);
     expect(screen.getByText("Kayla Command")).toBeInTheDocument();
   });
 

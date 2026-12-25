@@ -5,30 +5,46 @@
 // (policies.js) em tests/tool-registry.test.mjs; a autoridade em runtime continua
 // sendo can()/TOOL_SCOPES re-checados em callTool.
 import { audit } from "../db.js";
-import { SocialError, createSocialPost, getSocialPost, listSocialPosts, markPostPending, refreshSocialMetrics, socialFingerprint } from "../social.js";
-import { StudioError, createStudioJob, getStudioJob, listStudioJobs, startStudioJob, studioStatus } from "../studio.js";
+import {
+  SocialError,
+  createSocialPost,
+  getSocialPost,
+  listSocialPosts,
+  markPostPending,
+  refreshSocialMetrics,
+  socialFingerprint,
+} from "../social.js";
+import {
+  StudioError,
+  createStudioJob,
+  getStudioJob,
+  listStudioJobs,
+  startStudioJob,
+  studioStatus,
+} from "../studio.js";
 
 export function createMediaTools(deps) {
-  const { ctxCorrelation, mptTaskOwnedBy, mptTaskSnapshot, queueApproval, rememberMptTask, who } = deps;
+  const { ctxCorrelation, mptTaskOwnedBy, mptTaskSnapshot, queueApproval, rememberMptTask, who } =
+    deps;
   return [
     {
       name: "moneyprinter_generate",
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Gera vídeo curto via MoneyPrinterTurbo (IA): script → footage → TTS → legendas → música → edição → export HD. Retorna task_id para acompanhamento. NÃO publica automaticamente — use moneyprinter_publish para isso (requer D9).",
-          params: {
-            topic: "string",
-            video_script: "string",
-            aspect_ratio: "string",
-            language: "string",
-            voice_name: "string",
-            video_source: "string",
-            video_count: "number",
-            custom_params: "object",
-          },
+        description:
+          "Gera vídeo curto via MoneyPrinterTurbo (IA): script → footage → TTS → legendas → música → edição → export HD. Retorna task_id para acompanhamento. NÃO publica automaticamente — use moneyprinter_publish para isso (requer D9).",
+        params: {
+          topic: "string",
+          video_script: "string",
+          aspect_ratio: "string",
+          language: "string",
+          voice_name: "string",
+          video_source: "string",
+          video_count: "number",
+          custom_params: "object",
         },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // MoneyPrinterTurbo: geração de vídeo via IA (script → footage → TTS → subs → music → edit → export HD).
         // Requer escopo media:generate + integração habilitada em Configurações → Integrações.
@@ -78,13 +94,13 @@ export function createMediaTools(deps) {
       scope: "media:publish",
       d9: false,
       def: {
-          description:
-            "NÃO SUPORTADO na API do MoneyPrinterTurbo 1.3.10: não existe endpoint de publicação. O cross-post (upload-post.com) é configurado no config.toml do MPT e ocorre automaticamente após a geração. A ferramenta apenas informa essa limitação; nada é executado.",
-          params: {
-            task_id: "string",
-            platforms: "string[]",
-          },
+        description:
+          "NÃO SUPORTADO na API do MoneyPrinterTurbo 1.3.10: não existe endpoint de publicação. O cross-post (upload-post.com) é configurado no config.toml do MPT e ocorre automaticamente após a geração. A ferramenta apenas informa essa limitação; nada é executado.",
+        params: {
+          task_id: "string",
+          platforms: "string[]",
         },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // MoneyPrinterTurbo 1.3.10 NÃO expõe endpoint de publicação (nem agendamento) na API.
         // O cross-post é feito pelo próprio container via config.toml (upload_post_*), de forma
@@ -110,10 +126,10 @@ export function createMediaTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Verifica o status de uma task de geração do MoneyPrinterTurbo (progresso, conclusão, URLs dos vídeos).",
-          params: { task_id: "string" },
-        },
+        description:
+          "Verifica o status de uma task de geração do MoneyPrinterTurbo (progresso, conclusão, URLs dos vídeos).",
+        params: { task_id: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // MoneyPrinterTurbo: verificar status de uma task de geração.
         // API Oficial: GET /api/v1/tasks/{task_id} retorna state, progress, videos[], failed_stage, error, cross_post_state
@@ -176,10 +192,10 @@ export function createMediaTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Obtém a URL autenticada do JARVIS (/api/moneyprinter/<task>/<índice>) para baixar o vídeo. O JARVIS valida ownership e faz proxy do arquivo com Range, sem expor a API do MPT.",
-          params: { task_id: "string", file_index: "number" },
-        },
+        description:
+          "Obtém a URL autenticada do JARVIS (/api/moneyprinter/<task>/<índice>) para baixar o vídeo. O JARVIS valida ownership e faz proxy do arquivo com Range, sem expor a API do MPT.",
+        params: { task_id: "string", file_index: "number" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // URL autenticada do JARVIS; o arquivo é lido do MPT pelo proxy com Range e ownership.
         const mptCfg = s.integrations?.moneyprinter;
@@ -223,10 +239,10 @@ export function createMediaTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Obtém a URL autenticada de preview/stream do JARVIS para o vídeo. O JARVIS valida ownership e faz proxy com Range requests.",
-          params: { task_id: "string", file_index: "number" },
-        },
+        description:
+          "Obtém a URL autenticada de preview/stream do JARVIS para o vídeo. O JARVIS valida ownership e faz proxy com Range requests.",
+        params: { task_id: "string", file_index: "number" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         // Mesmo proxy autenticado do download; Range permite seek no player.
         const mptCfg = s.integrations?.moneyprinter;
@@ -270,18 +286,18 @@ export function createMediaTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Gera uma imagem de forma local (stable-diffusion.cpp) no Estúdio. Retorna o id do job; nada é enviado para fora da máquina.",
-          params: {
-            prompt: "string",
-            negative_prompt: "string",
-            model: "string",
-            width: "number",
-            height: "number",
-            steps: "number",
-            seed: "number",
-          },
+        description:
+          "Gera uma imagem de forma local (stable-diffusion.cpp) no Estúdio. Retorna o id do job; nada é enviado para fora da máquina.",
+        params: {
+          prompt: "string",
+          negative_prompt: "string",
+          model: "string",
+          width: "number",
+          height: "number",
+          steps: "number",
+          seed: "number",
         },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         try {
           const job = createStudioJob(adminId, input);
@@ -298,10 +314,10 @@ export function createMediaTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Lista os jobs do Estúdio (ou detalha um job_id). Mostra status, modelo e asset gerado — sem expor caminchos internos.",
-          params: { job_id: "string" },
-        },
+        description:
+          "Lista os jobs do Estúdio (ou detalha um job_id). Mostra status, modelo e asset gerado — sem expor caminchos internos.",
+        params: { job_id: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         if (input.job_id) {
           const job = getStudioJob(adminId, input.job_id);
@@ -311,7 +327,9 @@ export function createMediaTools(deps) {
         const jobs = listStudioJobs(adminId, { limit: 10 });
         if (!jobs.length) return "Nenhum job no Estúdio.";
         const status = studioStatus();
-        const lines = jobs.map((j) => `- ${j.id}: ${j.status} (${j.width}x${j.height}, ${j.model})`);
+        const lines = jobs.map(
+          (j) => `- ${j.id}: ${j.status} (${j.width}x${j.height}, ${j.model})`,
+        );
         return `${status.configured ? "Motor configurado." : "Motor NÃO configurado (falha fechada)."}\n${lines.join("\n")}`;
       },
     },
@@ -320,18 +338,18 @@ export function createMediaTools(deps) {
       scope: "media:generate",
       d9: false,
       def: {
-          description:
-            "Cria um rascunho de publicação social a partir de um tutorial ou imagem do Estúdio. Não publica: o envio exige social_publish + aprovação humana (D9).",
-          params: {
-            provider: "string",
-            format: "string",
-            title: "string",
-            description: "string",
-            tags: "string[]",
-            source_kind: "string",
-            source_id: "string",
-          },
+        description:
+          "Cria um rascunho de publicação social a partir de um tutorial ou imagem do Estúdio. Não publica: o envio exige social_publish + aprovação humana (D9).",
+        params: {
+          provider: "string",
+          format: "string",
+          title: "string",
+          description: "string",
+          tags: "string[]",
+          source_kind: "string",
+          source_id: "string",
         },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         try {
           const post = createSocialPost(adminId, input);
@@ -347,10 +365,10 @@ export function createMediaTools(deps) {
       scope: "media:publish",
       d9: false,
       def: {
-          description:
-            "Enfileira APROVAÇÃO HUMANA (D9) para publicar um post no YouTube ou Instagram. A ferramenta nunca publica diretamente; a publicação real acontece só depois da aprovação, com revalidação de conexão e conteúdo.",
-          params: { post_id: "string" },
-        },
+        description:
+          "Enfileira APROVAÇÃO HUMANA (D9) para publicar um post no YouTube ou Instagram. A ferramenta nunca publica diretamente; a publicação real acontece só depois da aprovação, com revalidação de conexão e conteúdo.",
+        params: { post_id: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         const post = getSocialPost(adminId, input.post_id);
         if (!post) return "Post não encontrado.";
@@ -385,10 +403,10 @@ export function createMediaTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Lista os posts sociais (ou detalha um post_id) com status, link externo e métricas.",
-          params: { post_id: "string" },
-        },
+        description:
+          "Lista os posts sociais (ou detalha um post_id) com status, link externo e métricas.",
+        params: { post_id: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         if (input.post_id) {
           const post = getSocialPost(adminId, input.post_id);
@@ -410,10 +428,10 @@ export function createMediaTools(deps) {
       scope: "media:read",
       d9: false,
       def: {
-          description:
-            "Atualiza as métricas oficiais de um post já publicado (YouTube Data API / Instagram Insights).",
-          params: { post_id: "string" },
-        },
+        description:
+          "Atualiza as métricas oficiais de um post já publicado (YouTube Data API / Instagram Insights).",
+        params: { post_id: "string" },
+      },
       handler: async (input, ctx, { adminId, s }) => {
         try {
           const metrics = await refreshSocialMetrics(adminId, input.post_id);

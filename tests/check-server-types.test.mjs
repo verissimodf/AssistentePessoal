@@ -16,10 +16,7 @@ test("módulos verificados têm @ts-check e estão no jsconfig", () => {
   assert.ok(checked.length >= 8, "cobertura mínima do Pacote A");
   for (const file of checked) {
     const src = readFileSync(join(ROOT, "server", file), "utf8");
-    assert.ok(
-      src.startsWith("// @ts-check"),
-      `${file} está no jsconfig mas perdeu o // @ts-check`,
-    );
+    assert.ok(src.startsWith("// @ts-check"), `${file} está no jsconfig mas perdeu o // @ts-check`);
   }
 });
 

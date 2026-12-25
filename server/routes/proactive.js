@@ -3,7 +3,29 @@
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
-import { PrError, acceptOpportunity, createRule, dismissNotification, dismissOpportunity, getControls, getExecutionTrail, getMetrics, getOpportunity, getRule, listNotifications, listOpportunities, listEvents as listPrEvents, listRules, markNotificationRead, runRuleManually, setRuleState, snoozeOpportunity, testRule, updateRule, validateControls } from "../proactive.js";
+import {
+  PrError,
+  acceptOpportunity,
+  createRule,
+  dismissNotification,
+  dismissOpportunity,
+  getControls,
+  getExecutionTrail,
+  getMetrics,
+  getOpportunity,
+  getRule,
+  listNotifications,
+  listOpportunities,
+  listEvents as listPrEvents,
+  listRules,
+  markNotificationRead,
+  runRuleManually,
+  setRuleState,
+  snoozeOpportunity,
+  testRule,
+  updateRule,
+  validateControls,
+} from "../proactive.js";
 import { getSettings, updateSettings } from "../settings.js";
 
 export function registerProactiveRoutes(route, ctx) {
@@ -194,4 +216,5 @@ export function registerProactiveRoutes(route, ctx) {
   });
 
   // Métricas reais (contagens; correlação por trail)
-  route("GET", "/api/pr/metrics", "proactive:read", ({ principal }) => getMetrics(me(principal)));}
+  route("GET", "/api/pr/metrics", "proactive:read", ({ principal }) => getMetrics(me(principal)));
+}

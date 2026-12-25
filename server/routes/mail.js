@@ -170,7 +170,9 @@ export function registerMailRoutes(route, ctx) {
         before: query.get("before") || undefined,
         label: query.get("label") || undefined,
         folder: query.get("folder") || undefined,
-        hasAttachment: query.has("hasAttachment") ? query.get("hasAttachment") === "true" : undefined,
+        hasAttachment: query.has("hasAttachment")
+          ? query.get("hasAttachment") === "true"
+          : undefined,
         limit: numParam(query.get("limit")),
         offset: numParam(query.get("offset")),
       }),
@@ -200,7 +202,11 @@ export function registerMailRoutes(route, ctx) {
       const approvalId = queueApproval(
         {
           command: summary,
-          action: { kind: "gmail_send", outgoingId: outgoing.id, fingerprint: outgoing.fingerprint },
+          action: {
+            kind: "gmail_send",
+            outgoingId: outgoing.id,
+            fingerprint: outgoing.fingerprint,
+          },
         },
         principal.adminId,
       );
@@ -247,7 +253,11 @@ export function registerMailRoutes(route, ctx) {
       const approvalId = queueApproval(
         {
           command: summary,
-          action: { kind: "gmail_organize", requestId: request.id, fingerprint: request.fingerprint },
+          action: {
+            kind: "gmail_organize",
+            requestId: request.id,
+            fingerprint: request.fingerprint,
+          },
         },
         principal.adminId,
       );
@@ -270,7 +280,8 @@ export function registerMailRoutes(route, ctx) {
     return draftView(d);
   });
   route("DELETE", "/api/mail/drafts/:id", "session", ({ params, principal }) => {
-    if (!getDraftStore().cancel(params.id, principal.adminId)) throw new AuthError(404, "not_found");
+    if (!getDraftStore().cancel(params.id, principal.adminId))
+      throw new AuthError(404, "not_found");
     return { ok: true };
   });
   // P1-A: human-created drafts live in the SAME transient store (D9). Creating or editing a draft is
@@ -345,4 +356,5 @@ export function registerMailRoutes(route, ctx) {
       );
       throw e;
     }
-  });}
+  });
+}

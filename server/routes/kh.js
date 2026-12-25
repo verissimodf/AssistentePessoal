@@ -3,7 +3,25 @@
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
-import { createLibrary, createNotebook, createSource, deleteKhSource, deleteLibrary, deleteNotebook, getKhSource, getLibrary, getNotebook, khAsk, khSearch, khTransform, listKhSources, listLibraries, listNotebooks, updateLibrary, updateNotebook } from "../knowledge.js";
+import {
+  createLibrary,
+  createNotebook,
+  createSource,
+  deleteKhSource,
+  deleteLibrary,
+  deleteNotebook,
+  getKhSource,
+  getLibrary,
+  getNotebook,
+  khAsk,
+  khSearch,
+  khTransform,
+  listKhSources,
+  listLibraries,
+  listNotebooks,
+  updateLibrary,
+  updateNotebook,
+} from "../knowledge.js";
 
 export function registerKhRoutes(route, ctx) {
   const { me, notFound } = ctx;
@@ -177,4 +195,5 @@ export function registerKhRoutes(route, ctx) {
     } catch (e) {
       throw khError(e);
     }
-  });}
+  });
+}

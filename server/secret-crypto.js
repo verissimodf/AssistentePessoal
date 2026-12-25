@@ -67,6 +67,8 @@ function waitForKeyInitializer(dataDir) {
 }
 
 function syncDirectory(path) {
+  // Windows/NTFS does not support opening directories with O_RDONLY + fsync.
+  if (process.platform === "win32") return;
   const fd = openSync(path, "r");
   try {
     fsyncSync(fd);

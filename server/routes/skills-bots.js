@@ -2,12 +2,25 @@
 // Extraído de server/index.js no Pacote B da Fase 1 (item 1.2), sem mudança de
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
-import { AuthError, DEFAULT_BOT_SCOPES, effectiveBotAutonomy, effectiveBotScopes } from "../auth.js";
+import {
+  AuthError,
+  DEFAULT_BOT_SCOPES,
+  effectiveBotAutonomy,
+  effectiveBotScopes,
+} from "../auth.js";
 import { auditLegacyBlocked, listRuns, runBot } from "../bots.js";
 import { recordMessageRouterFeedback } from "../conversations.js";
 import { agents, audit, bots } from "../db.js";
 import { listScheduledJobs } from "../jobs.js";
-import { ROUTING_PROFILES, getLearnedRouterProfiles, getProviderTelemetry, getRouterStatus, recordRouterFeedback, recordVoiceMetric, resolveTaskSamplingProfile } from "../llm.js";
+import {
+  ROUTING_PROFILES,
+  getLearnedRouterProfiles,
+  getProviderTelemetry,
+  getRouterStatus,
+  recordRouterFeedback,
+  recordVoiceMetric,
+  resolveTaskSamplingProfile,
+} from "../llm.js";
 import { assignNew, dropOwnership, ownedIds, ownerOf, owns, tx } from "../ownership.js";
 import { getCatalog, listSkills, loadSkill, matchSkillsForPrompt } from "../skills.js";
 
@@ -226,7 +239,8 @@ export function registerSkillsBotsRoutes(route, ctx) {
   }
   route("POST", "/api/bots/:id/run", "bots:run", ({ params, principal }) => {
     if (!owns(me(principal), "bot", params.id)) {
-      if (bots.get(params.id) && !ownerOf("bot", params.id)) auditLegacyBlocked(params.id, "manual"); // still 404 to the caller
+      if (bots.get(params.id) && !ownerOf("bot", params.id))
+        auditLegacyBlocked(params.id, "manual"); // still 404 to the caller
       notFound();
     }
     return runBot(bots.get(params.id), "manual", "manual");
@@ -235,4 +249,5 @@ export function registerSkillsBotsRoutes(route, ctx) {
     if (!owns(me(principal), "bot", params.id)) notFound();
     return listRuns(params.id, me(principal));
   });
-  route("GET", "/api/jobs", "bots:read", ({ principal }) => listScheduledJobs(me(principal)));}
+  route("GET", "/api/jobs", "bots:read", ({ principal }) => listScheduledJobs(me(principal)));
+}

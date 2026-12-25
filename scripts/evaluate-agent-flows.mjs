@@ -14,9 +14,10 @@ const results = [];
 
 for (const scenario of manifest.scenarios) {
   const start = performance.now();
+  const suites = scenario.suites.map((s) => resolve(root, s));
   const run = spawnSync(
     process.execPath,
-    ["--no-warnings", "--test", "--test-reporter=tap", ...scenario.suites],
+    ["--no-warnings", "--test", "--test-reporter=tap", ...suites],
     {
       cwd: root,
       encoding: "utf8",
@@ -25,6 +26,11 @@ for (const scenario of manifest.scenarios) {
     },
   );
   const reportText = `${run.stdout || ""}\n${run.stderr || ""}`;
+  if (run.status !== 0) {
+    process.stderr.write(
+      `[eval:agents] ${scenario.id} failed (exit ${run.status}):\n${reportText.slice(-2000)}\n`,
+    );
+  }
   const count = (name) => Number(reportText.match(new RegExp(`^# ${name} (\\d+)$`, "m"))?.[1] || 0);
   results.push({
     id: scenario.id,

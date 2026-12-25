@@ -199,16 +199,18 @@ export function MailArchivePanel() {
     <div className="hud-panel space-y-3 p-4 md:col-span-2">
       <div className="flex items-center justify-between">
         <span className="font-display">Arquivo local de e-mail (Gmail)</span>
-        <span className="text-xs text-muted-foreground">arquivo + envio aprovado + organização</span>
+        <span className="text-xs text-muted-foreground">
+          arquivo + envio aprovado + organização
+        </span>
       </div>
       <p className="text-xs text-muted-foreground">
         Sincroniza uma cópia completa e pesquisável da caixa para este host (mensagens, labels e
-        anexos, cifrados em repouso). Enviar exige sua aprovação na fila; organizar pelo painel
-        é imediato em lote pequeno e pede aprovação em lote grande ou lixeira em lote. Para conectar: ative a
-        verificação em duas etapas na conta Google, gere uma <strong>senha de app</strong> (Conta
-        Google → Segurança → Senhas de app) e cole abaixo — ela fica cifrada aqui e nunca é exibida
-        de novo. Trocar a senha principal do Google revoga as senhas de app; nesse caso, gere outra
-        e conecte novamente.
+        anexos, cifrados em repouso). Enviar exige sua aprovação na fila; organizar pelo painel é
+        imediato em lote pequeno e pede aprovação em lote grande ou lixeira em lote. Para conectar:
+        ative a verificação em duas etapas na conta Google, gere uma <strong>senha de app</strong>{" "}
+        (Conta Google → Segurança → Senhas de app) e cole abaixo — ela fica cifrada aqui e nunca é
+        exibida de novo. Trocar a senha principal do Google revoga as senhas de app; nesse caso,
+        gere outra e conecte novamente.
       </p>
 
       <div className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
@@ -327,7 +329,10 @@ export function MailArchivePanel() {
       ))}
 
       {accounts.map((account) => (
-        <div key={`compose-${account.id}`} className="space-y-2 rounded border border-border/60 p-3">
+        <div
+          key={`compose-${account.id}`}
+          className="space-y-2 rounded border border-border/60 p-3"
+        >
           <span className="text-sm font-medium">Novo e-mail ({account.address})</span>
           <div className="grid gap-2 md:grid-cols-2">
             <Input
@@ -362,7 +367,8 @@ export function MailArchivePanel() {
                   {o.state === "pending" && "aguardando aprovação"}
                   {o.state === "sent" && "enviado"}
                   {o.state === "failed" && `falhou (${o.errorCode || "erro"})`}
-                  {o.state === "unknown" && "resultado incerto — não será reenviado automaticamente"}
+                  {o.state === "unknown" &&
+                    "resultado incerto — não será reenviado automaticamente"}
                   {(o.state === "sending" || o.state === "cancelled") && o.state} ·{" "}
                   {o.to.join(", ")} · {o.subject || "(sem assunto)"}
                 </div>

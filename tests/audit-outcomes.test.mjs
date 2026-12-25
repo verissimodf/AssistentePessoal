@@ -249,14 +249,22 @@ test("send_message 'Enviado no Telegram.' → done; erro HTTP → error (sem efe
   // Canal fake habilitado: sendMessage chama fetch ao Telegram; stub responde 200/400.
   await req("/api/settings", {
     method: "PUT",
-    body: { comms: { telegram: { enabled: true, botToken: "t", chatId: "1" } } },
+    body: {
+      comms: {
+        telegram: {
+          enabled: true,
+          botToken: "123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          chatId: "1",
+        },
+      },
+    },
     s: A,
   });
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input?.url;
     if (url && url.includes("api.telegram.org"))
-      return new Response('{"ok":true}', { status: 200 });
+      return new Response('{"ok":true,"result":{"message_id":1}}', { status: 200 });
     return realFetch(input, init);
   };
   const c = { autonomy: "confirm", pending: [], principal: A.principal, correlation: CORR };

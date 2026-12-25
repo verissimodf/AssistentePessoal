@@ -30,11 +30,25 @@ test("dataset sintético íntegro e representativo (pt-BR, distratores, sem resp
   assert.ok(summary.questions >= 24, "pelo menos 24 perguntas");
   assert.ok(summary.noAnswer >= 3, "perguntas sem resposta no corpus");
   const tags = new Set(dataset.questions.flatMap((q) => q.tags || []));
-  for (const tag of ["documento-longo", "distrator", "parafrase", "sinonimo", "numeros", "datas", "multi-documento", "sem-resposta"]) {
+  for (const tag of [
+    "documento-longo",
+    "distrator",
+    "parafrase",
+    "sinonimo",
+    "numeros",
+    "datas",
+    "multi-documento",
+    "sem-resposta",
+  ]) {
     assert.ok(tags.has(tag), `cobertura da tag ${tag}`);
   }
   assert.throws(
-    () => validateDataset({ version: 1, documents: dataset.documents, questions: [{ id: "x", question: "?", expected: ["inexistente"] }] }),
+    () =>
+      validateDataset({
+        version: 1,
+        documents: dataset.documents,
+        questions: [{ id: "x", question: "?", expected: ["inexistente"] }],
+      }),
     /documento inexistente/,
   );
 });
@@ -49,7 +63,13 @@ test("documento longo gera mais de um chunk no chunking real", async () => {
 test("métricas corretas em casos conhecidos (recall@k, MRR, precisão, sem resposta)", () => {
   const metrics = computeMetrics([
     { id: "a", question: "?", expected: ["d1"], retrieved: ["d1", "d2"], topScore: 0.9 },
-    { id: "b", question: "?", expected: ["d3", "d4"], retrieved: ["d2", "d3", "d5", "d6", "d4"], topScore: 0.8 },
+    {
+      id: "b",
+      question: "?",
+      expected: ["d3", "d4"],
+      retrieved: ["d2", "d3", "d5", "d6", "d4"],
+      topScore: 0.8,
+    },
     { id: "c", question: "?", expected: ["d7"], retrieved: ["d2", "d5"], topScore: 0.4 },
     { id: "d", question: "?", expected: [], retrieved: [], topScore: null },
     { id: "e", question: "?", expected: [], retrieved: ["d1"], topScore: 0.5 },
@@ -61,13 +81,20 @@ test("métricas corretas em casos conhecidos (recall@k, MRR, precisão, sem resp
   assert.equal(metrics.mrr, Number(((1 + 0.5 + 0) / 3).toFixed(4)));
   assert.equal(metrics.precisionAt5, Number(((0.2 + 0.4 + 0) / 3).toFixed(4)));
   assert.equal(metrics.noAnswerEmptyRate, 0.5);
-  assert.deepEqual(metrics.failures.map((f) => f.id), ["c", "e"]);
+  assert.deepEqual(
+    metrics.failures.map((f) => f.id),
+    ["c", "e"],
+  );
 });
 
 test("trava de regressão dispara em fixture piorada e aceita a linha de base", () => {
   const igual = { ...baseline.metrics };
   assert.equal(compareToBaseline(igual, baseline).ok, true);
-  const piorada = { ...baseline.metrics, recallAt5: baseline.metrics.recallAt5 - 0.2, mrr: baseline.metrics.mrr - 0.2 };
+  const piorada = {
+    ...baseline.metrics,
+    recallAt5: baseline.metrics.recallAt5 - 0.2,
+    mrr: baseline.metrics.mrr - 0.2,
+  };
   const resultado = compareToBaseline(piorada, baseline);
   assert.equal(resultado.ok, false);
   assert.deepEqual(resultado.regressions.map((r) => r.metric).sort(), ["mrr", "recallAt5"]);
@@ -83,7 +110,13 @@ test("dataset externo dentro do repositório é recusado (dado real só no host)
 
 test("relatório legível lista a pergunta que falhou com esperado e recuperado", () => {
   const metrics = computeMetrics([
-    { id: "q-x", question: "onde está o contrato?", expected: ["contrato"], retrieved: ["outro"], topScore: 0.3 },
+    {
+      id: "q-x",
+      question: "onde está o contrato?",
+      expected: ["contrato"],
+      retrieved: ["outro"],
+      topScore: 0.3,
+    },
   ]);
   const texto = formatReport({
     layer: "offline-lexical-fts",

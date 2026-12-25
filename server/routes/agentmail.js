@@ -4,7 +4,15 @@
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 // ATENÇÃO (PR-M3): este módulo isola TODAS as rotas do AgentMail. A remoção total
 // do AgentMail deve apagar este arquivo, o registro em index.js e server/agentmail.js.
-import { agentMailConfig, claimAgentMailInbox, createAgentMailClient, getAgentMailClient, insertAgentMailEvent, listAgentMailEvents, verifySvixSignature } from "../agentmail.js";
+import {
+  agentMailConfig,
+  claimAgentMailInbox,
+  createAgentMailClient,
+  getAgentMailClient,
+  insertAgentMailEvent,
+  listAgentMailEvents,
+  verifySvixSignature,
+} from "../agentmail.js";
 import { AuthError } from "../auth.js";
 import { audit } from "../db.js";
 import { ClaimError, owns } from "../ownership.js";
@@ -148,17 +156,23 @@ export function registerAgentmailRoutes(route, ctx) {
 
   // Caixa AgentMail pela mesma conta de ferramentas (leitura on-demand; conteúdo sanitizado a jusante
   // quando usado como ferramenta — aqui é rota bruta da API): escopo comms:read, session/token.
-  route("GET", "/api/integrations/agentmail/messages", "comms:read", async ({ query, principal }) => {
-    const cfg = agentMailConfig(process.env, getSettings(principal.adminId));
-    if (!cfg.enabled || !cfg.apiKey) throw new AuthError(400, "integration_missing_apikey");
-    const inboxId = cfg.inboxId;
-    if (!inboxId || !owns(principal.adminId, "agentmail_inbox", inboxId))
-      throw new AuthError(403, "inbox_not_owned");
-    if (query.has("inbox") && query.get("inbox") !== inboxId)
-      throw new AuthError(404, "inbox_not_found");
-    const page = await getAgentMailClient().listMessages(inboxId, {
-      limit: Math.max(1, Math.min(Number(query.get("limit")) || 10, 50)),
-    });
-    // Lista traz metadados apenas (como na referencia da API). Corpo só via get_message sob demanda.
-    return { inboxId, messages: page?.messages ?? [], count: page?.count ?? 0 };
-  });}
+  route(
+    "GET",
+    "/api/integrations/agentmail/messages",
+    "comms:read",
+    async ({ query, principal }) => {
+      const cfg = agentMailConfig(process.env, getSettings(principal.adminId));
+      if (!cfg.enabled || !cfg.apiKey) throw new AuthError(400, "integration_missing_apikey");
+      const inboxId = cfg.inboxId;
+      if (!inboxId || !owns(principal.adminId, "agentmail_inbox", inboxId))
+        throw new AuthError(403, "inbox_not_owned");
+      if (query.has("inbox") && query.get("inbox") !== inboxId)
+        throw new AuthError(404, "inbox_not_found");
+      const page = await getAgentMailClient().listMessages(inboxId, {
+        limit: Math.max(1, Math.min(Number(query.get("limit")) || 10, 50)),
+      });
+      // Lista traz metadados apenas (como na referencia da API). Corpo só via get_message sob demanda.
+      return { inboxId, messages: page?.messages ?? [], count: page?.count ?? 0 };
+    },
+  );
+}

@@ -160,6 +160,34 @@ export const TOOL_META = {
     limites: ["Sem consumidor: não exposta em nenhum agente no momento."],
     testes: ["tests/mail-routes.test.mjs"],
   },
+  search_email_archive: {
+    nome: "Buscar no arquivo de e-mails",
+    portao: "Escopo comms:read; busca local isolada por administrador (FTS5).",
+    deps: "Arquivo local de e-mails sincronizado no SQLite (schema v46+).",
+    limites: [
+      "Somente leitura no arquivo local; conteúdo de e-mails é tratado como DADO NÃO CONFIÁVEL.",
+    ],
+    testes: ["tests/mail-archive.test.mjs"],
+  },
+  gmail_send_email: {
+    nome: "Enviar e-mail via Gmail (aprovado)",
+    portao:
+      "Escopo comms:write; cria rascunho pendente e exige aprovação D9 explícita antes do envio.",
+    deps: "Conta Gmail configurada com senha de app e schema v47+ (mail_outgoing).",
+    limites: [
+      "Nunca envia automaticamente sem aprovação humana explícita; corpo externo tratado como DADO NÃO CONFIÁVEL.",
+    ],
+    testes: ["tests/mail-archive-m2.test.mjs"],
+  },
+  gmail_organize_email: {
+    nome: "Organizar e-mail no Gmail (aprovado)",
+    portao: "Escopo comms:write; registra pedido de organização e exige aprovação D9 explícita.",
+    deps: "Conta Gmail configurada e schema v47+ (mail_organize_requests).",
+    limites: [
+      "Alterações de pasta/lido/arquivar exigem aprovação explícita e respeitam isolamento por administrador.",
+    ],
+    testes: ["tests/mail-archive-m2.test.mjs"],
+  },
   agentmail_read_email: {
     nome: "Ler caixa AgentMail",
     portao: "Escopo comms:read; integração opt-in (global_settings.integrations.agentmail).",

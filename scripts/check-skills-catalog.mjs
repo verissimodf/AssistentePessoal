@@ -81,11 +81,7 @@ export function runCheck(root) {
         .map((e) => e.name)
         .sort()
     : [];
-  const classified = new Set([
-    ...activeDirs,
-    ...reference.map((f) => f.diretorio),
-    ...rootCopies,
-  ]);
+  const classified = new Set([...activeDirs, ...reference.map((f) => f.diretorio), ...rootCopies]);
   for (const dir of topDirs) {
     if (!classified.has(dir)) {
       errors.push(
@@ -259,8 +255,7 @@ export function runCheck(root) {
   return { ok: errors.length === 0, errors, counts: expected };
 }
 
-const isMain =
-  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const { ok, errors, counts } = runCheck(root);

@@ -29,56 +29,60 @@ const biaLogin = auth.login({ username: "bia", password: "senha-muito-forte-1", 
 const bia = auth.validateSession(biaLogin.sid);
 updateSettings({ host: { enabled: true } }, { adminId: principal.adminId, allowGlobal: true });
 
-test("cancelamento exige owner verificado e CSRF, encerra grupo e preserva estado terminal", async () => {
-  const marker = join(dir, "child-survived");
-  const ready = join(dir, "child-ready");
-  const id = createPendingApproval({
-    ownerId: principal.adminId,
-    command: `printf 'saida-parcial\\n'; touch '${ready}'; (sleep 1; touch '${marker}') & wait`,
-  });
-  const running = resolveApproval(id, true, principal);
-  for (let i = 0; i < 100 && !existsSync(ready); i++)
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.ok(existsSync(ready));
-  await assert.rejects(cancelApproval(id, { adminId: principal.adminId }), { code: "not_found" });
-  await assert.rejects(cancelApproval(id, bia), { code: "not_found" });
-  const app = createApp();
-  await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
-  try {
-    const url = `http://127.0.0.1:${app.address().port}/api/approvals/${id}/cancel`;
-    const headers = { origin: "http://localhost:8080", cookie: `jarvis_sid=${login.sid}` };
-    assert.equal((await fetch(url, { method: "POST", headers })).status, 403);
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { ...headers, "x-jarvis-csrf": login.csrf },
+test(
+  "cancelamento exige owner verificado e CSRF, encerra grupo e preserva estado terminal",
+  { skip: process.platform === "win32" && "Teste de grupo de processos POSIX (sh)" },
+  async () => {
+    const marker = join(dir, "child-survived");
+    const ready = join(dir, "child-ready");
+    const id = createPendingApproval({
+      ownerId: principal.adminId,
+      command: `printf 'saida-parcial\\n'; touch '${ready}'; (sleep 1; touch '${marker}') & wait`,
     });
-    assert.equal(response.status, 200);
-    const cancelled = await response.json();
-    assert.equal(cancelled.outcome, "unknown");
-    assert.match(cancelled.output, /saida-parcial/);
-    assert.ok(cancelled.output.length <= 2000);
-    const resolved = await running;
-    assert.equal(resolved.status, "interrupted");
-    assert.match(resolved.output, /saida-parcial/);
-    const stored = db.prepare("SELECT status, output FROM approvals WHERE id = ?").get(id);
-    assert.equal(stored.status, "interrupted");
-    assert.match(stored.output, /saida-parcial/);
-    assert.deepEqual(
-      {
-        ...db
-          .prepare("SELECT state, verification FROM execution_evidence WHERE approval_id = ?")
-          .get(id),
-      },
-      { state: "unknown", verification: "unknown" },
-    );
-    await assert.rejects(cancelApproval(id, principal), { code: "not_running" });
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    assert.equal(existsSync(marker), false);
-  } finally {
-    app.closeAllConnections();
-    await new Promise((resolve) => app.close(resolve));
-  }
-});
+    const running = resolveApproval(id, true, principal);
+    for (let i = 0; i < 100 && !existsSync(ready); i++)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(existsSync(ready));
+    await assert.rejects(cancelApproval(id, { adminId: principal.adminId }), { code: "not_found" });
+    await assert.rejects(cancelApproval(id, bia), { code: "not_found" });
+    const app = createApp();
+    await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
+    try {
+      const url = `http://127.0.0.1:${app.address().port}/api/approvals/${id}/cancel`;
+      const headers = { origin: "http://localhost:8080", cookie: `jarvis_sid=${login.sid}` };
+      assert.equal((await fetch(url, { method: "POST", headers })).status, 403);
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { ...headers, "x-jarvis-csrf": login.csrf },
+      });
+      assert.equal(response.status, 200);
+      const cancelled = await response.json();
+      assert.equal(cancelled.outcome, "unknown");
+      assert.match(cancelled.output, /saida-parcial/);
+      assert.ok(cancelled.output.length <= 2000);
+      const resolved = await running;
+      assert.equal(resolved.status, "interrupted");
+      assert.match(resolved.output, /saida-parcial/);
+      const stored = db.prepare("SELECT status, output FROM approvals WHERE id = ?").get(id);
+      assert.equal(stored.status, "interrupted");
+      assert.match(stored.output, /saida-parcial/);
+      assert.deepEqual(
+        {
+          ...db
+            .prepare("SELECT state, verification FROM execution_evidence WHERE approval_id = ?")
+            .get(id),
+        },
+        { state: "unknown", verification: "unknown" },
+      );
+      await assert.rejects(cancelApproval(id, principal), { code: "not_running" });
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      assert.equal(existsSync(marker), false);
+    } finally {
+      app.closeAllConnections();
+      await new Promise((resolve) => app.close(resolve));
+    }
+  },
+);
 
 test("cancelamento não espera indefinidamente pipe herdado por processo fora do grupo", async (t) => {
   if (process.platform !== "linux") return t.skip("requer setsid no Linux");

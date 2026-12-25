@@ -94,9 +94,7 @@ function escapeRegExp(text) {
 // início de uma linha (com indentação opcional), incluindo variantes
 // .skip/.todo/.only/.concurrent. describe(...) não é caso e não conta.
 export function countTestCases(content) {
-  const matches = content.match(
-    /^[ \t]*(?:test|it)(?:\.(?:skip|todo|only|concurrent))?\s*\(/gm,
-  );
+  const matches = content.match(/^[ \t]*(?:test|it)(?:\.(?:skip|todo|only|concurrent))?\s*\(/gm);
   return matches ? matches.length : 0;
 }
 
@@ -126,7 +124,9 @@ export function runCheck({ root: base = root, log = console.log, error = console
     try {
       return readFileSync(resolve(base, rel), "utf8");
     } catch {
-      problem(`${rel}: arquivo não encontrado ou ilegível; restaure o arquivo ou ajuste CANONICAL em scripts/check-docs-consistency.mjs`);
+      problem(
+        `${rel}: arquivo não encontrado ou ilegível; restaure o arquivo ou ajuste CANONICAL em scripts/check-docs-consistency.mjs`,
+      );
       return null;
     }
   }
@@ -158,11 +158,11 @@ export function runCheck({ root: base = root, log = console.log, error = console
   let schema = null;
   const migrations = read("server/migrations.js");
   if (migrations !== null) {
-    const declared = [...migrations.matchAll(/^[ \t]+version: (\d+),/gm)].map((m) =>
-      Number(m[1]),
-    );
+    const declared = [...migrations.matchAll(/^[ \t]+version: (\d+),/gm)].map((m) => Number(m[1]));
     if (declared.length === 0)
-      problem("server/migrations.js: nenhuma migração declarada encontrada; verifique o formato das migrações");
+      problem(
+        "server/migrations.js: nenhuma migração declarada encontrada; verifique o formato das migrações",
+      );
     else schema = Math.max(...declared);
   }
 
@@ -198,9 +198,7 @@ export function runCheck({ root: base = root, log = console.log, error = console
     // SECURITY.md: exatamente a linha atual suportada (decisão D1).
     const security = read("SECURITY.md");
     if (security !== null) {
-      const supported = [...security.matchAll(/^\|\s*(\d+\.\d+)\.x\s*\|\s*✅/gm)].map(
-        (m) => m[1],
-      );
+      const supported = [...security.matchAll(/^\|\s*(\d+\.\d+)\.x\s*\|\s*✅/gm)].map((m) => m[1]);
       if (supported.length !== 1 || supported[0] !== minor)
         problem(
           `SECURITY.md: tabela de versões suportadas divergente; esperado somente "| ${minor}.x | ✅ ..." ` +

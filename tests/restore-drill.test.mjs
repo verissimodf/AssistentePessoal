@@ -47,10 +47,17 @@ function syntheticBackup({ schema = targetVersion(), manifest = true, masterKey 
 }
 
 function writeManifest(dir) {
-  const files = ["jarvis.db", "master.key", "mail-archive/objects/ab/objeto-falso", "voices/voz-falsa.wav"]
-    .filter((rel) => existsSync(join(dir, rel)));
+  const files = [
+    "jarvis.db",
+    "master.key",
+    "mail-archive/objects/ab/objeto-falso",
+    "voices/voz-falsa.wav",
+  ].filter((rel) => existsSync(join(dir, rel)));
   const lines = files.map(
-    (rel) => `${createHash("sha256").update(readFileSync(join(dir, rel))).digest("hex")}  ${rel}`,
+    (rel) =>
+      `${createHash("sha256")
+        .update(readFileSync(join(dir, rel)))
+        .digest("hex")}  ${rel}`,
   );
   writeFileSync(join(dir, "SHA256SUMS.txt"), lines.join("\n") + "\n");
 }
@@ -109,7 +116,12 @@ test("ensaio recusa destino dentro do DATA_DIR de produção sem escrever nada",
     assert.deepEqual(readdirSync(prod), [], "nada foi escrito no diretório de produção");
     // E o inverso: destino que contém a produção também é recusado.
     assert.throws(
-      () => runRestoreDrill({ backupDir: backup, destDir: tmpdir(), prodDirs: [join(tmpdir(), "x", "data")] }),
+      () =>
+        runRestoreDrill({
+          backupDir: backup,
+          destDir: tmpdir(),
+          prodDirs: [join(tmpdir(), "x", "data")],
+        }),
       RestoreDrillRefusal,
     );
   } finally {
@@ -125,7 +137,10 @@ test("ensaio reprova schema divergente do esperado", () => {
     assert.equal(result.ok, false);
     const schema = result.checks.find((c) => c.name.includes("schema"));
     assert.equal(schema.status, "fail");
-    assert.match(schema.detail, new RegExp(`restaurado ${targetVersion() - 1}, esperado ${targetVersion()}`));
+    assert.match(
+      schema.detail,
+      new RegExp(`restaurado ${targetVersion() - 1}, esperado ${targetVersion()}`),
+    );
   } finally {
     cleanup(backup);
   }
@@ -161,10 +176,7 @@ test("backup sem master.key reprova; sem manifesto apenas avisa", () => {
 
     const avisado = runRestoreDrill({ backupDir: semManifesto, prodDirs: [] });
     assert.equal(avisado.ok, true, formatReport(avisado, semManifesto));
-    assert.equal(
-      avisado.checks.find((c) => c.name.includes("manifesto")).status,
-      "warn",
-    );
+    assert.equal(avisado.checks.find((c) => c.name.includes("manifesto")).status, "warn");
   } finally {
     cleanup(semChave);
     cleanup(semManifesto);

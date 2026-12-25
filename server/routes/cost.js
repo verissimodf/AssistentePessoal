@@ -11,7 +11,8 @@ export function registerCostRoutes(route, ctx) {
     const adminId = me(principal);
     const { db } = await import("../db.js");
 
-    const since = query.get("since") || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const since =
+      query.get("since") || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const until = query.get("until") || new Date().toISOString();
     const provider = query.get("provider");
     const model = query.get("model");
@@ -71,7 +72,8 @@ export function registerCostRoutes(route, ctx) {
     const adminId = me(principal);
     const { db } = await import("../db.js");
 
-    const since = query.get("since") || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const since =
+      query.get("since") || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const until = query.get("until") || new Date().toISOString();
     const limit = Math.min(Number(query.get("limit")) || 50, 200);
     const offset = Number(query.get("offset")) || 0;
@@ -112,7 +114,8 @@ export function registerCostRoutes(route, ctx) {
     const adminId = me(principal);
     const { db } = await import("../db.js");
 
-    const since = query.get("since") || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const since =
+      query.get("since") || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const until = query.get("until") || new Date().toISOString();
     const limit = Math.min(Number(query.get("limit")) || 50, 200);
     const offset = Number(query.get("offset")) || 0;
@@ -153,7 +156,8 @@ export function registerCostRoutes(route, ctx) {
     const adminId = me(principal);
     const { db } = await import("../db.js");
 
-    const since = query.get("since") || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const since =
+      query.get("since") || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     const until = query.get("until") || new Date().toISOString();
     const granularity = query.get("granularity") || "hour"; // hour, day
 
@@ -198,4 +202,5 @@ export function registerCostRoutes(route, ctx) {
       .all(adminId);
 
     return { providers: rows };
-  });}
+  });
+}

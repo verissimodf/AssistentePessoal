@@ -3,8 +3,33 @@
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
-import { checkAvailability, connectCalendarAccount, createCalendarEvent, exportIcs, getCalendarAccount, listAllConflicts, listAllEvents, listCalendarAccounts, listCalendarEvents, listCalendarProviders, listConflicts, syncCalendarAccount } from "../calendar.js";
-import { ADAPTERS, IfError, checkIntegration, createIntegration, createProducer, deactivateIntegration, getIntegration, ingestWebhook, listEvents as listIfEvents, listIntegrations, setIntegrationState } from "../integrations.js";
+import {
+  checkAvailability,
+  connectCalendarAccount,
+  createCalendarEvent,
+  exportIcs,
+  getCalendarAccount,
+  listAllConflicts,
+  listAllEvents,
+  listCalendarAccounts,
+  listCalendarEvents,
+  listCalendarProviders,
+  listConflicts,
+  syncCalendarAccount,
+} from "../calendar.js";
+import {
+  ADAPTERS,
+  IfError,
+  checkIntegration,
+  createIntegration,
+  createProducer,
+  deactivateIntegration,
+  getIntegration,
+  ingestWebhook,
+  listEvents as listIfEvents,
+  listIntegrations,
+  setIntegrationState,
+} from "../integrations.js";
 
 export function registerIntegrationsRoutes(route, ctx) {
   const { me, notFound, numParam } = ctx;
@@ -32,7 +57,11 @@ export function registerIntegrationsRoutes(route, ctx) {
   };
 
   route("GET", "/api/if/catalog", "integrations:read", () =>
-    Object.entries(ADAPTERS).map(([kind, a]) => ({ kind, ...a, providers: listCalendarProviders() })),
+    Object.entries(ADAPTERS).map(([kind, a]) => ({
+      kind,
+      ...a,
+      providers: listCalendarProviders(),
+    })),
   );
   route("GET", "/api/if/integrations", "integrations:read", ({ principal }) =>
     listIntegrations(me(principal)),
@@ -60,11 +89,16 @@ export function registerIntegrationsRoutes(route, ctx) {
       return out;
     },
   );
-  route("POST", "/api/if/integrations/:id/disable", "integrations:write", ({ params, principal }) => {
-    const out = deactivateIntegration(me(principal), params.id);
-    if (out.error) notFound();
-    return out;
-  });
+  route(
+    "POST",
+    "/api/if/integrations/:id/disable",
+    "integrations:write",
+    ({ params, principal }) => {
+      const out = deactivateIntegration(me(principal), params.id);
+      if (out.error) notFound();
+      return out;
+    },
+  );
   route(
     "POST",
     "/api/if/integrations/:id/test",
@@ -91,11 +125,16 @@ export function registerIntegrationsRoutes(route, ctx) {
       }
     },
   );
-  route("GET", "/api/if/integrations/:id/producers", "integrations:read", ({ params, principal }) => {
-    const it = getIntegration(me(principal), params.id);
-    if (!it) notFound();
-    return it.producers;
-  });
+  route(
+    "GET",
+    "/api/if/integrations/:id/producers",
+    "integrations:read",
+    ({ params, principal }) => {
+      const it = getIntegration(me(principal), params.id);
+      if (!it) notFound();
+      return it.producers;
+    },
+  );
 
   // Webhook ingress: PUBLIC por desenho — autenticado por HMAC do produtor (§7.1);
   // nenhum cookie/principal; rejeições auditadas sem payload.
@@ -193,4 +232,5 @@ export function registerIntegrationsRoutes(route, ctx) {
     });
     res.end(icsData);
     return { __stream: true };
-  });}
+  });
+}

@@ -164,9 +164,7 @@ function toolSchemas(names, defs) {
         ),
         // Ferramentas MCP governadas declaram required do schema remoto;
         // internas mantêm o comportamento histórico (todos os params).
-        required: Array.isArray(defs[n].required)
-          ? defs[n].required
-          : Object.keys(defs[n].params),
+        required: Array.isArray(defs[n].required) ? defs[n].required : Object.keys(defs[n].params),
       },
     }));
 }

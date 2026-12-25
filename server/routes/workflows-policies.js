@@ -4,8 +4,28 @@
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
 import { db } from "../db.js";
-import { createPolicy, deletePolicy, evaluatePolicies, getPolicy, listPolicies, updatePolicy } from "../policies.js";
-import { cancelWfRun, createDefinition as createWfDefinition, deleteDefinition as deleteWfDefinition, getDefinitionVersion, getDefinition as getWfDefinition, getWfRun, listDefinitions as listWfDefinitions, listWfRuns, publishDefinition, reconcileWfRun, startWorkflowRun, updateDefinition as updateWfDefinition } from "../workflow.js";
+import {
+  createPolicy,
+  deletePolicy,
+  evaluatePolicies,
+  getPolicy,
+  listPolicies,
+  updatePolicy,
+} from "../policies.js";
+import {
+  cancelWfRun,
+  createDefinition as createWfDefinition,
+  deleteDefinition as deleteWfDefinition,
+  getDefinitionVersion,
+  getDefinition as getWfDefinition,
+  getWfRun,
+  listDefinitions as listWfDefinitions,
+  listWfRuns,
+  publishDefinition,
+  reconcileWfRun,
+  startWorkflowRun,
+  updateDefinition as updateWfDefinition,
+} from "../workflow.js";
 
 export function registerWorkflowsPoliciesRoutes(route, ctx) {
   const { me, notFound } = ctx;
@@ -151,4 +171,5 @@ export function registerWorkflowsPoliciesRoutes(route, ctx) {
       scope: body?.scope,
     });
     return out;
-  });}
+  });
+}

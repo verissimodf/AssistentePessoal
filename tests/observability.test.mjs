@@ -10,11 +10,11 @@ import { join } from "node:path";
 process.env.JARVIS_DATA_DIR = mkdtempSync(join(tmpdir(), "jarvis-observability-"));
 process.env.JARVIS_NO_LISTEN = "1";
 
-const { createMetrics, collectReadiness, structuredLog } = await import(
-  "../server/observability.js"
-);
+const { createMetrics, collectReadiness, structuredLog } =
+  await import("../server/observability.js");
 const { createApp } = await import("../server/index.js");
 const { auth, db } = await import("../server/db.js");
+const { targetVersion } = await import("../server/migrations.js");
 await import("../server/settings.js");
 
 auth.setupFirstAdmin({
@@ -66,7 +66,11 @@ test("cardinalidade tem teto e descarte é contado, nunca silencioso", () => {
 
 test("log estruturado remove chaves sensíveis e não carrega conteúdo", () => {
   const lines = [];
-  const sink = { log: (l) => lines.push(l), warn: (l) => lines.push(l), error: (l) => lines.push(l) };
+  const sink = {
+    log: (l) => lines.push(l),
+    warn: (l) => lines.push(l),
+    error: (l) => lines.push(l),
+  };
   structuredLog(
     "error",
     "http.internal_error",
@@ -113,7 +117,7 @@ test("readiness reflete filas, unknown, e-mail e provedores sem segredos", () =>
   const r = collectReadiness({
     db,
     adminId,
-    schemaExpected: 47,
+    schemaExpected: targetVersion(),
     providers: {
       ollama: { enabled: true, hasKey: false, model: "qwen2.5:7b", apiKey: "sk-segredo" },
       openai: { enabled: true, hasKey: true, model: "gpt-x" },
@@ -121,7 +125,7 @@ test("readiness reflete filas, unknown, e-mail e provedores sem segredos", () =>
   });
   assert.equal(r.ready, true);
   assert.equal(r.status, "degraded");
-  assert.equal(r.database.schema, 47);
+  assert.equal(r.database.schema, targetVersion());
   assert.equal(r.queues.jobs.needsReconciliation, 1);
   assert.equal(r.queues.unknown, 1);
   assert.equal(r.mailArchive.byState.reconnect, 1);
@@ -139,7 +143,7 @@ test("readiness reflete filas, unknown, e-mail e provedores sem segredos", () =>
     ],
   );
   // Outro dono não vê as filas/contas deste admin.
-  const other = collectReadiness({ db, adminId: "outro-admin", schemaExpected: 47 });
+  const other = collectReadiness({ db, adminId: "outro-admin", schemaExpected: targetVersion() });
   assert.equal(other.queues.jobs.needsReconciliation, 0);
   assert.equal(other.mailArchive.accounts, 0);
 });
@@ -150,7 +154,7 @@ test("readiness com banco quebrado degrada sem lançar", () => {
       throw new Error("db fechado");
     },
   };
-  const r = collectReadiness({ db: broken, adminId, schemaExpected: 47 });
+  const r = collectReadiness({ db: broken, adminId, schemaExpected: targetVersion() });
   assert.equal(r.ready, false);
   assert.equal(r.status, "down");
   assert.equal(r.queues.status, "error");
@@ -173,7 +177,7 @@ test("readiness/métricas negam anônimo e respondem à sessão admin", async ()
   const ready = await fetch(base + "/api/readiness", { headers });
   assert.equal(ready.status, 200);
   const readyBody = await ready.json();
-  assert.equal(readyBody.database.schema, 47);
+  assert.equal(readyBody.database.schema, targetVersion());
   assert.ok(ready.headers.get("x-correlation-id"));
   const met = await fetch(base + "/api/metrics?window=1440", { headers });
   assert.equal(met.status, 200);

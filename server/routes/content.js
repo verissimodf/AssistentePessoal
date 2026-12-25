@@ -3,10 +3,38 @@
 // comportamento: mesma ordem de registro, mesmos padrões e mesmos acessos.
 // Registra no choke point único de server/index.js (auth/CSRF/escopos/rate-limit).
 import { AuthError } from "../auth.js";
-import { cancelCrawl, cleanupCrawls, crawlEngineConfig, createCrawl, getCrawl, importCrawlToDocuments, listCrawlArtifacts, listCrawlPages, listCrawls, readCrawlArtifact, reconcileCrawl } from "../crawler.js";
+import {
+  cancelCrawl,
+  cleanupCrawls,
+  crawlEngineConfig,
+  createCrawl,
+  getCrawl,
+  importCrawlToDocuments,
+  listCrawlArtifacts,
+  listCrawlPages,
+  listCrawls,
+  readCrawlArtifact,
+  reconcileCrawl,
+} from "../crawler.js";
 import { audit, auth, db } from "../db.js";
-import { deleteDocument, getDocument, listDocumentChunks, listDocuments, reindexDocument, reindexPendingDocuments, saveDocument, searchDocuments } from "../documents.js";
-import { listQuarantinedMemories, memoryRetentionPolicy, previewMemoryRetention, restoreQuarantinedMemory, setMemoryRetentionPolicy, visibleMemorySql } from "../memory-retention.js";
+import {
+  deleteDocument,
+  getDocument,
+  listDocumentChunks,
+  listDocuments,
+  reindexDocument,
+  reindexPendingDocuments,
+  saveDocument,
+  searchDocuments,
+} from "../documents.js";
+import {
+  listQuarantinedMemories,
+  memoryRetentionPolicy,
+  previewMemoryRetention,
+  restoreQuarantinedMemory,
+  setMemoryRetentionPolicy,
+  visibleMemorySql,
+} from "../memory-retention.js";
 import { dropOwnership, owns, tx } from "../ownership.js";
 import { recall, remember, updateMemory } from "../tools.js";
 
@@ -48,7 +76,10 @@ export function registerContentRoutes(route, ctx) {
   route("GET", "/api/memories/retention", "memories:read", ({ query, principal }) => {
     const adminId = me(principal);
     const days = Number(query.get("days") || memoryRetentionPolicy(adminId).retentionDays || 90);
-    return { policy: memoryRetentionPolicy(adminId), preview: previewMemoryRetention(adminId, days) };
+    return {
+      policy: memoryRetentionPolicy(adminId),
+      preview: previewMemoryRetention(adminId, days),
+    };
   });
   route("GET", "/api/memories/retention/quarantine", "memories:read", ({ principal }) =>
     listQuarantinedMemories(me(principal)),
@@ -191,4 +222,5 @@ export function registerContentRoutes(route, ctx) {
       olderThanDays: body?.older_than_days,
       keepPerOwner: body?.keep_per_owner,
     }),
-  );}
+  );
+}
