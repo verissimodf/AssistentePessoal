@@ -26,20 +26,16 @@ for (const [file, service] of specs) {
       const base = "http://ollama-llm:11434/v1";
       const pins = JSON.stringify({ [base]: ["172.20.0.5"] });
       const render = (extra = {}) => {
+        const cleanEnv = Object.fromEntries(
+          Object.entries(process.env).filter(([k]) => !k.startsWith("JARVIS_")),
+        );
         const result = spawnSync(
           "docker",
           ["compose", "--env-file", envFile, "-f", join(root, file), "config", "--format", "json"],
           {
             cwd: dir,
             encoding: "utf8",
-            env: {
-              PATH: process.env.PATH,
-              HOME: dir,
-              ...(process.env.USERPROFILE ? { USERPROFILE: process.env.USERPROFILE } : {}),
-              ...(process.env.ProgramData ? { ProgramData: process.env.ProgramData } : {}),
-              ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-              ...extra,
-            },
+            env: { ...cleanEnv, HOME: dir, ...extra },
           },
         );
         assert.equal(result.status, 0, result.stderr);
